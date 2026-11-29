@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 0.0.0.0",
-    "dev:https": "next dev -H 0.0.0.0 --experimental-https",
+    "dev": "next dev",
+    "dev:https": "next dev --experimental-https",
     "build": "next build",
-    "start": "next start -H 0.0.0.0",
+    "start": "next start",
     "test": "tsx scripts/test-extract.ts"
   },
   "dependencies": {

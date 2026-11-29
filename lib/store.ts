@@ -13,7 +13,7 @@ const db: DB = (g.__rescueos ??= { reports: [], incidents: [], dispatches: [], s
 
 const TEAMS = [
   { id: 'alpha', name: 'Team Alpha', x: 22, y: 50 },
-  { id: 'bravo', name: 'Team Bravo', x: 55, y: 30 },
+  { id: 'bravo', name: 'Team Bravo', x: 58, y: 48 },
   { id: 'charlie', name: 'Team Charlie', x: 88, y: 42 },
 ];
 

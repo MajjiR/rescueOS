@@ -43,7 +43,7 @@ export const PLACES: Place[] = [
     id: 'church-lane',
     name: 'Church Lane',
     aliases: ['church lane', 'church street', 'चर्च लेन', 'చర్చి లేన్', 'చర్చ్ లేన్', 'చర్చి వీధి'],
-    line: [[70, 22], [94, 22]],
+    line: [[68, 14], [94, 14]],
   },
   {
     id: 'bus-stand-road',

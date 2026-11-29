@@ -9,7 +9,7 @@ const lanIps = Object.values(os.networkInterfaces())
   .map((n) => n!.address);
 
 const config: NextConfig = {
-  allowedDevOrigins: lanIps,
+  allowedDevOrigins: ["127.0.0.1", ...lanIps],
   devIndicators: false,
 };
 
