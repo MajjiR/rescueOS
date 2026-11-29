@@ -1,0 +1,38 @@
+:root {
+  --bg: #0b1220;
+  --panel: #131c2e;
+  --panel2: #1a2540;
+  --line: #26334f;
+  --text: #e6ecf7;
+  --mute: #8fa0bd;
+  --accent: #38bdf8;
+  --ok: #34d399;
+  --p1: #ef4444;
+  --p2: #f97316;
+  --p3: #eab308;
+  --p4: #64748b;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Telugu', 'Noto Sans Devanagari', sans-serif;
+}
+
+button, input, select { font: inherit; color: inherit; }
+a { color: var(--accent); }
+
+.btn {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #04121f; font-weight: 600; }
+.btn.small { padding: 4px 9px; font-size: 13px; }
