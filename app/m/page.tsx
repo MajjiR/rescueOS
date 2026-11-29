@@ -283,7 +283,12 @@ function ReportFlow({ lang }: { lang: Lang }) {
 
   // sync the outbox whenever the network may be back
   useEffect(() => {
-    const sync = () => flushOutbox().then(setPending);
+    const sync = () =>
+      flushOutbox().then((left) => {
+        setPending(left);
+        // a report that was waiting has now gone through
+        if (!left && ref.current.phase === 'sent') set({ prompt: SAY.sent[lang] });
+      });
     sync();
     const t = setInterval(() => readOutbox().length && sync(), 4000);
     window.addEventListener('online', sync);
