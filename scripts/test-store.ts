@@ -265,5 +265,206 @@ eq('unknown code gives no operation', getOp('????'), null);
   eq('merge: counters count the merged incident once', [sn.counters.people, sn.counters.critical, sn.totals.water, sn.totals.stretcher], [8 + 1, 2, { qty: 25, places: 1 }, { qty: 3, places: 1 }]);
 }
 
+// ---------- 6. dispatch and ack ----------
+
+{
+  const op = open('flood');
+  const inc = report(op, { landmark: 'Singh Nagar', people: 6, families: 2, critical: 1, needs: ['stretcher', 'water'], qty: { stretcher: 2, water: 10 }, blocked: ['Budameru Bridge'], urgency: 'critical' });
+  const bare = report(op, {}, { gps: at(16.55, 80.65) });
+  const before = op.messages.length;
+
+  eq('dispatch: unknown unit', dispatch(op, inc.id, 'U99'), false);
+  eq('dispatch: unknown incident', dispatch(op, 'I999', 'U1'), false);
+  eq('dispatch: failures post nothing', [op.dispatches.length, op.messages.length], [0, before]);
+  eq('ack: nothing to acknowledge yet', ack(op, 'U1', 'received', 'Suresh'), false);
+
+  eq('dispatch: accepted', dispatch(op, inc.id, 'U1'), true);
+  const want = 'NDRF Boat 1: go to Singh Nagar (16.5390, 80.6420). 6 people, 2 families, 1 critical. Needs: stretcher ×2, water ×10. Avoid Budameru Bridge.';
+  const d = op.dispatches[0];
+  eq('dispatch: record', [op.dispatches.length, d.unitId, d.incidentId, d.status, d.instruction], [1, 'U1', inc.id, 'dispatched', want]);
+  const m = op.messages[op.messages.length - 1];
+  eq('dispatch: channel message', [op.messages.length, m.kind, m.from, m.role, m.unitId, m.text, m.loc, m.simulated], [before + 1, 'dispatch', 'Command', 'officer', 'U1', want, inc.loc, false]);
+  const unit = (id: string) => snap(op).units.find((u) => u.id === id)!;
+  const base = unit('U1').base;
+  eq('dispatch: unit shows as dispatched, still at base', [unit('U1').status, unit('U1').pos, unit('U2').status], ['dispatched', base, 'idle']);
+
+  eq('dispatch: busy unit refused, even for another incident', [dispatch(op, inc.id, 'U1'), dispatch(op, bare.id, 'U1')], [false, false]);
+  eq('dispatch: a second unit to the same incident', dispatch(op, inc.id, 'U2'), true);
+  eq('dispatch: with nothing known, a plain instruction', [dispatch(op, bare.id, 'U3'), op.dispatches[2].instruction], [true, 'SDRF Team: go to the marked position (16.5500, 80.6500).']);
+
+  eq('ack: unknown unit', ack(op, 'U99', 'received', 'Nobody'), false);
+  eq('ack: idle unit', ack(op, 'U4', 'received', 'Nobody'), false);
+  eq('ack: received', [ack(op, 'U1', 'received', 'Suresh'), d.status, unit('U1').status], [true, 'received', 'received']);
+  const am = op.messages[op.messages.length - 1];
+  eq('ack: channel message', [am.kind, am.from, am.role, am.unitId, am.text], ['ack', 'Suresh', 'responder', 'U1', 'NDRF Boat 1: received']);
+  ack(op, 'U1', 'on the way', 'Suresh');
+  eq('ack: on the way puts the unit halfway', [unit('U1').status, unit('U1').pos], ['on the way', at((base.lat + inc.loc.lat) / 2, (base.lng + inc.loc.lng) / 2)]);
+  ack(op, 'U1', 'reached', 'Suresh');
+  eq('ack: reached puts the unit beside the incident', [unit('U1').status, unit('U1').pos], ['reached', at(inc.loc.lat + 0.0003, inc.loc.lng + 0.0003)]);
+
+  // two units on one incident: it closes when the last one is done
+  eq('ack: first unit done', ack(op, 'U1', 'done', 'Suresh'), true);
+  eq('ack: incident stays open while another unit works on it', [inc.status, snap(op).counters.resolved], ['open', 0]);
+  eq('ack: the finished unit is idle again, back at base', [unit('U1').status, unit('U1').pos, unit('U2').status], ['idle', base, 'dispatched']);
+  eq('ack: a finished unit has nothing left to acknowledge', ack(op, 'U1', 'reached', 'Suresh'), false);
+  eq('ack: second unit done', ack(op, 'U2', 'done', 'Anil'), true);
+  eq('ack: incident resolved', [inc.status, snap(op).counters.resolved], ['resolved', 1]);
+  eq('ack: the other incident is untouched', [bare.status, unit('U3').status], ['open', 'dispatched']);
+
+  eq('dispatch: resolved incident refused', dispatch(op, inc.id, 'U1'), false);
+  eq('dispatch: a freed unit can go out again', dispatch(op, bare.id, 'U1'), true);
+  ack(op, 'U3', 'done', 'SDRF');
+  eq('ack: still open while the newly sent unit works', bare.status, 'open');
+  ack(op, 'U1', 'done', 'Suresh');
+  eq('ack: resolved when it finishes', [bare.status, snap(op).counters.resolved], ['resolved', 2]);
+}
+
+// ---------- 7. simulation ----------
+
+for (const s of SCENARIOS) {
+  withClock((advance) => {
+    const steps = s.script.length;
+    const last = s.script[steps - 1].t;
+    const count = (key: 'say' | 'dispatch' | 'ack') => s.script.filter((e) => key in e).length;
+    let sn: ReturnType<typeof snap> | null = null;
+    let error: unknown = null;
+    try {
+      const op = open(s.id, true);
+      sn = snap(op);
+      eq(`sim ${s.id}: starts running at step 0`, sn.sim, { running: true, done: false, speed: 1, step: 0, steps });
+      eq(`sim ${s.id}: listed as simulated`, listOps().find((o) => o.code === op.code)?.simulated, true);
+      advance(last + 1);
+      sn = snap(op);
+    } catch (e) {
+      error = e;
+    }
+    eq(`sim ${s.id}: nothing throws`, error === null ? null : String(error), null);
+    if (!sn) return;
+    eq(`sim ${s.id}: finished`, sn.sim, { running: false, done: true, speed: 1, step: steps, steps });
+    eq(`sim ${s.id}: at least one report`, sn.reports.length > 0, true);
+    eq(`sim ${s.id}: at least one incident, open or resolved`, sn.incidents.length > 0 && sn.incidents.every((i) => i.status === 'open' || i.status === 'resolved'), true);
+    eq(`sim ${s.id}: every incident has its reports`, sn.incidents.reduce((n, i) => n + i.reportIds.length, 0), sn.reports.length);
+    eq(`sim ${s.id}: one channel message per script line`, sn.messages.length, steps);
+    eq(`sim ${s.id}: every scripted dispatch went out`, sn.dispatches.length, count('dispatch'));
+    eq(`sim ${s.id}: every scripted acknowledgement landed`, sn.messages.filter((m) => m.kind === 'ack').length, count('ack'));
+    eq(`sim ${s.id}: everything is marked simulated`, sn.messages.every((m) => m.simulated) && sn.reports.every((r) => r.simulated), true);
+    eq(`sim ${s.id}: speakers appear as members`, sn.members.map((m) => m.name).sort(),
+      [...new Set(s.script.flatMap((e) => ('say' in e ? [e.from] : [])))].sort());
+  });
+}
+eq('Date.now restored after the simulations', Date.now, realNow);
+
+withClock((advance) => {
+  // cyclone script lines are at t = 2, 8, 15, 22, 27, ...
+  const op = open('cyclone', true);
+  const step = () => snap(op).sim!.step;
+  advance(10);
+  eq('sim: two lines played after 10 s', step(), 2);
+  eq('sim: pause accepted', setSim(op, { running: false }), true);
+  eq('sim: paused', snap(op).sim!.running, false);
+  advance(1000);
+  eq('sim: clock does not advance while paused', [step(), op.reports.length], [2, 2]);
+  eq('sim: resume accepted', [setSim(op, { running: true }), snap(op).sim!.running], [true, true]);
+  eq('sim: the pause is not counted on resume', step(), 2);
+  advance(4);
+  eq('sim: still before the third line at 14 s', step(), 2);
+  advance(2);
+  eq('sim: third line plays at 16 s', step(), 3);
+
+  setSim(op, { speed: 2 });
+  advance(3); // 16 s + 3 s at double speed = 22 s on the script clock
+  eq('sim: double speed', [snap(op).sim!.speed, step()], [2, 4]);
+  setSim(op, { speed: 100 });
+  eq('sim: speed has a ceiling of 8', snap(op).sim!.speed, 8);
+  setSim(op, { speed: 0.1 });
+  eq('sim: speed has a floor of 0.5', snap(op).sim!.speed, 0.5);
+
+  // restart: an empty operation, playing again from the first line
+  setSim(op, { speed: 2 });
+  presence(op, { name: 'Officer', role: 'officer', unitId: null, pos: null });
+  eq('sim: there is data before the restart', [op.reports.length > 0, op.incidents.length > 0, op.messages.length > 0, op.members.size > 0], [true, true, true, true]);
+  eq('sim: restart accepted', setSim(op, { restart: true }), true);
+  const sn = snap(op);
+  eq('sim: restart clears the data', [sn.reports.length, sn.incidents.length, sn.dispatches.length, sn.messages.length, sn.members.length], [0, 0, 0, 0, 0]);
+  eq('sim: restart goes back to step 0 and keeps the speed', sn.sim, { running: true, done: false, speed: 2, step: 0, steps: op.scenario.script.length });
+  eq('sim: units are idle again', sn.units.every((u) => u.status === 'idle'), true);
+  advance(1);
+  eq('sim: plays again after the restart', step(), 1);
+  advance(60);
+  const end = snap(op);
+  eq('sim: plays to the end again', [end.sim!.done, end.sim!.step, end.reports.length > 0], [true, end.sim!.steps, true]);
+  eq('sim: a finished script cannot be resumed', [setSim(op, { running: true }), snap(op).sim!.running, snap(op).sim!.done], [true, false, true]);
+
+  // an operation created without the simulation can start it later
+  const manual = open('flood');
+  eq('sim: started on request', [setSim(manual, { running: true }), snap(manual).sim?.running, snap(manual).sim?.step], [true, true, 0]);
+  advance(3);
+  eq('sim: and it plays', snap(manual).sim?.step, 1);
+});
+
+withClock((advance) => {
+  // presence: a real phone on a unit reports where the unit is
+  const op = open('flood');
+  const base = snap(op).units[0].base;
+  presence(op, { name: '', role: 'responder', unitId: 'U1', pos: at(1, 1) });
+  eq('presence: a nameless member is ignored', snap(op).members.length, 0);
+  presence(op, { name: 'Suresh', role: 'responder', unitId: 'U1', pos: at(16.54, 80.64) });
+  presence(op, { name: 'Suresh', role: 'responder', unitId: 'U1', pos: at(16.5401, 80.6401) });
+  let sn = snap(op);
+  eq('presence: one member per name, latest position', sn.members.map((m) => [m.name, m.role, m.unitId, m.pos]), [['Suresh', 'responder', 'U1', at(16.5401, 80.6401)]]);
+  eq('presence: the unit is where its phone is', sn.units[0].pos, at(16.5401, 80.6401));
+  advance(31);
+  sn = snap(op);
+  eq('presence: after 30 s of silence the unit falls back to base', [sn.units[0].pos, sn.members.length], [base, 1]);
+  advance(90);
+  eq('presence: after two minutes the member drops off', snap(op).members.length, 0);
+});
+
+// ---------- 8. counters and totals ----------
+
+{
+  const op = open('flood'); // seven places
+  const a = report(op, { landmark: 'Singh Nagar', people: 6, families: 2, critical: 1, needs: ['stretcher', 'water'], qty: { stretcher: 2, water: 10 }, blocked: ['Budameru Bridge'], urgency: 'critical' });
+  const b = report(op, { landmark: 'Vambay Colony', people: 40, needs: ['water', 'food'], qty: { water: 20 }, urgency: 'medium' });
+  const c = report(op, { landmark: 'Kandrika', people: 3, needs: ['medical'], urgency: 'critical' });
+  const d = report(op, { landmark: 'Vambay Colony', people: 45, families: 9, needs: ['water'], qty: { water: 99 }, blocked: ['Nunna Road'], urgency: 'high' });
+  const e = report(op, { landmark: 'Payakapuram', people: 2, needs: ['stretcher'], qty: { stretcher: 5 } });
+  resolve(op, e.id);
+  eq('counters: only the repeat is flagged', [a.dupOf, b.dupOf, c.dupOf, d.dupOf, e.dupOf], [null, null, null, b.id, null]);
+
+  const sn = snapshot(op, 'localhost:4000', 'https');
+  eq('counters', sn.counters, {
+    critical: 1 + 3, // a states one critical; c is critical with no count, so its 3 people
+    people: 6 + 40 + 3, // not the flagged repeat, not the resolved one
+    families: 2,
+    medical: 2, // a (stretcher) and c
+    food: 1,
+    water: 2,
+    blocked: 2, // Budameru Bridge, and Nunna Road from the flagged repeat
+    unchecked: 1, // only Stadium Relief Camp
+    resolved: 1,
+  });
+  eq('totals: needs asked for', Object.keys(sn.totals).sort(), ['food', 'medical', 'stretcher', 'water']);
+  eq('totals: water', sn.totals.water, { qty: 30, places: 2 });
+  eq('totals: stretcher', sn.totals.stretcher, { qty: 2, places: 1 });
+  eq('totals: food asked for with no quantity', sn.totals.food, { qty: 0, places: 1 });
+  eq('places', sn.places.map((p) => [p.name, p.state]), [
+    ['Singh Nagar', 'reported'], ['Payakapuram', 'reported'], ['Vambay Colony', 'reported'], ['Budameru Bridge', 'blocked'],
+    ['Kandrika', 'reported'], ['Nunna Road', 'blocked'], ['Stadium Relief Camp', 'unchecked'],
+  ]);
+  eq('incidents ordered by priority, then age', sn.incidents.map((i) => [i.id, i.priority]), [[a.id, 1], [c.id, 1], [d.id, 2], [b.id, 3], [e.id, 3]]);
+  eq('phone links use the given protocol and port', sn.phoneUrls.every((u) => u.startsWith('https://') && u.endsWith(`:4000/m?code=${op.code}`)), true);
+  eq('listed with confirmed incidents and all reports', listOps().filter((o) => o.code === op.code).map((o) => [o.incidents, o.reports]), [[4, 5]]);
+
+  // confirming the repeat as separate counts it; resolving the first removes it
+  keepSeparate(op, d.id);
+  resolve(op, a.id);
+  const after = snap(op);
+  eq('counters after changes', after.counters, { critical: 3, people: 40 + 3 + 45, families: 9, medical: 1, food: 1, water: 2, blocked: 1, unchecked: 2, resolved: 2 });
+  eq('totals after changes', [after.totals.water, after.totals.stretcher], [{ qty: 119, places: 2 }, undefined]);
+  eq('a place stays reported once its incident is resolved', after.places.find((p) => p.name === 'Singh Nagar')?.state, 'reported');
+  eq('a route reopens once its incident is resolved', after.places.find((p) => p.name === 'Budameru Bridge')?.state, 'unchecked');
+}
+
 console.log(failed ? `\n${failed} of ${checks} FAILED` : `\nall passed (${checks} checks)`);
 process.exit(failed ? 1 : 0);
