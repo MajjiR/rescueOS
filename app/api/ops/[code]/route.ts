@@ -13,7 +13,7 @@ type Action =
   | { type: 'ack'; unitId: string; status: AckStatus; by: string }
   | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
-  | { type: 'zone'; center: LatLng; radius: number };
+  | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
 const ACKS = ['received', 'on the way', 'reached', 'done'];
 const proto = (req: Request) => req.headers.get('x-forwarded-proto') ?? new URL(req.url).protocol.replace(':', '');
@@ -61,7 +61,7 @@ export async function POST(req: Request, { params }: Ctx) {
       ok = setSim(op, a);
       break;
     case 'zone':
-      ok = setZone(op, a.center, a.radius);
+      ok = setZone(op, a.center, a.radius, a.polygon);
       break;
     default:
       ok = false;

@@ -52,9 +52,11 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Start an operation. With `custom`, the officer has drawn their own zone
  *  anywhere on the map: the chosen disaster type supplies the kinds of unit,
  *  placed around the new centre, and there is no script to play. */
-export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { name: string; center: LatLng; radius: number }): string | null {
+export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { name: string; center: LatLng; radius: number; polygon?: LatLng[] }): string | null {
   const base = scenarioById(scenarioId);
   if (!base) return null;
+  const drawn = custom?.polygon ? zoneFromPolygon(custom.polygon) : null;
+  if (custom && drawn) custom = { ...custom, center: drawn.center, radius: drawn.radius };
   const scenario: Scenario = custom
     ? {
         ...base,
@@ -75,7 +77,7 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { n
     code,
     name: `${scenario.title} · ${scenario.where.split(',')[0]}`,
     scenario,
-    zone: { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? (base.id === 'fire' ? 800 : 2500)) },
+    zone: drawn ?? { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? (base.id === 'fire' ? 800 : 2500)) },
     createdAt: now,
     reports: [],
     incidents: [],
@@ -92,7 +94,41 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { n
 
 const clampRadius = (r: number) => Math.min(50_000, Math.max(200, Math.round(r) || 2500));
 
-export function setZone(op: Op, center: LatLng, radius: number) {
+/** A drawn polygon as a zone, or null when it is not a usable shape. */
+export function zoneFromPolygon(points: unknown): Zone | null {
+  if (!Array.isArray(points) || points.length < 3 || points.length > 80) return null;
+  const polygon: LatLng[] = [];
+  for (const p of points as LatLng[]) {
+    if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lng)) return null;
+    polygon.push({ lat: p.lat, lng: p.lng });
+  }
+  const center = {
+    lat: polygon.reduce((n, p) => n + p.lat, 0) / polygon.length,
+    lng: polygon.reduce((n, p) => n + p.lng, 0) / polygon.length,
+  };
+  const radius = Math.max(200, Math.round(Math.max(...polygon.map((p) => metres(center, p)))));
+  return { center, radius, polygon };
+}
+
+/** Is this position inside the zone? Ray casting for a polygon, distance for a circle. */
+export function inZone(pos: LatLng, zone: Zone) {
+  if (!zone.polygon) return metres(pos, zone.center) <= zone.radius;
+  let inside = false;
+  const pts = zone.polygon;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if (a.lat > pos.lat !== b.lat > pos.lat && pos.lng < ((b.lng - a.lng) * (pos.lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside;
+  }
+  return inside;
+}
+
+export function setZone(op: Op, center: LatLng, radius: number, polygon?: unknown) {
+  if (polygon) {
+    const drawn = zoneFromPolygon(polygon);
+    if (!drawn) return false;
+    op.zone = drawn;
+    return true;
+  }
   if (!Number.isFinite(center?.lat) || !Number.isFinite(center?.lng)) return false;
   op.zone = { center: { lat: center.lat, lng: center.lng }, radius: clampRadius(radius) };
   return true;
@@ -112,7 +148,7 @@ export function listOps(): OpSummary[] {
 /** Operations whose zone contains this position, nearest first. */
 export function nearby(pos: LatLng): OpSummary[] {
   return listOps()
-    .filter((o) => metres(pos, o.zone.center) <= o.zone.radius)
+    .filter((o) => inZone(pos, o.zone))
     .sort((a, b) => metres(pos, a.zone.center) - metres(pos, b.zone.center));
 }
 

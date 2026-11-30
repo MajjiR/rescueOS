@@ -24,12 +24,13 @@ function incidentTip(i: Incident, snap: Snapshot) {
 }
 
 /** `onPick`: when set, the next click on the map reports its position (used to move the zone). */
-export default function OpMap({ snap, onPick }: { snap: Snapshot; onPick?: (p: LatLng) => void }) {
+export default function OpMap({ snap, onPick, draft }: { snap: Snapshot; onPick?: (p: LatLng) => void; draft?: LatLng[] }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const layer = useRef<any>(null);
   const leaflet = useRef<any>(null);
   const zone = useRef<any>(null);
+  const fitted = useRef('');
   const pick = useRef(onPick);
   useEffect(() => {
     pick.current = onPick;
@@ -48,7 +49,7 @@ export default function OpMap({ snap, onPick }: { snap: Snapshot; onPick?: (p: L
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors',
       }).addTo(m);
-      zone.current = L.circle([snap.zone.center.lat, snap.zone.center.lng], { radius: snap.zone.radius, color: '#111111', weight: 1.5, dashArray: '6 6', fillColor: '#111111', fillOpacity: 0.04, interactive: false }).addTo(m);
+      zone.current = L.layerGroup().addTo(m);
       layer.current = L.layerGroup().addTo(m);
       m.on('click', (e: any) => pick.current?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
       leaflet.current = L;
@@ -60,6 +61,7 @@ export default function OpMap({ snap, onPick }: { snap: Snapshot; onPick?: (p: L
       map.current?.remove();
       map.current = null;
       drawn.current = '';
+      fitted.current = '';
       setReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,9 +70,25 @@ export default function OpMap({ snap, onPick }: { snap: Snapshot; onPick?: (p: L
   // keep the zone circle in step with the operation
   useEffect(() => {
     if (!ready || !zone.current) return;
-    zone.current.setLatLng([snap.zone.center.lat, snap.zone.center.lng]);
-    zone.current.setRadius(snap.zone.radius);
-  }, [snap.zone.center.lat, snap.zone.center.lng, snap.zone.radius, ready]);
+    const L = leaflet.current;
+    const style = { color: '#111111', weight: 1.5, dashArray: '6 6', fillColor: '#111111', fillOpacity: 0.04, interactive: false };
+    zone.current.clearLayers();
+    const shape = snap.zone.polygon
+      ? L.polygon(snap.zone.polygon.map((p) => [p.lat, p.lng]), style).addTo(zone.current)
+      : L.circle([snap.zone.center.lat, snap.zone.center.lng], { ...style, radius: snap.zone.radius }).addTo(zone.current);
+    // show the whole zone whenever it is new or has changed
+    const sig = JSON.stringify(snap.zone);
+    if (fitted.current !== sig) {
+      fitted.current = sig;
+      map.current.fitBounds(shape.getBounds(), { padding: [18, 18] });
+    }
+    // a polygon being drawn: its outline so far and each point
+    if (draft?.length) {
+      L.polyline(draft.map((p) => [p.lat, p.lng]), { color: '#d92d20', weight: 2 }).addTo(zone.current);
+      for (const p of draft) L.circleMarker([p.lat, p.lng], { radius: 4, color: '#d92d20', fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(zone.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(snap.zone), JSON.stringify(draft ?? null), ready]);
 
   // redraw markers only when something on the map has changed
   useEffect(() => {
@@ -119,5 +137,11 @@ export default function OpMap({ snap, onPick }: { snap: Snapshot; onPick?: (p: L
     }
   }, [snap, ready]);
 
-  return <div ref={el} className={`map ${onPick ? 'picking' : ''}`} />;
+  // The class that changes sits on a wrapper: Leaflet adds its own classes to
+  // the map element, and React would wipe them if this element's class changed.
+  return (
+    <div className={onPick ? 'mapwrap picking' : 'mapwrap'}>
+      <div ref={el} className="map" />
+    </div>
+  );
 }

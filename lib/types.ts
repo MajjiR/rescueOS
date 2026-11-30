@@ -89,7 +89,9 @@ export type Dispatch = {
 
 export type Member = { name: string; role: Role; unitId: string | null; pos: LatLng | null; lastSeen: number };
 
-export type Zone = { center: LatLng; radius: number }; // radius in metres
+/** A rescue zone: a circle, or a polygon the officer drew. For a polygon,
+ *  `center` and `radius` describe the circle around it (used for map zoom and the radar). */
+export type Zone = { center: LatLng; radius: number; polygon?: LatLng[] }; // radius in metres
 
 export type Snapshot = {
   code: string;

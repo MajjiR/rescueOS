@@ -214,7 +214,7 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
               <button key={o.code} className="oprow" onClick={() => open(o.code)}>
                 <span className="code">{o.code}</span>
                 <span className="grow">{o.name}</span>
-                <small>{o.incidents} incidents · {o.reports} reports · zone {km(o.zone.radius)}{o.simulated ? ' · simulation' : ''}</small>
+                <small>{o.incidents} incidents · {o.reports} reports · {o.zone.polygon ? 'polygon zone' : `zone ${km(o.zone.radius)}`}{o.simulated ? ' · simulation' : ''}</small>
               </button>
             ))}
           </div>
@@ -242,6 +242,8 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
   const [scenarioId, setScenarioId] = useState<ScenarioId>('flood');
   const [center, setCenter] = useState<LatLng | null>(null);
   const [radius, setRadius] = useState(2000);
+  const [shape, setShape] = useState<'circle' | 'polygon'>('circle');
+  const [points, setPoints] = useState<LatLng[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -255,9 +257,11 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
   };
 
   const create = async () => {
-    if (!center) return setError('Click the map to place the centre of the zone.');
+    if (shape === 'circle' && !center) return setError('Click the map to place the centre of the zone.');
+    if (shape === 'polygon' && points.length < 3) return setError('Click at least three points on the map to outline the zone.');
     setBusy(true);
-    const code = await startOp({ scenarioId, simulate: false, zone: { name: name.trim() || 'Rescue zone', center, radius } }).catch(() => null);
+    const zone = shape === 'polygon' ? { name: name.trim() || 'Rescue zone', polygon: points } : { name: name.trim() || 'Rescue zone', center, radius };
+    const code = await startOp({ scenarioId, simulate: false, zone }).catch(() => null);
     setBusy(false);
     if (code) open(code);
     else setError('Could not create the zone. Is the server running?');
@@ -283,16 +287,36 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
             </select>
             <small>Sets which kinds of unit are available: {SCENARIOS.find((s) => s.id === scenarioId)!.units.map((u) => u.name).join(', ')}.</small>
           </label>
-          <label>Radius: {km(radius)}
-            <input type="range" min={300} max={15000} step={100} value={radius} onChange={(e) => setRadius(Number(e.target.value))} />
+          <label>Shape of the zone
+            <div className="tabs boxed">
+              <button type="button" className={shape === 'circle' ? 'on' : ''} onClick={() => { setShape('circle'); setError(''); }}>Circle</button>
+              <button type="button" className={shape === 'polygon' ? 'on' : ''} onClick={() => { setShape('polygon'); setError(''); }}>Polygon</button>
+            </div>
           </label>
-          <div className="row">
-            <button className="pbtn soft small" onClick={locate}>Use my location</button>
-            <small>{center ? `Centre ${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}` : 'No centre yet — click the map'}</small>
-          </div>
+          {shape === 'circle' ? (
+            <>
+              <label>Radius: {km(radius)}
+                <input type="range" min={300} max={15000} step={100} value={radius} onChange={(e) => setRadius(Number(e.target.value))} />
+              </label>
+              <div className="row">
+                <button className="pbtn soft small" onClick={locate}>Use my location</button>
+                <small>{center ? `Centre ${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}` : 'No centre yet — click the map'}</small>
+              </div>
+            </>
+          ) : (
+            <>
+              <small>Zoom in to the area, then click each corner of the zone in order. Three or more points make a zone.</small>
+              <div className="row">
+                <button className="pbtn soft small" disabled={!points.length} onClick={() => setPoints(points.slice(0, -1))}>Undo last point</button>
+                <button className="pbtn soft small" disabled={!points.length} onClick={() => setPoints([])}>Clear</button>
+                <small>{points.length} point{points.length === 1 ? '' : 's'}</small>
+              </div>
+            </>
+          )}
           {error && <p className="warn">{error}</p>}
         </div>
-        <ZonePicker center={center} radius={radius} onCenter={setCenter} />
+        <ZonePicker shape={shape} center={center} radius={radius} points={points}
+          onClick={(p) => { setError(''); if (shape === 'polygon') setPoints((cur) => [...cur, p]); else setCenter(p); }} />
       </div>
     </>
   );
@@ -304,6 +328,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   const { snap, status, act } = useOp(code, 1200);
   const [now, setNow] = useState(0);
   const [moving, setMoving] = useState(false);
+  const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
   useEffect(() => setNow(Date.now()), [snap]);
 
   if (status === 'missing')
@@ -403,13 +428,39 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         <section>
           <Radar snap={snap} />
           <div className="block-head" id="map"><h2>Map</h2><small>{snap.zone.center.lat.toFixed(3)}, {snap.zone.center.lng.toFixed(3)}</small></div>
-          <OpMap snap={snap} onPick={moving ? (p) => { act({ type: 'zone', center: p, radius: snap.zone.radius }); setMoving(false); } : undefined} />
+          <OpMap
+            snap={snap}
+            draft={draft ?? undefined}
+            onPick={
+              draft ? (p) => setDraft((cur) => [...(cur ?? []), p])
+              : moving ? (p) => { act({ type: 'zone', center: p, radius: snap.zone.radius }); setMoving(false); }
+              : undefined
+            }
+          />
           <div className="zonebar">
             <b>Rescue zone</b>
-            <input type="range" min={300} max={15000} step={100} value={snap.zone.radius} aria-label="Zone radius"
-              onChange={(e) => act({ type: 'zone', center: snap.zone.center, radius: Number(e.target.value) })} />
-            <span>{km(snap.zone.radius)}</span>
-            <button className={`pbtn small ${moving ? 'dark' : 'soft'}`} onClick={() => setMoving(!moving)}>{moving ? 'Click the map…' : 'Move centre'}</button>
+            {draft ? (
+              <>
+                <span className="grow">Click each corner on the map · {draft.length} point{draft.length === 1 ? '' : 's'}</span>
+                <button className="pbtn soft small" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo</button>
+                <button className="pbtn dark small" disabled={draft.length < 3} onClick={() => { act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius, polygon: draft }); setDraft(null); }}>Finish</button>
+                <button className="pbtn soft small" onClick={() => setDraft(null)}>Cancel</button>
+              </>
+            ) : snap.zone.polygon ? (
+              <>
+                <span className="grow">Polygon, {snap.zone.polygon.length} points</span>
+                <button className="pbtn soft small" onClick={() => setDraft([])}>Redraw polygon</button>
+                <button className="pbtn soft small" onClick={() => act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius })}>Use a circle</button>
+              </>
+            ) : (
+              <>
+                <input type="range" min={300} max={15000} step={100} value={snap.zone.radius} aria-label="Zone radius"
+                  onChange={(e) => act({ type: 'zone', center: snap.zone.center, radius: Number(e.target.value) })} />
+                <span>{km(snap.zone.radius)}</span>
+                <button className={`pbtn small ${moving ? 'dark' : 'soft'}`} onClick={() => setMoving(!moving)}>{moving ? 'Click the map…' : 'Move centre'}</button>
+                <button className="pbtn soft small" onClick={() => { setMoving(false); setDraft([]); }}>Draw polygon</button>
+              </>
+            )}
           </div>
           <div className="legend">
             <span><i className="dot p1" />P1</span><span><i className="dot p2" />P2</span><span><i className="dot p3" />P3</span><span><i className="dot p4" />P4</span>
@@ -456,7 +507,7 @@ function Radar({ snap }: { snap: Snapshot }) {
 
   return (
     <>
-      <div className="block-head" id="radar"><h2>Radar</h2><small>who is active inside the {km(snap.zone.radius)} zone</small></div>
+      <div className="block-head" id="radar"><h2>Radar</h2><small>who is active inside the zone · range {km(snap.zone.radius)}</small></div>
       <div className="radar">
         <svg viewBox="-104 -104 208 208" role="img" aria-label="Radar of people and requests in the zone">
           {[32, 64, 96].map((r) => <circle key={r} className="r-ring" r={r} />)}

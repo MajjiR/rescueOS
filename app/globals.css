@@ -401,8 +401,8 @@ h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-lef
 .zoneform input[type='range'], .zonebar input[type='range'] { accent-color: #171717; }
 .zoneform small { font-weight: 400; line-height: 1.45; }
 .map.picker { height: 560px; cursor: crosshair; }
-.map.picking { cursor: crosshair; outline: 2px solid #171717; }
-.map.picking .leaflet-grab { cursor: crosshair; }
+.mapwrap.picking .map { outline: 2px solid #171717; }
+.mapwrap.picking .leaflet-container, .mapwrap.picking .leaflet-grab { cursor: crosshair; }
 .zonebar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface2); border-radius: 12px; padding: 8px 12px; margin-top: 8px; font-size: 13.5px; }
 .zonebar b { font-weight: 600; }
 .zonebar input { flex: 1; min-width: 120px; }
@@ -506,3 +506,5 @@ h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-lef
 .leaflet-tooltip.inc-tip { max-width: 300px; white-space: normal; font-size: 12.5px; line-height: 1.45; border-radius: 10px; padding: 8px 10px; }
 @media (max-width: 720px) { .radar { grid-template-columns: minmax(0, 1fr); } }
 .leaflet-tooltip.inc-tip { width: max-content; }
+.tabs.boxed { background: #fff; border: 1px solid var(--line2); border-radius: 999px; padding: 3px; align-self: flex-start; }
+.zonebar .grow { color: var(--text2); }
