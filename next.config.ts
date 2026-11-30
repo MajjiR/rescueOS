@@ -9,6 +9,7 @@ const lanIps = Object.values(os.networkInterfaces())
   .map((n) => n!.address);
 
 const config: NextConfig = {
+  output: 'standalone', // small self-contained server for Docker
   allowedDevOrigins: ["127.0.0.1", ...lanIps],
   devIndicators: false,
 };

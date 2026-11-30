@@ -3,6 +3,7 @@ node_modules
 next-env.d.ts
 certificates
 .env*
+!.env.example
 .DS_Store
 *.tsbuildinfo
 

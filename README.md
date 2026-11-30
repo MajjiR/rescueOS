@@ -1,76 +1,133 @@
 # RescueOS
 
-Voice-first coordination for disaster rescue in India. Rescuers and trapped
-residents speak; the command centre gets one live picture.
+**Every phone becomes a rescue walkie-talkie with group intelligence.**
 
-Built for the Scaler × Wispr Flow hackathon. This is the first prototype: the
-loop **speak → read-back → confirm → shows on dashboard**, working end to end.
+Responders and trapped residents speak in Telugu, Hindi or English. Each thing
+they say reaches the command centre with their position, already sorted into
+people, needs and blocked routes. The officer sees one live picture and
+dispatches from it.
 
-## Run it
+Built for the Scaler × Wispr Flow hackathon.
+
+## Start it
 
 ```bash
-npm install
-npm run dev
+docker compose up --build
 ```
 
-- Command centre: http://localhost:3000
-- Phone client (mobile web): http://localhost:3000/m
+Then open:
 
-Press **Load demo** on the dashboard for 12 sample reports across 5 incidents.
+- **Command centre:** http://localhost:3000
+- **Phone page:** http://localhost:3000/m
+
+No keys and no `.env` file are needed.
+
+Without Docker: `npm install`, then `npm run dev`.
+
+## Try it in two minutes
+
+1. On the command centre, pick a scenario and press **Play simulation**.
+   A scripted rescue operation plays out: reports arrive, duplicates are
+   grouped, units are dispatched and report back. Speed it up with 2× or 4×.
+2. Note the 4-character **join code** at the top right.
+3. Open the phone page in another tab, enter the code, and join as a
+   **Responder** or as **I need help**.
+4. No microphone? Every phone screen has a text box that takes the same
+   sentences. Try: `Singh Nagar, six people trapped, one is critical, need two stretchers and 20 litres of water`
+
+The simulated voices are scripted and labelled as such. Everything after the
+words — extraction, grouping, priority, dispatch — is the same code real
+phones use.
 
 ### On a real phone
 
-Browsers only allow the microphone on HTTPS, so for a phone on the same Wi-Fi:
+Browsers only allow the microphone and GPS on HTTPS:
 
 ```bash
 npm run dev:https
 ```
 
-Then open the `https://<your-computer-ip>:3000/m` address shown at the top of
-the dashboard and accept the certificate warning. Use Chrome on Android or
-Safari on iPhone. Without a microphone, the text box at the bottom of the phone
-screen takes the same sentences.
+Open the phone address shown at the top of an operation and accept the
+certificate warning. Use Chrome on Android or Safari on iPhone.
 
-## What works
+## What it does
 
-**Phone (`/m`)**
-- Hold one button and speak in Telugu, Hindi or English (mixed is fine).
-- The app pulls out landmark, people count, needs, blocked lanes and urgency,
-  reads them back, and sends only after a spoken or tapped *yes*.
-- On *no*, only the wrong field changes: say "no, eight people", or tap a field.
-- Reports are saved on the phone first and sync when the network returns.
-- Rescue team view: hear a dispatch, reply received / on the way / reached / done
-  by voice or button.
+**Rescue operation and code.** The officer starts an operation and gets a
+code. Everyone who joins with it shares one channel. Everything said is kept.
 
-**Command centre (`/`)**
-- Incident queue sorted P1 to P4, with every original report kept.
-- Likely duplicates grouped under an incident; the officer confirms each merge.
-- Live counters: critical survivors, medical, food, water, blocked and unchecked lanes.
-- Schematic map of incidents, team positions and lane states.
-- Dispatch a team to an incident and watch its status change.
+**Phone, for responders**
+- Three ways to report: **Hold** to speak, **Live** hands-free listening, or
+  **Manual** tapping.
+- The app pulls out place, people, families, critical cases, needs with
+  quantities ("10 litres of water", "two stretchers"), blocked routes and
+  urgency, reads it back, and sends only after a spoken or tapped *yes*.
+- On *no*, only the wrong part changes: say "no, eight people", or tap a field.
+- Live mode sends a heard report after a 4-second cancel window and ignores
+  other talk.
+- Plain talk goes to the channel and is spoken on the other phones.
+- Dispatches are spoken; reply "received", "on the way", "reached", "done".
+- GPS is attached to every report. Reports save on the phone and sync when the
+  network returns.
+
+**Phone, for residents who need help**
+- One-tap buttons for trapped, medical, food and water.
+- Or say where you are and what you need.
+- Shows which unit has been sent and its status.
+
+**Command centre**
+- Incident queue sorted P1 to P4, every original report kept.
+- Likely duplicates (same place name, or within 150 m) grouped; the officer
+  confirms each merge.
+- Counters, and totals of what is still needed across all incidents.
+- Live map: incidents, units, people, blocked routes, unchecked areas.
+- Dispatch a team, boat, ambulance, helicopter, fire engine or supply vehicle;
+  the best match for the needs is suggested first.
+- An incident closes when its last unit reports done.
+- Message every phone from Command, by typing or by voice.
+
+**Scenarios:** cyclone landfall, flash flood, earthquake, building fire,
+pandemic containment. Each can be played as a simulation or started empty for
+real phones.
+
+## What it depends on
+
+| Part | Today | With a key (not connected yet) |
+| --- | --- | --- |
+| Speech to text | The phone browser's built-in recognition | Wispr Flow |
+| Understanding | Keyword rules for three languages | An AI model |
+| Speaking back | The phone's built-in voices | — |
+| Map | OpenStreetMap tiles, no key | — |
+
+The app shows a "fallback mode" note because Wispr Flow and AI understanding
+are not connected in this build. The seams are `lib/speech.ts` and
+`extract()` in `lib/extract.ts`; the read-back and correction steps stay the
+same either way. If the map tiles cannot load, markers still show.
 
 ## How it is built
 
-One Next.js app holds the backend, the dashboard and the phone client.
+One Next.js app holds the backend, the command centre and the phone page.
 
 | Path | What it is |
 | --- | --- |
-| `lib/extract.ts` | Rule-based extraction, keyword lists per language. Pure TypeScript, reusable from React Native. |
+| `lib/extract.ts` | Rule-based extraction. Pure TypeScript, reusable from React Native. |
+| `lib/scenarios.ts` | The five scenarios: places, units, scripts. |
 | `lib/phrases.ts` | Everything the app says, in three languages. |
-| `lib/speech.ts` | Speech in and out. Uses the phone's built-in recognition; the seam for Wispr Flow is marked here. |
-| `lib/store.ts` | In-memory state: reports, incidents, duplicates, dispatches, counters. |
-| `lib/gazetteer.ts` | Demo landmarks and lanes (a made-up neighbourhood). |
-| `app/api/*` | `GET /api/state`, `POST /api/reports`, `POST /api/action`. |
-| `app/page.tsx` | Command-centre dashboard. |
-| `app/m/page.tsx` | Phone client. |
+| `lib/speech.ts` | Speech in and out. |
+| `lib/store.ts` | In-memory state: operations, reports, incidents, units, channel, simulation. |
+| `app/api/ops` | `GET/POST /api/ops`, `GET/POST /api/ops/[code]`. |
+| `app/page.tsx`, `components/OpMap.tsx` | Command centre. |
+| `app/m/page.tsx` | Phone page. |
 
-`npm test` checks the extraction rules against the demo reports.
+`npm test` runs every scenario line through the extraction rules.
 
-## Not built yet
+## Limits of this prototype
 
-- Wispr Flow speech-to-text (API access not confirmed; the fallback path is what runs today).
-- The React Native app. The mobile web client stands in for it and shares its logic.
-- Officer voice questions on the dashboard.
-- A real map and GPS; the map is a schematic of the demo area.
-- A database. State is in memory and clears when the server restarts.
-- Opening the phone page with no network (it must already be loaded to work offline).
+- Speech has been exercised through the text box; real microphone input in
+  Telugu and Hindi needs testing on phones.
+- The walkie-talkie relays speech as text that other phones read aloud. It
+  does not carry the speaker's own voice.
+- State is in memory and clears when the server restarts.
+- Place names in the scenarios are real localities; coordinates are
+  approximate and the events are invented.
+- The phone page must already be open to work without a network.
+- No React Native app yet; the phone page stands in for it.

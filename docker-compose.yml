@@ -1,0 +1,9 @@
+# Start RescueOS with one command:  docker compose up --build
+# Then open http://localhost:3000  (command centre)  and  http://localhost:3000/m  (phone page).
+# No keys and no .env file are needed.
+services:
+  rescueos:
+    build: .
+    ports:
+      - "3000:3000"
+    restart: unless-stopped

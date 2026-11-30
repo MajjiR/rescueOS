@@ -145,6 +145,11 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   const c = snap.counters;
   const totals = Object.entries(snap.totals) as [Need, { qty: number; places: number }][];
   const sim = snap.sim;
+  // where phones should go: this address, or in development the computer's Wi-Fi address
+  const local = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+  const phoneUrl =
+    (local && process.env.NODE_ENV === 'development' && snap.phoneUrls[0]) ||
+    (typeof window !== 'undefined' ? `${window.location.origin}/m?code=${snap.code}` : '');
 
   return (
     <main className="dash">
@@ -157,7 +162,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         <div className="grow" />
         <div className="join">
           Join code <span className="code">{snap.code}</span>
-          {snap.phoneUrls[0] && <a href={`/m?code=${snap.code}`} target="_blank">{snap.phoneUrls[0]}</a>}
+          <a href={`/m?code=${snap.code}`} target="_blank">{phoneUrl}</a>
         </div>
       </header>
 
