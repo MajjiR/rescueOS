@@ -20,7 +20,8 @@ Then open:
 - **Command centre:** http://localhost:3000
 - **Phone page:** http://localhost:3000/m
 
-No keys and no `.env` file are needed.
+No keys and no `.env` file are needed. A Sarvam AI key is optional (see
+*What it depends on*).
 
 Without Docker: `npm install`, then `npm run dev`.
 
@@ -105,17 +106,22 @@ real phones.
 
 ## What it depends on
 
-| Part | Today | With a key (not connected yet) |
-| --- | --- | --- |
-| Speech to text | The phone browser's built-in recognition | Wispr Flow |
-| Understanding | Keyword rules for three languages | An AI model |
-| Speaking back | The phone's built-in voices | — |
-| Map | OpenStreetMap tiles, no key | — |
+The app starts and works with no keys. With a Sarvam AI key it gets better
+speech, voice and understanding; without one it falls back and says so on screen.
 
-The app shows a "fallback mode" note because Wispr Flow and AI understanding
-are not connected in this build. The seams are `lib/speech.ts` and
-`extract()` in `lib/extract.ts`; the read-back and correction steps stay the
-same either way. If the map tiles cannot load, markers still show.
+| Part | With `SARVAM_API_KEY` | Without a key (fallback) |
+| --- | --- | --- |
+| Speech to text | Sarvam `saaras:v4`: the phone records, the server transcribes | The phone browser's built-in recognition |
+| Spoken read-back and dispatches | Sarvam `bulbul:v3` voice in Telugu, Hindi or English | The phone's built-in voices (English if it has no Telugu or Hindi voice) |
+| Understanding a report | Sarvam `sarvam-105b`, checked field by field, never ranked lower than the rules would | Keyword rules for three languages |
+| English line for the officer | Sarvam `mayura:v1` translates Telugu and Hindi reports | Original text only |
+| Live hands-free mode | Built-in recognition (needs a continuous stream) | Built-in recognition |
+| Map | OpenStreetMap tiles, no key | Same |
+
+To switch Sarvam on, copy `.env.example` to `.env` and add the key. The key
+stays on the server; phones never see it. If a Sarvam call fails or times out,
+that one request uses the fallback. If the map tiles cannot load, markers
+still show.
 
 ## How it is built
 
@@ -126,7 +132,8 @@ One Next.js app holds the backend, the command centre and the phone page.
 | `lib/extract.ts` | Rule-based extraction. Pure TypeScript, reusable from React Native. |
 | `lib/scenarios.ts` | The five scenarios: places, units, scripts. |
 | `lib/phrases.ts` | Everything the app says, in three languages. |
-| `lib/speech.ts` | Speech in and out. |
+| `lib/speech.ts` | Speech in and out on the phone: Sarvam path and built-in path. |
+| `lib/sarvam.ts`, `app/api/voice` | Server side of Sarvam AI: speech-to-text, text-to-speech, translation, understanding. |
 | `lib/store.ts` | In-memory state: operations, reports, incidents, units, channel, simulation. |
 | `app/api/ops`, `app/api/near` | `GET/POST /api/ops`, `GET/POST /api/ops/[code]`, `POST /api/near` (rescues covering a position). |
 | `app/page.tsx`, `components/OpMap.tsx`, `components/ZonePicker.tsx` | Command centre. |
@@ -136,8 +143,9 @@ One Next.js app holds the backend, the command centre and the phone page.
 
 ## Limits of this prototype
 
-- Speech has been exercised through the text box; real microphone input in
-  Telugu and Hindi needs testing on phones.
+- Speech has been exercised through the text box and by feeding Sarvam's own
+  generated audio back into its recogniser; real microphone input in Telugu
+  and Hindi needs testing on phones.
 - The walkie-talkie relays speech as text that other phones read aloud. It
   does not carry the speaker's own voice.
 - State is in memory and clears when the server restarts.

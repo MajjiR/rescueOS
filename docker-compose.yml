@@ -1,9 +1,12 @@
 # Start RescueOS with one command:  docker compose up --build
 # Then open http://localhost:3000  (command centre)  and  http://localhost:3000/m  (phone page).
-# No keys and no .env file are needed.
+# No keys and no .env file are needed. To switch on Sarvam AI, put SARVAM_API_KEY in a
+# .env file next to this one (see .env.example); it is passed through when present.
 services:
   rescueos:
     build: .
     ports:
       - "3000:3000"
+    environment:
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
     restart: unless-stopped
