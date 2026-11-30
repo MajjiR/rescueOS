@@ -78,8 +78,10 @@ help each join from the same phone page.
   other talk.
 - Plain talk goes to the channel and is spoken on the other phones.
 - Dispatches are spoken; reply "received", "on the way", "reached", "done".
-- GPS is attached to every report. Reports save on the phone and sync when the
-  network returns.
+- The phone's GPS position is attached to a report whenever the phone has one;
+  otherwise the report is placed by its place name. Reports and messages save
+  on the phone and sync when the network returns (replies to a dispatch are
+  not queued).
 
 **Phone, for residents who need help**
 - One-tap buttons for trapped, medical, food and water.
@@ -119,8 +121,11 @@ speech, voice and understanding; without one it falls back and says so on screen
 | Map | OpenStreetMap tiles, no key | Same |
 
 To switch Sarvam on, copy `.env.example` to `.env` and add the key. The key
-stays on the server; phones never see it. If a Sarvam call fails or times out,
-that one request uses the fallback. If the map tiles cannot load, markers
+stays on the server; phones never see it. If understanding or the spoken
+reply fails or times out, that one request uses the fallback. If
+speech-to-text fails, the phone says so and the person speaks again or types.
+Corrections ("no, eight people"), yes/no answers and the scripted simulation
+always use the keyword rules. If the map tiles cannot load, markers
 still show.
 
 ## How it is built

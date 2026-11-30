@@ -9,3 +9,6 @@ certificates
 
 # private planning notes
 PLAN.md
+
+# scratch checkouts used while building
+.claude/worktrees

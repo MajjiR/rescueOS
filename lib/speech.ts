@@ -5,7 +5,9 @@
 //   Sarvam AI   - the phone records audio and our server turns it into text;
 //                 our server returns spoken audio. Used when the server has a key.
 //   Built-in    - the browser's own recognition and voices (Web Speech API).
-//                 Used when there is no key, and whenever a Sarvam call fails.
+//                 Used when there is no key, and when Sarvam's voice fails.
+//                 (If Sarvam's transcription fails the audio is gone: the
+//                 phone reports it and the person speaks again or types.)
 import type { Lang } from './types';
 
 export const LOCALE: Record<Lang, string> = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' };
