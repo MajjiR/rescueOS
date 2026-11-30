@@ -532,3 +532,13 @@ h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-lef
 .voice.on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2f9e44; margin-right: 6px; }
 .en { color: var(--mute); font-style: italic; }
 p.en { font-size: 13px; margin-top: 2px; }
+
+/* ---------- ask: the officer's questions ---------- */
+.ask { background: var(--surface2); border-radius: 16px; padding: 14px; }
+.ask .say { margin-bottom: 10px; }
+.ask-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-pill { background: #ededec; border: 0; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; font-weight: 500; color: var(--text2); cursor: pointer; }
+.ask-pill:hover { background: #e3e3e1; }
+.ask-answer { background: #fff; border-radius: 12px; padding: 10px 14px; margin-top: 12px; }
+.ask-answer small { color: var(--mute); }
+.ask-answer p { font-size: 15px; line-height: 1.5; color: var(--text); margin-top: 2px; }
