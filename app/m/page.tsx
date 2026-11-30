@@ -134,6 +134,21 @@ function useTalk(lang: Lang, onText: (text: string) => void) {
 }
 type Talk = ReturnType<typeof useTalk>;
 
+/** Say what actually went wrong: the microphone, or the speech service. */
+function micMessage(code: string, lang: Lang) {
+  if (code === 'not-allowed' || code === 'service-not-allowed')
+    return T(lang,
+      'This page is not allowed to use the microphone. Open the site settings in your browser (the lock icon by the address), allow Microphone, and reload. Or type below.',
+      'इस पेज को माइक की अनुमति नहीं है. ब्राउज़र की साइट सेटिंग (पते के पास ताला) में माइक्रोफ़ोन चालू करें और पेज दोबारा खोलें. या नीचे लिखिए.',
+      'ఈ పేజీకి మైక్ అనుమతి లేదు. బ్రౌజర్ సైట్ సెట్టింగ్స్‌లో (అడ్రస్ పక్కన తాళం గుర్తు) మైక్రోఫోన్ అనుమతించి పేజీ రీలోడ్ చేయండి. లేదా కింద టైప్ చేయండి.');
+  if (code === 'audio-capture')
+    return T(lang, 'No microphone was found on this device. Type below instead.', 'इस डिवाइस पर माइक नहीं मिला. नीचे लिखिए.', 'ఈ పరికరంలో మైక్ దొరకలేదు. కింద టైప్ చేయండి.');
+  return T(lang,
+    'Your voice was recorded, but it could not be turned into text just now. Please say it again, or type below.',
+    'आवाज़ रिकॉर्ड हुई, पर अभी टेक्स्ट में नहीं बदल पाई. कृपया दोबारा बोलिए या नीचे लिखिए.',
+    'మీ మాట రికార్డ్ అయింది, కానీ ఇప్పుడు టెక్స్ట్‌గా మారలేదు. దయచేసి మళ్లీ చెప్పండి లేదా కింద టైప్ చేయండి.');
+}
+
 function TalkButton({ talk, label }: { talk: Talk; label: string }) {
   return (
     <button
@@ -547,7 +562,7 @@ function VoiceFlow({
       )}
 
       <div className="grow" />
-      {talk.micError && <p className="warn">Microphone blocked ({talk.micError}). Allow it in the browser, or type below.</p>}
+      {talk.micError && <p className="warn">{micMessage(talk.micError, lang)}</p>}
       <TalkButton talk={talk} label={SAY.hold[lang]} />
       <TypeBox
         placeholder={T(lang, 'No mic? Type what you would say', 'माइक नहीं? यहां लिखिए', 'మైక్ లేదా? ఇక్కడ టైప్ చేయండి')}
@@ -794,7 +809,7 @@ function LiveMode({ lang, hasGps, send, onAck }: { lang: Lang; hasGps: boolean; 
           ? `“${talk.interim}”`
           : T(lang, `Hands-free. Reports are sent ${LIVE_DELAY} seconds after you say them, unless you cancel. Other talk is ignored.`, `हाथ खाली रखिए. रिपोर्ट ${LIVE_DELAY} सेकंड बाद अपने आप जाती है, जब तक आप रद्द न करें. बाकी बातें छोड़ दी जाती हैं.`, `చేతులు ఖాళీగా ఉంచండి. రిపోర్ట్ ${LIVE_DELAY} సెకన్ల తర్వాత దానంతట అదే పంపబడుతుంది, మీరు రద్దు చేయకపోతే. ఇతర మాటలు వదిలేయబడతాయి.`)}
       </p>
-      {talk.micError && <p className="warn">Microphone blocked ({talk.micError}).</p>}
+      {talk.micError && <p className="warn">{micMessage(talk.micError, lang)}</p>}
       <div className="live-list">
         {items.map((it) => (
           <div key={it.id} className={`live-item ${it.state}`}>

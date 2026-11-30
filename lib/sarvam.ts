@@ -26,12 +26,22 @@ async function call(path: string, init: RequestInit, ms = 15_000) {
 
 // ---------- speech to text (saaras:v4) ----------
 
+// the type labels the speech-to-text endpoint accepts (from its own error message)
+const AUDIO_TYPES = new Set([
+  'audio/webm', 'video/webm', 'audio/ogg', 'audio/opus', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/x-aac',
+  'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/flac', 'audio/x-flac', 'audio/amr',
+]);
+
 // place names the recogniser should expect to hear (the API takes up to 50)
 const KEYTERMS = JSON.stringify(PLACES.map((p) => p.name).slice(0, 50));
 
 export async function speechToText(audio: Blob, filename: string, lang: Lang | null) {
+  // Browsers label recordings like "audio/webm; codecs=opus". Sarvam accepts the
+  // audio but rejects any label with parameters, so send the bare type.
+  const bare = audio.type.split(';')[0].trim().toLowerCase();
+  const type = AUDIO_TYPES.has(bare) ? bare : 'application/octet-stream';
   const form = new FormData();
-  form.append('file', audio, filename);
+  form.append('file', new Blob([await audio.arrayBuffer()], { type }), filename);
   form.append('model', 'saaras:v4');
   form.append('language_code', lang ? LOCALE[lang] : 'unknown');
   form.append('keyterms', KEYTERMS);
