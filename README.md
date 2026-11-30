@@ -11,6 +11,38 @@ dispatches from it.
 
 Built for the Scaler × Wispr Flow hackathon.
 
+## Note for judges
+
+- **One command, no keys:** `docker compose up --build`, then open http://localhost:3000. No `.env` file is needed.
+- **No API key? You will see a notice** saying the app is in fallback mode. Everything still works: press **Play simulation** on any scenario to watch a full rescue operation, and the phone page uses your browser's own microphone.
+- **With a key** (`SARVAM_API_KEY` in `.env`), speech, voice, translation and understanding run on Sarvam AI. See *What it depends on*.
+- **Phone page:** http://localhost:3000/m. Join with the 4-letter code shown on an operation. Every phone screen also has a text box, so no microphone is needed to try it.
+- **Pitch deck:** [docs/RescueOS_pitch_deck.pdf](docs/RescueOS_pitch_deck.pdf)
+
+## Screenshots
+
+**Command centre** — incident queue by priority, questions box, radar of who is active, live map.
+
+![Command centre](docs/screenshots/command-centre.jpg)
+
+| Rescuer app | Volunteer app | Resident: "I need help" |
+| --- | --- | --- |
+| ![Rescuer](docs/screenshots/phone-rescuer.jpg) | ![Volunteer](docs/screenshots/phone-volunteer.jpg) | ![Resident](docs/screenshots/phone-resident.jpg) |
+| Hears the dispatch, replies by voice | Live feed of everything said | One tap for help, sees which team is coming |
+
+## The apps
+
+| App | Address | Who uses it |
+| --- | --- | --- |
+| Command centre | `/` | The officer: starts an operation, sees the live picture, dispatches |
+| Rescuer app | `/m` | Rescue teams: report by voice, hear dispatches, reply |
+| Volunteer app | `/m` (role: Volunteer) | Volunteers: report and follow the live feed |
+| Resident help page | `/m?role=victim` | People in danger: one tap or one sentence |
+
+## Simulations
+
+Five scripted scenarios run with no team and no microphone: cyclone, flash flood, earthquake, building fire, pandemic. The voices are scripted and labelled as a simulation; the extraction, duplicate grouping, priority and dispatch are the same code real phones use. Use 2× or 4× to speed one up.
+
 ## Start it
 
 ```bash
