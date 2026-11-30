@@ -153,3 +153,9 @@ One Next.js app holds the backend, the command centre and the phone page.
   approximate and the events are invented.
 - The phone page must already be open to work without a network.
 - No React Native app yet; the phone page stands in for it.
+
+## More documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how a spoken report travels through the code, the state model, the rules, the API reference and the fallbacks.
+- [docs/DEMO.md](docs/DEMO.md): a script for the 3-minute demo video, with setup and recording checklists.
+- [docs/PITCH.md](docs/PITCH.md): text for the pitch deck, with placeholders for the figures the team still has to add.
