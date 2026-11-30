@@ -310,7 +310,7 @@ function Joined({ session, lang, save }: { session: Session; lang: Lang; save: (
   useEffect(() => {
     posRef.current = pos;
   });
-  const { snap, status, refresh } = useOp(session.code, 2000, () => ({ name: session.name, role: session.role, unitId: session.unitId, pos: posRef.current }));
+  const { snap, status, refresh } = useOp(session.code, 1500, () => ({ name: session.name, role: session.role, unitId: session.unitId, pos: posRef.current }));
   const [pending, setPending] = useState(0);
 
   // sync the outbox whenever the network may be back
@@ -558,7 +558,9 @@ function ResponderView({
   snap: Snapshot | null; session: Session; lang: Lang; hasGps: boolean; send: SendFn;
   sendAck: (s: AckStatus) => void; setUnit: (unitId: string | null) => void;
 }) {
-  const [mode, setMode] = useState<'hold' | 'live' | 'manual'>('hold');
+  const [mode, setMode] = useState<'hold' | 'live' | 'manual' | 'feed'>('hold');
+  const [readAloud, setReadAloud] = useState(true);
+  const [seenId, setSeenId] = useState<string | null>(null); // newest message seen in the feed
   const task = snap?.dispatches.filter((d) => d.unitId === session.unitId && d.status !== 'done').pop();
   const incident = task && snap?.incidents.find((i) => i.id === task.incidentId);
   const spokenTask = useRef<string | null>(null);
@@ -583,9 +585,18 @@ function ResponderView({
     }
     if (newest.id !== lastHeard.current) {
       lastHeard.current = newest.id;
-      if (mode !== 'live' && !window.speechSynthesis?.speaking) speak(() => `${newest.from}: ${newest.text}`, newest.lang);
+      if (readAloud && mode !== 'live' && !window.speechSynthesis?.speaking) speak(() => `${newest.from}: ${newest.text}`, newest.lang);
     }
-  }, [newest, mode]);
+  }, [newest, mode, readAloud]);
+
+  // unread count for the Feed tab: messages from others since the feed was last open
+  const all = snap?.messages ?? [];
+  const lastId = all[all.length - 1]?.id ?? null;
+  useEffect(() => {
+    if (mode === 'feed' || seenId === null) setSeenId(lastId);
+  }, [mode, lastId, seenId]);
+  const seenAt = all.findIndex((m) => m.id === seenId);
+  const unread = mode === 'feed' ? 0 : all.slice(seenAt + 1).filter((m) => m.from !== session.name).length;
 
   /** Replies to a dispatch and plain talk skip the read-back. */
   const intercept = (text: string): string | null => {
@@ -622,9 +633,15 @@ function ResponderView({
         <button className={mode === 'hold' ? 'on' : ''} onClick={() => setMode('hold')}>{T(lang, 'Hold', 'दबाकर', 'నొక్కి')}</button>
         <button className={mode === 'live' ? 'on' : ''} onClick={() => setMode('live')}>{T(lang, 'Live', 'लाइव', 'లైవ్')}</button>
         <button className={mode === 'manual' ? 'on' : ''} onClick={() => setMode('manual')}>{T(lang, 'Manual', 'हाथ से', 'మాన్యువల్')}</button>
+        <button className={mode === 'feed' ? 'on' : ''} onClick={() => setMode('feed')}>
+          {T(lang, 'Feed', 'फ़ीड', 'ఫీడ్')}{unread > 0 && <span className="unread">{unread > 99 ? '99+' : unread}</span>}
+        </button>
       </div>
 
-      <ChannelFeed snap={snap} me={session.name} />
+      {mode !== 'feed' && <ChannelFeed snap={snap} me={session.name} />}
+      {mode === 'feed' && (
+        <LiveFeed snap={snap} me={session.name} lang={lang} readAloud={readAloud} setReadAloud={setReadAloud} onSend={(t) => send('talk', t)} />
+      )}
 
       {mode === 'hold' && <VoiceFlow lang={lang} hasGps={hasGps} send={send} hint={SAY.hold[lang]} intercept={intercept} allowMessage />}
       {mode === 'live' && <LiveMode lang={lang} hasGps={hasGps} send={send} onAck={task ? sendAck : undefined} />}
@@ -644,6 +661,67 @@ function ChannelFeed({ snap, me }: { snap: Snapshot | null; me: string }) {
         </p>
       ))}
     </div>
+  );
+}
+
+// ---------- live feed: everything said in the operation, as it happens ----------
+
+const KIND_TAG = {
+  report: { en: 'Report', hi: 'रिपोर्ट', te: 'రిపోర్ట్' },
+  talk: { en: 'Talk', hi: 'बात', te: 'మాట' },
+  ack: { en: 'Status', hi: 'स्थिति', te: 'స్థితి' },
+  dispatch: { en: 'Dispatch', hi: 'आदेश', te: 'ఆదేశం' },
+} as const;
+const ROLE_TAG = {
+  responder: { en: 'Rescuer', hi: 'बचाव दल', te: 'రెస్క్యూ' },
+  volunteer: { en: 'Volunteer', hi: 'स्वयंसेवक', te: 'వాలంటీర్' },
+  victim: { en: 'Resident', hi: 'निवासी', te: 'నివాసి' },
+  officer: { en: 'Command', hi: 'कमांड', te: 'కమాండ్' },
+  system: { en: 'System', hi: 'सिस्टम', te: 'సిస్టమ్' },
+} as const;
+
+function LiveFeed({
+  snap, me, lang, readAloud, setReadAloud, onSend,
+}: {
+  snap: Snapshot | null; me: string; lang: Lang; readAloud: boolean; setReadAloud: (v: boolean) => void; onSend: (text: string) => void;
+}) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, []);
+  const messages = [...(snap?.messages ?? [])].reverse(); // newest first
+  const ago = (t: number) => {
+    const sec = Math.max(0, Math.round((now - t) / 1000));
+    return sec < 10 ? T(lang, 'now', 'अभी', 'ఇప్పుడే') : sec < 60 ? `${sec}s` : `${Math.round(sec / 60)} min`;
+  };
+
+  return (
+    <>
+      <div className="row2">
+        <span className="livedot">{T(lang, 'Live', 'लाइव', 'లైవ్')} · {messages.length}</span>
+        <label className="check">
+          <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
+          {T(lang, 'Read new messages aloud', 'नए संदेश बोलकर सुनाएं', 'కొత్త సందేశాలను చదివి వినిపించు')}
+        </label>
+      </div>
+      <div className="stream">
+        {messages.length === 0 && <p className="hint">{T(lang, 'Nothing said yet.', 'अभी तक कुछ नहीं कहा गया.', 'ఇంకా ఏమీ చెప్పలేదు.')}</p>}
+        {messages.map((m) => (
+          <div key={m.id} className={`s-msg ${m.from === me ? 'mine' : ''}`}>
+            <div className="s-head">
+              <span className={`k k-${m.kind}`}>{KIND_TAG[m.kind][lang]}</span>
+              <b>{m.from}</b>
+              <small>{ROLE_TAG[m.role][lang]} · {ago(m.at)}</small>
+            </div>
+            <p>{m.text}</p>
+          </div>
+        ))}
+      </div>
+      <div className="grow" />
+      <TypeBox placeholder={T(lang, 'Message everyone in this operation', 'सबको संदेश भेजिए', 'అందరికీ సందేశం పంపండి')} onText={onSend} />
+    </>
   );
 }
 

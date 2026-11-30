@@ -508,3 +508,18 @@ h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-lef
 .leaflet-tooltip.inc-tip { width: max-content; }
 .tabs.boxed { background: #fff; border: 1px solid var(--line2); border-radius: 999px; padding: 3px; align-self: flex-start; }
 .zonebar .grow { color: var(--text2); }
+
+/* ---------- phone: live feed ---------- */
+.unread { display: inline-block; margin-left: 5px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--p1); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.livedot { font-size: 13px; font-weight: 600; color: var(--text2); }
+.livedot::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--p1); margin-right: 6px; animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.m label.check { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; color: var(--text2); }
+.m label.check input { width: 16px; height: 16px; padding: 0; accent-color: #171717; box-shadow: none; }
+.stream { display: flex; flex-direction: column; gap: 8px; max-height: 58dvh; overflow-y: auto; }
+.s-msg { background: var(--surface2); border-radius: 14px; padding: 10px 12px; }
+.s-msg.mine { background: #fff; border: 1px solid var(--line); }
+.s-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
+.s-head b { font-size: 14px; font-weight: 600; }
+.s-head .k { width: auto; padding: 0 7px; margin: 0; }
+.s-msg p { font-size: 14.5px; line-height: 1.45; color: var(--text); }
