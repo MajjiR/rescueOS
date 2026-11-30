@@ -21,7 +21,14 @@ export type Listening = { stop: () => void; cancel: () => void };
  *  `onDone` always fires once, with '' when nothing was heard. */
 export function listen(
   lang: Lang,
-  opts: { hold: boolean; onInterim?: (text: string) => void; onDone: (text: string) => void; onError?: (code: string) => void },
+  opts: {
+    hold: boolean;
+    onInterim?: (text: string) => void;
+    /** live mode: called with each finished phrase while listening continues; `onDone` then gets '' */
+    onSegment?: (text: string) => void;
+    onDone: (text: string) => void;
+    onError?: (code: string) => void;
+  },
 ): Listening {
   const Ctor = SR();
   const parts: string[] = [];
@@ -57,7 +64,8 @@ export function listen(
       }
     };
     rec.onend = () => {
-      if (cur) parts.push(cur);
+      if (cur && opts.onSegment) opts.onSegment(cur);
+      else if (cur) parts.push(cur);
       if (active && opts.hold) {
         try { startOne(); } catch { finish(true); }
       } else finish(true);

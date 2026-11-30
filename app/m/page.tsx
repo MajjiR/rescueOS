@@ -1,52 +1,73 @@
 'use client';
-// Mobile web client: hold to speak -> read-back -> spoken yes/no -> send.
-// Also the team view: hear a dispatch, reply received / on the way / reached / done.
+// Phone client. Join a rescue operation with its code, then:
+//  - responder: speak (hold / live / manual), hear the channel and dispatches, reply
+//  - resident:  say where you are and what you need, see help coming
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { act, useSnapshot } from '@/lib/client';
-import { ackFromSpeech, correction, detectField, extract, yesNo } from '@/lib/extract';
-import { ACK_LABEL, FIELD_LABEL, LANG_NAME, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
+import { useOp } from '@/lib/client';
+import { EMPTY_FIELDS, ackFromSpeech, correction, detectField, extract, isReport, yesNo } from '@/lib/extract';
+import { ACK_LABEL, FIELD_LABEL, LANG_NAME, NEED_ICON, NEED_LABEL, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
 import { listen, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
-import type { AckStatus, FieldKey, Fields, Lang, ReportInput } from '@/lib/types';
+import { NEEDS, type AckStatus, type FieldKey, type Fields, type Lang, type LatLng, type Need, type Role, type SayInput, type Snapshot, type Urgency } from '@/lib/types';
 
 const LANGS: Lang[] = ['te', 'hi', 'en'];
 const FIELD_KEYS: FieldKey[] = ['landmark', 'people', 'needs', 'blocked', 'urgency'];
+const T = (lang: Lang, en: string, hi: string, te: string) => ({ en, hi, te })[lang];
+
+type Session = { code: string; name: string; role: Role; unitId: string | null };
 
 // ---------- offline outbox ----------
-// A confirmed report is written to the phone first and removed only when the
+// Whatever is said is written to the phone first and removed only when the
 // server has it. The server ignores a clientId it has already stored.
 
-const OUTBOX = 'rescueos.outbox';
-const readOutbox = (): ReportInput[] => {
+type Queued = { code: string; say: SayInput };
+const OUTBOX = 'rescueos.outbox2';
+const readOutbox = (): Queued[] => {
   try {
     return JSON.parse(localStorage.getItem(OUTBOX) ?? '[]');
   } catch {
     return [];
   }
 };
-const writeOutbox = (q: ReportInput[]) => localStorage.setItem(OUTBOX, JSON.stringify(q));
+const writeOutbox = (q: Queued[]) => localStorage.setItem(OUTBOX, JSON.stringify(q));
 
 let flushing = false;
 async function flushOutbox(): Promise<number> {
   if (flushing) return readOutbox().length;
   flushing = true;
   try {
-    for (const r of readOutbox()) {
+    for (const item of readOutbox()) {
       try {
-        const res = await fetch('/api/reports', {
+        const res = await fetch(`/api/ops/${item.code}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(r),
+          body: JSON.stringify({ type: 'say', ...item.say }),
         });
         if (res.status >= 500) break; // server trouble: keep it, retry later
       } catch {
         break; // no network: keep it, retry later
       }
-      writeOutbox(readOutbox().filter((x) => x.clientId !== r.clientId));
+      writeOutbox(readOutbox().filter((x) => x.say.clientId !== item.say.clientId));
     }
   } finally {
     flushing = false;
   }
   return readOutbox().length;
+}
+
+// ---------- GPS ----------
+
+function useGps() {
+  const [pos, setPos] = useState<LatLng | null>(null);
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    const id = navigator.geolocation.watchPosition(
+      (p) => setPos({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => setPos(null),
+      { enableHighAccuracy: true, maximumAge: 10_000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
+  return pos;
 }
 
 // ---------- hold-to-talk ----------
@@ -62,7 +83,7 @@ function useTalk(lang: Lang, onText: (text: string) => void) {
   });
 
   const begin = useCallback(
-    (hold: boolean) => {
+    (hold: boolean, live = false) => {
       session.current?.cancel();
       session.current = null;
       if (!sttSupported()) return;
@@ -73,6 +94,7 @@ function useTalk(lang: Lang, onText: (text: string) => void) {
         hold,
         onInterim: setInterim,
         onError: setMicError,
+        onSegment: live ? (text) => { setInterim(''); cb.current(text); } : undefined,
         onDone: (text) => {
           if (session.current === s) {
             session.current = null;
@@ -106,11 +128,13 @@ function useTalk(lang: Lang, onText: (text: string) => void) {
     },
     holdEnd: () => session.current?.stop(),
     autoListen: () => begin(false),
+    liveStart: () => begin(true, true),
     cancel,
   };
 }
+type Talk = ReturnType<typeof useTalk>;
 
-function TalkButton({ talk, label }: { talk: ReturnType<typeof useTalk>; label: string }) {
+function TalkButton({ talk, label }: { talk: Talk; label: string }) {
   return (
     <button
       className={`talk ${talk.listening ? 'live' : ''}`}
@@ -129,54 +153,208 @@ function TalkButton({ talk, label }: { talk: ReturnType<typeof useTalk>; label: 
   );
 }
 
+function TypeBox({ onText, placeholder }: { onText: (t: string) => void; placeholder: string }) {
+  const [typed, setTyped] = useState('');
+  return (
+    <form
+      className="typed"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (typed.trim()) onText(typed.trim());
+        setTyped('');
+      }}
+    >
+      <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={placeholder} aria-label="Type instead of speaking" />
+      <button className="btn">Go</button>
+    </form>
+  );
+}
+
 // ---------- page ----------
 
 export default function Mobile() {
   const [lang, setLang] = useState<Lang>('en');
-  const [mode, setMode] = useState<'report' | 'team'>('report');
+  const [session, setSession] = useState<Session | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [canListen, setCanListen] = useState(true);
 
   useEffect(() => {
-    const saved = localStorage.getItem('rescueos.lang') as Lang | null;
-    if (saved && LANGS.includes(saved)) setLang(saved);
+    const savedLang = localStorage.getItem('rescueos.lang') as Lang | null;
+    if (savedLang && LANGS.includes(savedLang)) setLang(savedLang);
+    try {
+      const saved = JSON.parse(localStorage.getItem('rescueos.session') ?? 'null') as Session | null;
+      const urlCode = new URLSearchParams(window.location.search).get('code')?.toUpperCase();
+      if (saved && (!urlCode || urlCode === saved.code)) setSession(saved);
+    } catch { /* start fresh */ }
     setCanListen(sttSupported());
     window.speechSynthesis?.getVoices(); // start loading the voice list
+    setLoaded(true);
   }, []);
 
   const pickLang = (l: Lang) => {
     setLang(l);
     localStorage.setItem('rescueos.lang', l);
   };
+  const save = (s: Session | null) => {
+    setSession(s);
+    if (s) localStorage.setItem('rescueos.session', JSON.stringify(s));
+    else localStorage.removeItem('rescueos.session');
+  };
+
+  if (!loaded) return <main className="m" />;
 
   return (
     <main className="m">
       <header className="m-top">
-        <div className="brand">
-          Rescue<span>OS</span>
-        </div>
+        <div className="brand">Rescue<span>OS</span></div>
         <div className="seg">
           {LANGS.map((l) => (
-            <button key={l} className={l === lang ? 'on' : ''} onClick={() => pickLang(l)}>
-              {LANG_NAME[l]}
-            </button>
+            <button key={l} className={l === lang ? 'on' : ''} onClick={() => pickLang(l)}>{LANG_NAME[l]}</button>
           ))}
         </div>
       </header>
-      <div className="seg wide">
-        <button className={mode === 'report' ? 'on' : ''} onClick={() => setMode('report')}>Report</button>
-        <button className={mode === 'team' ? 'on' : ''} onClick={() => setMode('team')}>Rescue team</button>
-      </div>
       {!canListen && (
-        <p className="warn">
-          This browser has no speech recognition. Use Chrome on Android or Safari on iPhone, or type below.
-        </p>
+        <p className="warn">This browser has no speech recognition. Use Chrome on Android or Safari on iPhone, or type in the box at the bottom.</p>
       )}
-      {mode === 'report' ? <ReportFlow key={lang} lang={lang} /> : <TeamFlow key={lang} lang={lang} />}
+      {session ? (
+        <Joined key={`${session.code}-${lang}`} session={session} lang={lang} save={save} />
+      ) : (
+        <Join lang={lang} onJoin={save} />
+      )}
     </main>
   );
 }
 
-// ---------- report flow ----------
+// ---------- join ----------
+
+function Join({ lang, onJoin }: { lang: Lang; onJoin: (s: Session) => void }) {
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<Role>('responder');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('code')) setCode(q.get('code')!.toUpperCase());
+    if (q.get('role') === 'victim') setRole('victim');
+  }, []);
+
+  const join = async () => {
+    setError('');
+    const c = code.trim().toUpperCase();
+    if (!c) return setError(T(lang, 'Enter the operation code.', 'ऑपरेशन कोड डालिए.', 'ఆపరేషన్ కోడ్ నమోదు చేయండి.'));
+    try {
+      const res = await fetch(`/api/ops/${c}`, { cache: 'no-store' });
+      if (!res.ok) return setError(T(lang, 'No rescue operation with this code.', 'इस कोड का कोई ऑपरेशन नहीं है.', 'ఈ కోడ్‌తో ఆపరేషన్ లేదు.'));
+    } catch {
+      return setError(T(lang, 'Cannot reach the command centre.', 'कमांड सेंटर से संपर्क नहीं हो रहा.', 'కమాండ్ సెంటర్‌ను చేరుకోలేకపోతున్నాం.'));
+    }
+    const fallback = role === 'victim' ? `Resident ${Math.floor(Math.random() * 900 + 100)}` : `Responder ${Math.floor(Math.random() * 900 + 100)}`;
+    onJoin({ code: c, name: name.trim() || fallback, role, unitId: null });
+  };
+
+  return (
+    <div className="joinbox">
+      <h1>{T(lang, 'Join a rescue operation', 'रेस्क्यू ऑपरेशन से जुड़िए', 'రెస్క్యూ ఆపరేషన్‌లో చేరండి')}</h1>
+      <p className="heard">{T(lang, 'Your phone becomes a rescue walkie-talkie. Speak, and the command centre sees it.', 'आपका फ़ोन रेस्क्यू वॉकी-टॉकी बन जाता है. बोलिए, कमांड सेंटर तक पहुंच जाएगा.', 'మీ ఫోన్ రెస్క్యూ వాకీ-టాకీ అవుతుంది. మాట్లాడండి, కమాండ్ సెంటర్‌కు చేరుతుంది.')}</p>
+      <div className="seg wide">
+        <button className={role === 'responder' ? 'on' : ''} onClick={() => setRole('responder')}>🦺 {T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</button>
+        <button className={role === 'victim' ? 'on' : ''} onClick={() => setRole('victim')}>🙋 {T(lang, 'I need help', 'मुझे मदद चाहिए', 'నాకు సహాయం కావాలి')}</button>
+      </div>
+      <label>
+        {T(lang, 'Operation code', 'ऑपरेशन कोड', 'ఆపరేషన్ కోడ్')}
+        <input className="codein" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={4} placeholder="ABCD" autoCapitalize="characters" autoComplete="off" />
+      </label>
+      <label>
+        {T(lang, 'Your name', 'आपका नाम', 'మీ పేరు')}
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={T(lang, 'optional', 'ज़रूरी नहीं', 'ఐచ్ఛికం')} />
+      </label>
+      {error && <p className="warn">{error}</p>}
+      <button className="bigbtn" onClick={join}>{T(lang, 'Join', 'जुड़िए', 'చేరండి')}</button>
+    </div>
+  );
+}
+
+// ---------- joined ----------
+
+function Joined({ session, lang, save }: { session: Session; lang: Lang; save: (s: Session | null) => void }) {
+  const pos = useGps();
+  const posRef = useRef(pos);
+  useEffect(() => {
+    posRef.current = pos;
+  });
+  const { snap, status, refresh } = useOp(session.code, 2000, () => ({ name: session.name, role: session.role, unitId: session.unitId, pos: posRef.current }));
+  const [pending, setPending] = useState(0);
+
+  // sync the outbox whenever the network may be back
+  useEffect(() => {
+    const sync = () => flushOutbox().then(setPending);
+    sync();
+    const t = setInterval(() => readOutbox().length && sync(), 4000);
+    window.addEventListener('online', sync);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('online', sync);
+      stopSpeaking();
+    };
+  }, []);
+
+  /** Send something said. Saved on the phone first; returns how many are still waiting. */
+  const send = async (kind: 'report' | 'talk', text: string, fields?: Fields, corrections?: string[]) => {
+    const say: SayInput = {
+      clientId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      from: session.name, role: session.role, unitId: session.unitId, text, lang, gps: posRef.current, kind, fields, corrections,
+    };
+    writeOutbox([...readOutbox(), { code: session.code, say }]);
+    const left = await flushOutbox();
+    setPending(left);
+    refresh();
+    return left;
+  };
+
+  const sendAck = async (status: AckStatus) => {
+    if (!session.unitId) return;
+    await fetch(`/api/ops/${session.code}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'ack', unitId: session.unitId, status, by: session.name }),
+    }).catch(() => {});
+    speak((l) => ACK_LABEL[l][status], lang);
+    refresh();
+  };
+
+  if (status === 'missing')
+    return (
+      <div className="joinbox">
+        <p className="warn">{T(lang, `Operation ${session.code} is no longer running.`, `ऑपरेशन ${session.code} अब नहीं चल रहा.`, `ఆపరేషన్ ${session.code} ఇప్పుడు నడవడం లేదు.`)}</p>
+        <button className="bigbtn" onClick={() => save(null)}>{T(lang, 'Join another', 'दूसरे से जुड़िए', 'మరొకదానిలో చేరండి')}</button>
+      </div>
+    );
+
+  return (
+    <>
+      <div className="opbar">
+        <span className="code">{session.code}</span>
+        <span className="grow">{snap?.name ?? '…'}</span>
+        <span className={`gps ${pos ? 'ok' : ''}`}>{pos ? '📍 GPS' : '📍 no GPS'}</span>
+        <button className="btn small" onClick={() => save(null)}>{T(lang, 'Leave', 'छोड़िए', 'వదిలి వెళ్లు')}</button>
+      </div>
+      <p className="who">{session.role === 'victim' ? '🙋' : '🦺'} {session.name}</p>
+      {status === 'offline' && <p className="warn">{T(lang, 'No connection to the command centre. You can keep reporting; it will sync.', 'कमांड सेंटर से संपर्क नहीं. रिपोर्ट करते रहिए; बाद में भेज दी जाएगी.', 'కమాండ్ సెంటర్‌తో కనెక్షన్ లేదు. రిపోర్ట్ చేస్తూ ఉండండి; తర్వాత పంపబడుతుంది.')}</p>}
+      {pending > 0 && <p className="warn">{pending} {T(lang, 'saved on this phone — will send when the network returns.', 'फ़ोन में सेव — नेटवर्क आते ही भेजे जाएंगे.', 'ఫోన్‌లో సేవ్ అయ్యాయి — నెట్‌వర్క్ రాగానే పంపబడతాయి.')}</p>}
+
+      {session.role === 'victim' ? (
+        <VictimView snap={snap} session={session} lang={lang} hasGps={!!pos} send={send} />
+      ) : (
+        <ResponderView snap={snap} session={session} lang={lang} hasGps={!!pos} send={send} sendAck={sendAck} setUnit={(unitId) => save({ ...session, unitId })} />
+      )}
+    </>
+  );
+}
+
+type SendFn = (kind: 'report' | 'talk', text: string, fields?: Fields, corrections?: string[]) => Promise<number>;
+
+// ---------- the voice loop: speak -> read-back -> yes/no -> send ----------
 
 type Flow = {
   phase: 'idle' | 'review' | 'fixing' | 'sent';
@@ -188,12 +366,22 @@ type Flow = {
 };
 const EMPTY: Flow = { phase: 'idle', transcript: '', corrections: [], fields: null, fixField: null, prompt: '' };
 
-function ReportFlow({ lang }: { lang: Lang }) {
+function VoiceFlow({
+  lang, hasGps, send, hint, intercept, prepare, allowMessage,
+}: {
+  lang: Lang;
+  hasGps: boolean;
+  send: SendFn;
+  hint: string;
+  /** handle a fresh utterance elsewhere (a reply to a dispatch, channel talk); return what to show */
+  intercept?: (text: string) => string | null;
+  /** adjust freshly extracted fields before the read-back */
+  prepare?: (f: Fields) => Fields;
+  allowMessage?: boolean;
+}) {
   const [flow, setFlow] = useState<Flow>(EMPTY);
   const ref = useRef<Flow>(EMPTY);
   const sayId = useRef(0);
-  const [pending, setPending] = useState(0);
-  const [typed, setTyped] = useState('');
 
   const set = (patch: Partial<Flow>) => {
     ref.current = { ...ref.current, ...patch };
@@ -210,23 +398,13 @@ function ReportFlow({ lang }: { lang: Lang }) {
     });
   };
 
-  const submit = async () => {
+  const submit = async (asMessage = false) => {
     const cur = ref.current;
     if (!cur.fields || cur.phase === 'sent') return;
     talk.cancel();
-    const report: ReportInput = {
-      clientId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-      createdAt: Date.now(),
-      transcript: cur.transcript,
-      corrections: cur.corrections,
-      lang,
-      fields: cur.fields,
-    };
-    writeOutbox([...readOutbox(), report]); // saved on the phone before any network call
     set({ phase: 'sent', fixField: null });
-    const left = await flushOutbox();
-    setPending(left);
-    say((l) => (left ? SAY.savedOffline[l] : SAY.sent[l]), false);
+    const left = asMessage ? await send('talk', cur.transcript) : await send('report', cur.transcript, cur.fields, cur.corrections);
+    say((l) => (left ? SAY.savedOffline[l] : asMessage ? SAY.talkSent[l] : SAY.sent[l]), false);
   };
 
   const askWhich = () => {
@@ -243,11 +421,18 @@ function ReportFlow({ lang }: { lang: Lang }) {
   const handle = (text: string) => {
     const cur = ref.current;
 
-    // a new report
+    // a fresh utterance
     if (cur.phase === 'idle' || cur.phase === 'sent' || !cur.fields) {
-      const fields = extract(text);
+      const shown = intercept?.(text);
+      if (shown != null) {
+        sayId.current++;
+        set({ ...EMPTY, phase: 'sent', transcript: text, prompt: shown });
+        return;
+      }
+      const raw = extract(text);
+      const fields = prepare ? prepare(raw) : raw;
       set({ phase: 'review', transcript: text, corrections: [], fields, fixField: null });
-      say((l) => readback(fields, l), true);
+      say((l) => readback(fields, l, hasGps), true);
       return;
     }
 
@@ -260,11 +445,12 @@ function ReportFlow({ lang }: { lang: Lang }) {
     // a correction changes only the field it mentions; the rest stay as confirmed so far
     const target = cur.phase === 'fixing' ? cur.fixField : null;
     const patch = correction(text, target);
-    const keys = Object.keys(patch) as FieldKey[];
-    if (keys.length) {
+    const touched = new Set<FieldKey>();
+    for (const k of Object.keys(patch)) touched.add(k === 'families' || k === 'critical' ? 'people' : k === 'qty' ? 'needs' : (k as FieldKey));
+    if (touched.size) {
       const fields = { ...cur.fields, ...patch };
       set({ phase: 'review', fields, fixField: null, corrections: [...cur.corrections, text] });
-      say((l) => changed(fields, keys, l), true);
+      say((l) => changed(fields, [...touched], l), true);
       return;
     }
 
@@ -281,24 +467,6 @@ function ReportFlow({ lang }: { lang: Lang }) {
 
   const talk = useTalk(lang, handle);
 
-  // sync the outbox whenever the network may be back
-  useEffect(() => {
-    const sync = () =>
-      flushOutbox().then((left) => {
-        setPending(left);
-        // a report that was waiting has now gone through
-        if (!left && ref.current.phase === 'sent') set({ prompt: SAY.sent[lang] });
-      });
-    sync();
-    const t = setInterval(() => readOutbox().length && sync(), 4000);
-    window.addEventListener('online', sync);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener('online', sync);
-      stopSpeaking();
-    };
-  }, []);
-
   const startOver = () => {
     sayId.current++;
     talk.cancel();
@@ -311,28 +479,15 @@ function ReportFlow({ lang }: { lang: Lang }) {
 
   return (
     <>
-      {pending > 0 && (
-        <p className="warn">
-          {pending} report{pending > 1 ? 's' : ''} saved on this phone — will send when the network returns.
-        </p>
-      )}
-
-      {phase === 'idle' && !talk.listening && <p className="hint">{SAY.hold[lang]}</p>}
-      {(talk.interim || flow.transcript) && (
-        <p className="heard">“{talk.interim || flow.transcript}”</p>
-      )}
+      {phase === 'idle' && !talk.listening && <p className="hint">{hint}</p>}
+      {(talk.interim || flow.transcript) && <p className="heard">“{talk.interim || flow.transcript}”</p>}
 
       {fields && (
         <div className={`fields ${phase}`}>
           {FIELD_KEYS.map((k) => (
-            <button
-              key={k}
-              className={`field ${flow.fixField === k ? 'wrong' : ''}`}
-              disabled={!reviewing}
-              onClick={() => fixOne(k)}
-            >
+            <button key={k} className={`field ${flow.fixField === k ? 'wrong' : ''}`} disabled={!reviewing} onClick={() => fixOne(k)}>
               <span>{FIELD_LABEL[lang][k]}</span>
-              <b>{fieldText(fields, k, lang)}</b>
+              <b>{fieldText(fields, k, lang, hasGps)}</b>
             </button>
           ))}
         </div>
@@ -341,123 +496,328 @@ function ReportFlow({ lang }: { lang: Lang }) {
       {flow.prompt && <p className={`prompt ${phase}`}>{phase === 'sent' ? '✓ ' : '🔊 '}{flow.prompt}</p>}
 
       {reviewing && (
-        <div className="yn">
-          <button className="yes" onClick={submit}>✓ {{ en: 'Yes, send', hi: 'हाँ, भेजो', te: 'అవును, పంపు' }[lang]}</button>
-          <button className="no" onClick={() => { talk.cancel(); askWhich(); }}>✗ {{ en: 'No', hi: 'नहीं', te: 'కాదు' }[lang]}</button>
-        </div>
+        <>
+          <div className="yn">
+            <button className="yes" onClick={() => submit()}>✓ {T(lang, 'Yes, send', 'हाँ, भेजो', 'అవును, పంపు')}</button>
+            <button className="no" onClick={() => { talk.cancel(); askWhich(); }}>✗ {T(lang, 'No', 'नहीं', 'కాదు')}</button>
+          </div>
+          <div className="row2">
+            {allowMessage && <button className="btn small" onClick={() => submit(true)}>💬 {T(lang, 'Send as a plain message', 'सादा संदेश भेजो', 'సాధారణ సందేశంగా పంపు')}</button>}
+            <button className="btn small" onClick={startOver}>{T(lang, 'Discard', 'हटाओ', 'రద్దు')}</button>
+          </div>
+        </>
       )}
 
       <div className="grow" />
       {talk.micError && <p className="warn">Microphone blocked ({talk.micError}). Allow it in the browser, or type below.</p>}
       <TalkButton talk={talk} label={SAY.hold[lang]} />
-
-      <form
-        className="typed"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!typed.trim()) return;
+      <TypeBox
+        placeholder={T(lang, 'No mic? Type what you would say', 'माइक नहीं? यहां लिखिए', 'మైక్ లేదా? ఇక్కడ టైప్ చేయండి')}
+        onText={(t) => {
           talk.cancel();
           stopSpeaking();
-          handle(typed.trim());
-          setTyped('');
+          handle(t);
         }}
-      >
-        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="No mic? Type what you would say" aria-label="Type instead of speaking" />
-        <button className="btn">Go</button>
-        {phase !== 'idle' && <button type="button" className="btn" onClick={startOver}>New</button>}
-      </form>
+      />
     </>
   );
 }
 
-// ---------- team flow ----------
+// ---------- responder ----------
 
-const REPLIES: AckStatus[] = ['received', 'on the way', 'reached', 'done'];
-
-function TeamFlow({ lang }: { lang: Lang }) {
-  const { snap, online, refresh } = useSnapshot(2500);
-  const [teamId, setTeamId] = useState('alpha');
-  const [note, setNote] = useState('');
-  const spoken = useRef<string | null>(null);
-
-  useEffect(() => {
-    const saved = localStorage.getItem('rescueos.team');
-    if (saved) setTeamId(saved);
-    return stopSpeaking;
-  }, []);
-
-  const task = snap?.dispatches.filter((d) => d.teamId === teamId && d.status !== 'done').pop();
+function ResponderView({
+  snap, session, lang, hasGps, send, sendAck, setUnit,
+}: {
+  snap: Snapshot | null; session: Session; lang: Lang; hasGps: boolean; send: SendFn;
+  sendAck: (s: AckStatus) => void; setUnit: (unitId: string | null) => void;
+}) {
+  const [mode, setMode] = useState<'hold' | 'live' | 'manual'>('hold');
+  const task = snap?.dispatches.filter((d) => d.unitId === session.unitId && d.status !== 'done').pop();
   const incident = task && snap?.incidents.find((i) => i.id === task.incidentId);
-  const instruction = incident ? dispatchText(incident.fields, lang) : '';
+  const spokenTask = useRef<string | null>(null);
+  const lastHeard = useRef<string | null>(null);
 
   // speak each new dispatch once
   useEffect(() => {
-    if (task && incident && spoken.current !== task.id) {
-      spoken.current = task.id;
-      speak((l) => dispatchText(incident.fields, l), lang);
+    if (task && incident && spokenTask.current !== task.id) {
+      spokenTask.current = task.id;
+      if (mode !== 'live') speak((l) => dispatchText(incident.fields, l), lang);
     }
-  }, [task, incident, lang]);
+  }, [task, incident, lang, mode]);
 
-  const reply = async (status: AckStatus) => {
-    if (!task) return;
-    const ok = await act({ type: 'ack', dispatchId: task.id, status });
-    setNote(ok ? `✓ ${ACK_LABEL[lang][status]}` : 'Not sent — no network. Try again.');
-    if (ok) speak((l) => ACK_LABEL[l][status], lang);
-    refresh();
+  // walkie-talkie: speak what other people say on the channel
+  const others = (snap?.messages ?? []).filter((m) => m.from !== session.name && (m.kind === 'talk' || m.kind === 'report'));
+  const newest = others[others.length - 1];
+  useEffect(() => {
+    if (!newest) return;
+    if (lastHeard.current === null) {
+      lastHeard.current = newest.id; // do not read out history on joining
+      return;
+    }
+    if (newest.id !== lastHeard.current) {
+      lastHeard.current = newest.id;
+      if (mode !== 'live' && !window.speechSynthesis?.speaking) speak(() => `${newest.from}: ${newest.text}`, newest.lang);
+    }
+  }, [newest, mode]);
+
+  /** Replies to a dispatch and plain talk skip the read-back. */
+  const intercept = (text: string): string | null => {
+    if (isReport(text)) return null;
+    const status = task ? ackFromSpeech(text) : null;
+    if (status) {
+      sendAck(status);
+      return `${ACK_LABEL[lang][status]}`;
+    }
+    send('talk', text);
+    return SAY.talkSent[lang];
   };
-
-  const talk = useTalk(lang, (text) => {
-    const status = ackFromSpeech(text);
-    if (status && task) reply(status);
-    else {
-      setNote(`“${text}” — ${SAY.notUnderstood[lang]}`);
-      speak((l) => SAY.notUnderstood[l], lang);
-    }
-  });
 
   return (
     <>
-      <div className="seg wide">
-        {(snap?.teams ?? []).map((t) => (
-          <button
-            key={t.id}
-            className={t.id === teamId ? 'on' : ''}
-            onClick={() => {
-              setTeamId(t.id);
-              setNote('');
-              localStorage.setItem('rescueos.team', t.id);
-            }}
-          >
-            {t.name}
-          </button>
-        ))}
-      </div>
-      {!online && <p className="warn">No connection to the command centre.</p>}
+      <select className="unitpick" value={session.unitId ?? ''} onChange={(e) => setUnit(e.target.value || null)} aria-label="Your unit">
+        <option value="">{T(lang, 'Choose your unit…', 'अपनी टीम चुनिए…', 'మీ బృందాన్ని ఎంచుకోండి…')}</option>
+        {(snap?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+      </select>
 
-      {task ? (
-        <>
-          <div className="task">
-            <small>{ACK_LABEL[lang][task.status]}</small>
-            <p>{instruction}</p>
-            <button className="btn small" onClick={() => incident && speak((l) => dispatchText(incident.fields, l), lang)}>🔊 Repeat</button>
-          </div>
+      {task && incident && (
+        <div className="task">
+          <small>📡 {ACK_LABEL[lang][task.status]}</small>
+          <p>{dispatchText(incident.fields, lang)}</p>
           <div className="replies">
-            {REPLIES.map((s) => (
-              <button key={s} className={task.status === s ? 'on' : ''} onClick={() => reply(s)}>
-                {ACK_LABEL[lang][s]}
-              </button>
+            {(['received', 'on the way', 'reached', 'done'] as AckStatus[]).map((s) => (
+              <button key={s} className={task.status === s ? 'on' : ''} onClick={() => sendAck(s)}>{ACK_LABEL[lang][s]}</button>
             ))}
           </div>
-        </>
-      ) : (
-        <p className="hint">{{ en: 'No task yet. Waiting for dispatch.', hi: 'अभी कोई काम नहीं. इंतज़ार करें.', te: 'ఇంకా పని లేదు. ఆదేశం కోసం వేచి ఉండండి.' }[lang]}</p>
+        </div>
       )}
-      {note && <p className="prompt">{note}</p>}
 
+      <div className="seg wide">
+        <button className={mode === 'hold' ? 'on' : ''} onClick={() => setMode('hold')}>🎙 {T(lang, 'Hold', 'दबाकर', 'నొక్కి')}</button>
+        <button className={mode === 'live' ? 'on' : ''} onClick={() => setMode('live')}>📻 {T(lang, 'Live', 'लाइव', 'లైవ్')}</button>
+        <button className={mode === 'manual' ? 'on' : ''} onClick={() => setMode('manual')}>✍️ {T(lang, 'Manual', 'हाथ से', 'మాన్యువల్')}</button>
+      </div>
+
+      <ChannelFeed snap={snap} me={session.name} />
+
+      {mode === 'hold' && <VoiceFlow lang={lang} hasGps={hasGps} send={send} hint={SAY.hold[lang]} intercept={intercept} allowMessage />}
+      {mode === 'live' && <LiveMode lang={lang} hasGps={hasGps} send={send} onAck={task ? sendAck : undefined} />}
+      {mode === 'manual' && <ManualForm lang={lang} send={send} />}
+    </>
+  );
+}
+
+function ChannelFeed({ snap, me }: { snap: Snapshot | null; me: string }) {
+  const last = (snap?.messages ?? []).slice(-4).reverse();
+  if (!last.length) return null;
+  return (
+    <div className="chan">
+      {last.map((m) => (
+        <p key={m.id} className={m.from === me ? 'mine' : ''}>
+          <b>{m.kind === 'dispatch' ? '📡' : m.kind === 'ack' ? '✅' : m.kind === 'report' ? '📍' : '💬'} {m.from}</b> {m.text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+// ---------- live mode: keeps listening, sends reports, ignores noise ----------
+
+type LiveItem = { id: number; text: string; fields: Fields | null; state: 'waiting' | 'sent' | 'ignored' | 'cancelled'; note?: string };
+const LIVE_DELAY = 4; // seconds to cancel before a heard report is sent
+
+function LiveMode({ lang, hasGps, send, onAck }: { lang: Lang; hasGps: boolean; send: SendFn; onAck?: (s: AckStatus) => void }) {
+  const [on, setOn] = useState(false);
+  const [items, setItems] = useState<LiveItem[]>([]);
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const seq = useRef(0);
+
+  const update = (id: number, patch: Partial<LiveItem>) => setItems((list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+
+  const heard = (text: string) => {
+    const id = ++seq.current;
+    const push = (item: Omit<LiveItem, 'id' | 'text'>) => setItems((list) => [{ id, text, ...item }, ...list].slice(0, 12));
+    if (!isReport(text)) {
+      const status = onAck ? ackFromSpeech(text) : null;
+      if (status) {
+        onAck!(status);
+        push({ fields: null, state: 'sent', note: ACK_LABEL[lang][status] });
+      } else push({ fields: null, state: 'ignored' }); // chatter or noise: shown, not sent
+      return;
+    }
+    const fields = extract(text);
+    push({ fields, state: 'waiting' });
+    timers.current.set(id, setTimeout(() => {
+      timers.current.delete(id);
+      send('report', text, fields).then((left) => update(id, { state: 'sent', note: left ? SAY.savedOffline[lang] : undefined }));
+    }, LIVE_DELAY * 1000));
+  };
+
+  const cancelItem = (id: number) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    update(id, { state: 'cancelled' });
+  };
+
+  const talk = useTalk(lang, heard);
+  const toggle = () => {
+    if (on) talk.cancel();
+    else {
+      stopSpeaking();
+      talk.liveStart();
+    }
+    setOn(!on);
+  };
+
+  return (
+    <>
+      <button className={`livebtn ${on ? 'on' : ''}`} onClick={toggle}>
+        {on ? `● ${T(lang, 'Listening — tap to stop', 'सुन रहा है — रोकने के लिए दबाएं', 'వింటోంది — ఆపడానికి నొక్కండి')}` : `📻 ${T(lang, 'Start live listening', 'लाइव सुनना शुरू करें', 'లైవ్ వినడం ప్రారంభించు')}`}
+      </button>
+      <p className="heard">
+        {talk.interim
+          ? `“${talk.interim}”`
+          : T(lang, `Hands-free. Reports are sent ${LIVE_DELAY} seconds after you say them, unless you cancel. Other talk is ignored.`, `हाथ खाली रखिए. रिपोर्ट ${LIVE_DELAY} सेकंड बाद अपने आप जाती है, जब तक आप रद्द न करें. बाकी बातें छोड़ दी जाती हैं.`, `చేతులు ఖాళీగా ఉంచండి. రిపోర్ట్ ${LIVE_DELAY} సెకన్ల తర్వాత దానంతట అదే పంపబడుతుంది, మీరు రద్దు చేయకపోతే. ఇతర మాటలు వదిలేయబడతాయి.`)}
+      </p>
+      {talk.micError && <p className="warn">Microphone blocked ({talk.micError}).</p>}
+      <div className="live-list">
+        {items.map((it) => (
+          <div key={it.id} className={`live-item ${it.state}`}>
+            <p>“{it.text}”</p>
+            {it.fields && (
+              <small>
+                {FIELD_KEYS.filter((k) => k !== 'blocked' || it.fields!.blocked.length).map((k) => `${FIELD_LABEL[lang][k]}: ${fieldText(it.fields!, k, lang, hasGps)}`).join(' · ')}
+              </small>
+            )}
+            <div className="row2">
+              <span className="state">
+                {it.state === 'waiting' && `⏳ ${T(lang, 'sending…', 'भेज रहा है…', 'పంపుతోంది…')}`}
+                {it.state === 'sent' && `✓ ${it.note ?? T(lang, 'sent', 'भेज दिया', 'పంపబడింది')}`}
+                {it.state === 'ignored' && T(lang, 'not a report — ignored', 'रिपोर्ट नहीं — छोड़ दिया', 'రిపోర్ట్ కాదు — వదిలేయబడింది')}
+                {it.state === 'cancelled' && T(lang, 'cancelled', 'रद्द', 'రద్దయింది')}
+              </span>
+              {it.state === 'waiting' && <button className="btn small" onClick={() => cancelItem(it.id)}>{T(lang, 'Cancel', 'रद्द करें', 'రద్దు')}</button>}
+            </div>
+          </div>
+        ))}
+      </div>
       <div className="grow" />
-      {talk.micError && <p className="warn">Microphone blocked ({talk.micError}). Use the buttons above.</p>}
-      {talk.interim && <p className="heard">“{talk.interim}”</p>}
-      {task && <TalkButton talk={talk} label={SAY.hold[lang]} />}
+      <TypeBox placeholder={T(lang, 'No mic? Type a phrase as if it was heard', 'माइक नहीं? सुनी हुई बात यहां लिखिए', 'మైక్ లేదా? విన్నట్లుగా ఇక్కడ టైప్ చేయండి')} onText={heard} />
+    </>
+  );
+}
+
+// ---------- manual mode: tap it in ----------
+
+const QTY_NEEDS: Need[] = ['water', 'food', 'stretcher', 'wheelchair', 'blankets', 'oxygen', 'boat', 'ambulance'];
+const URGENCIES: Urgency[] = ['critical', 'high', 'medium', 'low'];
+
+function ManualForm({ lang, send }: { lang: Lang; send: SendFn }) {
+  const [f, setF] = useState<Fields>({ ...EMPTY_FIELDS, urgency: 'medium' });
+  const [blocked, setBlocked] = useState('');
+  const [note, setNote] = useState('');
+  const num = (v: string) => (v === '' ? null : Math.max(0, parseInt(v, 10) || 0));
+
+  const toggle = (n: Need) =>
+    setF((cur) => {
+      const has = cur.needs.includes(n);
+      const qty = { ...cur.qty };
+      if (has) delete qty[n];
+      return { ...cur, needs: has ? cur.needs.filter((x) => x !== n) : [...cur.needs, n], qty };
+    });
+
+  const submit = async () => {
+    const fields: Fields = { ...f, landmark: f.landmark?.trim() || null, blocked: blocked.split(',').map((s) => s.trim()).filter(Boolean) };
+    const summary = `[manual] ${FIELD_KEYS.map((k) => `${FIELD_LABEL.en[k]}: ${fieldText(fields, k, 'en')}`).join('; ')}`;
+    const left = await send('report', summary, fields);
+    setNote(left ? SAY.savedOffline[lang] : SAY.sent[lang]);
+    setF({ ...EMPTY_FIELDS, urgency: 'medium' });
+    setBlocked('');
+  };
+
+  return (
+    <div className="manual">
+      <label>{FIELD_LABEL[lang].landmark}
+        <input value={f.landmark ?? ''} onChange={(e) => setF({ ...f, landmark: e.target.value })} placeholder={T(lang, 'leave empty to use GPS', 'खाली छोड़ें तो GPS', 'ఖాళీగా వదిలితే GPS')} />
+      </label>
+      <div className="three">
+        <label>{T(lang, 'People', 'लोग', 'మంది')}<input inputMode="numeric" value={f.people ?? ''} onChange={(e) => setF({ ...f, people: num(e.target.value) })} /></label>
+        <label>{T(lang, 'Families', 'परिवार', 'కుటుంబాలు')}<input inputMode="numeric" value={f.families ?? ''} onChange={(e) => setF({ ...f, families: num(e.target.value) })} /></label>
+        <label>{T(lang, 'Critical', 'गंभीर', 'సీరియస్')}<input inputMode="numeric" value={f.critical ?? ''} onChange={(e) => setF({ ...f, critical: num(e.target.value) })} /></label>
+      </div>
+      <span className="lbl">{FIELD_LABEL[lang].needs}</span>
+      <div className="needgrid">
+        {NEEDS.map((n) => {
+          const on = f.needs.includes(n);
+          return (
+            <div key={n} className={`needchip ${on ? 'on' : ''}`}>
+              <button onClick={() => toggle(n)}>{NEED_ICON[n]} {NEED_LABEL[lang][n]}</button>
+              {on && QTY_NEEDS.includes(n) && (
+                <input inputMode="numeric" placeholder="#" aria-label={`${n} quantity`} value={f.qty[n] ?? ''} onChange={(e) => {
+                  const q = num(e.target.value);
+                  const qty = { ...f.qty };
+                  if (q == null) delete qty[n]; else qty[n] = q;
+                  setF({ ...f, qty });
+                }} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <span className="lbl">{FIELD_LABEL[lang].urgency}</span>
+      <div className="seg wide">
+        {URGENCIES.map((u) => <button key={u} className={f.urgency === u ? 'on' : ''} onClick={() => setF({ ...f, urgency: u })}>{fieldText({ ...f, urgency: u }, 'urgency', lang)}</button>)}
+      </div>
+      <label>{FIELD_LABEL[lang].blocked}
+        <input value={blocked} onChange={(e) => setBlocked(e.target.value)} placeholder={T(lang, 'road names, comma separated', 'सड़कों के नाम, अल्पविराम से', 'రోడ్ల పేర్లు, కామాతో')} />
+      </label>
+      {note && <p className="prompt sent">✓ {note}</p>}
+      <button className="bigbtn" onClick={submit}>{T(lang, 'Send report', 'रिपोर्ट भेजें', 'రిపోర్ట్ పంపు')}</button>
+    </div>
+  );
+}
+
+// ---------- resident who needs help ----------
+
+function VictimView({ snap, session, lang, hasGps, send }: { snap: Snapshot | null; session: Session; lang: Lang; hasGps: boolean; send: SendFn }) {
+  const [quick, setQuick] = useState('');
+  const mine = (snap?.reports ?? []).filter((r) => r.from === session.name && r.role === 'victim');
+  const incidentIds = new Set(mine.map((r) => r.incidentId));
+  const coming = (snap?.dispatches ?? []).filter((d) => incidentIds.has(d.incidentId));
+  const unitName = (id: string) => snap?.units.find((u) => u.id === id)?.name ?? id;
+
+  // one tap for people who cannot speak or type
+  const sos = async (needs: Need[], urgency: Urgency, label: string) => {
+    const left = await send('report', `[SOS button] ${label}`, { ...EMPTY_FIELDS, needs, urgency });
+    setQuick(left ? SAY.savedOffline[lang] : SAY.helpComing[lang]);
+  };
+
+  return (
+    <>
+      {!hasGps && <p className="warn">{T(lang, 'Your position is not available. Please say a street name or landmark.', 'आपकी जगह नहीं मिल रही. कृपया गली या पहचान की जगह बताइए.', 'మీ స్థానం అందడం లేదు. దయచేసి వీధి పేరు లేదా గుర్తు చెప్పండి.')}</p>}
+
+      {mine.length > 0 && (
+        <div className="task">
+          <small>✓ {SAY.helpComing[lang]}</small>
+          {coming.length === 0 && <p>{T(lang, 'Waiting for a team to be sent.', 'टीम भेजे जाने का इंतज़ार है.', 'బృందం పంపబడే వరకు వేచి ఉండండి.')}</p>}
+          {coming.map((d) => <p key={d.id}>{unitName(d.unitId)} — {ACK_LABEL[lang][d.status]}</p>)}
+        </div>
+      )}
+
+      <div className="sos">
+        <button onClick={() => sos(['rescue'], 'high', 'Trapped, need rescue')}>🆘 {T(lang, 'Trapped', 'फंसे हैं', 'చిక్కుకున్నాం')}</button>
+        <button onClick={() => sos(['medical'], 'critical', 'Medical emergency')}>🩺 {T(lang, 'Medical', 'मेडिकल', 'వైద్యం')}</button>
+        <button onClick={() => sos(['food', 'water'], 'medium', 'Need food and water')}>🍱 {T(lang, 'Food / water', 'खाना / पानी', 'ఆహారం / నీళ్లు')}</button>
+      </div>
+      {quick && <p className="prompt sent">✓ {quick}</p>}
+
+      <VoiceFlow
+        lang={lang}
+        hasGps={hasGps}
+        send={send}
+        hint={SAY.victimHint[lang]}
+        // a call for help with no detail is still a call for help
+        prepare={(f) => (f.needs.length || f.people != null || f.families != null ? f : { ...f, needs: ['rescue'], urgency: f.urgency === 'low' ? 'high' : f.urgency })}
+      />
     </>
   );
 }
