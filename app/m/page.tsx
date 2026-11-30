@@ -946,8 +946,8 @@ function VictimView({ snap, session, lang, hasGps, send }: { snap: Snapshot | nu
         hasGps={hasGps}
         send={send}
         hint={SAY.victimHint[lang]}
-        // a call for help with no detail is still a call for help
-        prepare={(f) => (f.needs.length || f.people != null || f.families != null ? f : { ...f, needs: ['rescue'], urgency: f.urgency === 'low' ? 'high' : f.urgency })}
+        // a resident who names no need is still asking to be rescued
+        prepare={(f) => (f.needs.length ? f : { ...f, needs: ['rescue'], urgency: f.urgency === 'low' || f.urgency === 'medium' ? 'high' : f.urgency })}
       />
     </>
   );

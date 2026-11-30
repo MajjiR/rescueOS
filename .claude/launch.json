@@ -4,15 +4,30 @@
     {
       "name": "rescueos",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000
     },
     {
       "name": "rescueos-https",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:https"],
+      "runtimeArgs": [
+        "run",
+        "dev:https"
+      ],
       "port": 3000,
       "url": "https://localhost:3000"
+    },
+    {
+      "name": "rescueos-record",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd .next/standalone && PORT=3001 HOSTNAME=127.0.0.1 node server.js"
+      ],
+      "port": 3001
     }
   ]
 }
