@@ -1,0 +1,87 @@
+# CI for RescueOS. Runs on every push to main and every pull request to main.
+#
+# checks: the code is sound on a clean machine. Installs from the lockfile,
+#         type-checks, runs the extraction tests and makes a production build.
+# docker: the app starts the way the hackathon judges start it. One compose
+#         command, port 3000, no keys and no .env file; then the command
+#         centre (/) and the phone page (/m) must both answer.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  docker:
+    name: Docker compose start
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker compose build
+
+      - name: Start the app
+        run: docker compose up -d
+
+      - name: Wait for the app on port 3000
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://localhost:3000/; then
+              echo "App answered after $attempt attempt(s)."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "App did not answer on http://localhost:3000/ within 60 seconds." >&2
+          exit 1
+
+      - name: Command centre page shows the start screen
+        run: |
+          curl -fsS http://localhost:3000/ -o home.html
+          grep -q "Start a rescue operation" home.html
+
+      - name: Phone page answers
+        run: curl -fsS -o /dev/null http://localhost:3000/m
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop the app
+        if: always()
+        run: docker compose down
