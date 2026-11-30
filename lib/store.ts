@@ -1,181 +1,375 @@
-// In-memory state for the prototype. Lives on globalThis so it survives
-// dev hot-reloads; a server restart clears it ("Load demo" refills it).
+// In-memory state for the prototype: rescue operations, each joined by a code.
+// Lives on globalThis so it survives dev hot-reloads; a server restart clears it.
 import os from 'os';
-import { DEMO } from './demo';
-import { extract, priorityOf } from './extract';
-import { PLACES, midpoint, placeByName } from './gazetteer';
-import type { AckStatus, Dispatch, Fields, Incident, LaneState, Report, ReportInput, Snapshot, Team, Urgency } from './types';
+import { extract, isReport, priorityOf } from './extract';
+import { PLACES, scenarioById, type Scenario, type SimEvent } from './scenarios';
+import type {
+  AckStatus, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, Report, Role, SayInput,
+  ScenarioId, Snapshot, Unit, Urgency,
+} from './types';
 
-type DB = { reports: Report[]; incidents: Incident[]; dispatches: Dispatch[]; seq: number };
+type Sim = { running: boolean; done: boolean; speed: number; clock: number; last: number; next: number };
 
-const g = globalThis as unknown as { __rescueos?: DB };
-const db: DB = (g.__rescueos ??= { reports: [], incidents: [], dispatches: [], seq: 0 });
+type Op = {
+  code: string;
+  name: string;
+  scenario: Scenario;
+  createdAt: number;
+  reports: Report[];
+  incidents: Incident[];
+  dispatches: Dispatch[];
+  units: Unit[];
+  messages: Message[];
+  members: Map<string, Member>;
+  seen: Set<string>; // clientIds already stored
+  seq: number;
+  sim: Sim | null;
+};
 
-const TEAMS = [
-  { id: 'alpha', name: 'Team Alpha', x: 22, y: 50 },
-  { id: 'bravo', name: 'Team Bravo', x: 58, y: 48 },
-  { id: 'charlie', name: 'Team Charlie', x: 88, y: 42 },
-];
+const g = globalThis as unknown as { __rescueos2?: Map<string, Op> };
+const ops: Map<string, Op> = (g.__rescueos2 ??= new Map());
 
-const nextId = (prefix: string) => `${prefix}${++db.seq}`;
+const ll = ([lat, lng]: [number, number]): LatLng => ({ lat, lng });
 const RANK: Record<Urgency, number> = { low: 0, medium: 1, high: 2, critical: 3 };
-const placeKey = (f: Fields) => f.landmark?.toLowerCase() ?? null;
+const MEDICAL: Need[] = ['medical', 'ambulance', 'stretcher', 'wheelchair', 'medicine', 'oxygen'];
+
+function metres(a: LatLng, b: LatLng) {
+  const dy = (a.lat - b.lat) * 110_540;
+  const dx = (a.lng - b.lng) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(dx, dy);
+}
+
+const placeAt = (name: string | null): LatLng | null => {
+  const p = name ? PLACES.find((x) => x.name.toLowerCase() === name.toLowerCase()) : null;
+  return p ? ll(p.at) : null;
+};
+
+// ---------- operations ----------
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function createOp(scenarioId: ScenarioId, simulate: boolean): string | null {
+  const scenario = scenarioById(scenarioId);
+  if (!scenario) return null;
+  let code = '';
+  do {
+    code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+  } while (ops.has(code));
+  const now = Date.now();
+  ops.set(code, {
+    code,
+    name: `${scenario.title} · ${scenario.where.split(',')[0]}`,
+    scenario,
+    createdAt: now,
+    reports: [],
+    incidents: [],
+    dispatches: [],
+    units: scenario.units.map((u, i) => ({ id: `U${i + 1}`, name: u.name, kind: u.kind, base: ll(u.at), pos: ll(u.at), status: 'idle' })),
+    messages: [],
+    members: new Map(),
+    seen: new Set(),
+    seq: 0,
+    sim: simulate ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
+  });
+  return code;
+}
+
+export const getOp = (code: string) => ops.get(code.toUpperCase()) ?? null;
+
+export function listOps(): OpSummary[] {
+  return [...ops.values()]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((o) => ({
+      code: o.code, name: o.name, scenarioId: o.scenario.id, createdAt: o.createdAt,
+      incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim,
+    }));
+}
+
+const nextId = (op: Op, prefix: string) => `${prefix}${++op.seq}`;
+const unitByName = (op: Op, name: string | undefined) => op.units.find((u) => u.name === name) ?? null;
+const activeDispatch = (op: Op, unitId: string) => op.dispatches.filter((d) => d.unitId === unitId && d.status !== 'done').pop();
+
+function post(op: Op, m: Omit<Message, 'id' | 'at'>) {
+  op.messages.push({ ...m, id: nextId(op, 'M'), at: Date.now() });
+  if (op.messages.length > 300) op.messages.splice(0, op.messages.length - 300);
+}
+
+// ---------- reports and incidents ----------
 
 /** An incident's fields are always recomputed from its original reports. */
-function combine(inc: Incident) {
-  const fs = db.reports.filter((r) => inc.reportIds.includes(r.id)).map((r) => r.fields);
-  const people = fs.map((f) => f.people).filter((n): n is number => n != null);
+function combine(op: Op, inc: Incident) {
+  const fs = op.reports.filter((r) => inc.reportIds.includes(r.id)).map((r) => r.fields);
+  const max = (pick: (f: Fields) => number | null | undefined) => {
+    const ns = fs.map(pick).filter((n): n is number => n != null);
+    return ns.length ? Math.max(...ns) : null;
+  };
+  const needs = [...new Set(fs.flatMap((f) => f.needs))];
+  const qty: Fields['qty'] = {};
+  for (const n of needs) {
+    const q = max((f) => f.qty[n]); // duplicates repeat the same ask, so take the largest, not the sum
+    if (q != null) qty[n] = q;
+  }
   inc.fields = {
     landmark: fs.find((f) => f.landmark)?.landmark ?? null,
-    people: people.length ? Math.max(...people) : null,
-    needs: [...new Set(fs.flatMap((f) => f.needs))],
+    people: max((f) => f.people),
+    families: max((f) => f.families),
+    critical: max((f) => f.critical),
+    needs,
+    qty,
     blocked: [...new Set(fs.flatMap((f) => f.blocked))],
     urgency: fs.reduce<Urgency>((u, f) => (RANK[f.urgency] > RANK[u] ? f.urgency : u), 'low'),
   };
   inc.priority = priorityOf(inc.fields);
-  inc.placeId = placeByName(inc.fields.landmark)?.id ?? null;
 }
 
-export function addReport(input: ReportInput): Report {
-  const existing = db.reports.find((r) => r.clientId === input.clientId);
-  if (existing) return existing; // a retried offline sync
+type Speaker = { from: string; role: Role; unitId: string | null; lang: Lang; gps: LatLng | null; simulated: boolean };
+
+function addReport(op: Op, who: Speaker, clientId: string, text: string, fields: Fields, corrections: string[]) {
+  // where it goes on the map: the phone's GPS, else the named place, else the unit, else the centre
+  const unit = op.units.find((u) => u.id === who.unitId);
+  const loc = who.gps ?? placeAt(fields.landmark) ?? unit?.pos ?? ll(op.scenario.center);
+
+  // Same place name, or within 150 m of an open incident: flag as a likely duplicate.
+  // Nothing is merged until the officer confirms.
+  const key = fields.landmark?.toLowerCase();
+  const match = op.incidents.find(
+    (i) => i.status === 'open' && !i.dupOf && ((key && i.fields.landmark?.toLowerCase() === key) || metres(i.loc, loc) < 150),
+  );
 
   const incident: Incident = {
-    id: nextId('I'),
-    reportIds: [],
-    fields: input.fields,
-    priority: 4,
-    placeId: null,
-    dupOf: null,
-    createdAt: input.createdAt,
+    id: nextId(op, 'I'), reportIds: [], fields, priority: 4, loc, dupOf: match?.id ?? null, status: 'open', createdAt: Date.now(),
   };
-  const report: Report = { ...input, id: nextId('R'), receivedAt: Date.now(), incidentId: incident.id };
-
-  // Same landmark as an open incident: flag as a likely duplicate.
-  // Nothing is merged until the officer confirms.
-  const key = placeKey(input.fields);
-  const match = key ? db.incidents.find((i) => !i.dupOf && placeKey(i.fields) === key) : undefined;
-  incident.dupOf = match?.id ?? null;
-
+  const report: Report = {
+    id: nextId(op, 'R'), clientId, at: Date.now(), from: who.from, role: who.role, transcript: text, corrections,
+    lang: who.lang, fields, gps: who.gps, loc, incidentId: incident.id, simulated: who.simulated,
+  };
   incident.reportIds.push(report.id);
-  db.reports.push(report);
-  db.incidents.push(incident);
-  combine(incident);
-  return report;
+  op.reports.push(report);
+  op.incidents.push(incident);
+  combine(op, incident);
+  post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: report.id, loc, simulated: who.simulated });
+}
+
+/** Something said from a phone. Safe to retry: a clientId is stored once. */
+export function say(op: Op, input: SayInput) {
+  if (op.seen.has(input.clientId)) return;
+  op.seen.add(input.clientId);
+  const who: Speaker = { from: input.from, role: input.role, unitId: input.unitId, lang: input.lang, gps: input.gps, simulated: false };
+  if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, input.fields, input.corrections ?? []);
+  else post(op, { ...who, text: input.text, kind: 'talk', reportId: null, loc: input.gps });
 }
 
 /** Officer confirms a likely duplicate. Reports move over; none are deleted. */
-export function merge(incidentId: string) {
-  const child = db.incidents.find((i) => i.id === incidentId);
-  const parent = child?.dupOf ? db.incidents.find((i) => i.id === child.dupOf) : undefined;
+export function merge(op: Op, incidentId: string) {
+  const child = op.incidents.find((i) => i.id === incidentId);
+  const parent = child?.dupOf ? op.incidents.find((i) => i.id === child.dupOf) : undefined;
   if (!child || !parent) return false;
   parent.reportIds.push(...child.reportIds);
-  for (const r of db.reports) if (r.incidentId === child.id) r.incidentId = parent.id;
-  for (const d of db.dispatches) if (d.incidentId === child.id) d.incidentId = parent.id;
-  db.incidents = db.incidents.filter((i) => i !== child);
-  combine(parent);
+  for (const r of op.reports) if (r.incidentId === child.id) r.incidentId = parent.id;
+  for (const d of op.dispatches) if (d.incidentId === child.id) d.incidentId = parent.id;
+  op.incidents = op.incidents.filter((i) => i !== child);
+  combine(op, parent);
   return true;
 }
 
-export function keepSeparate(incidentId: string) {
-  const inc = db.incidents.find((i) => i.id === incidentId);
+export function keepSeparate(op: Op, incidentId: string) {
+  const inc = op.incidents.find((i) => i.id === incidentId);
   if (!inc) return false;
   inc.dupOf = null;
   return true;
 }
 
-const activeDispatch = (teamId: string) =>
-  db.dispatches.filter((d) => d.teamId === teamId && d.status !== 'done').pop();
-
-export function dispatch(incidentId: string, teamId: string) {
-  const inc = db.incidents.find((i) => i.id === incidentId);
-  const team = TEAMS.find((t) => t.id === teamId);
-  if (!inc || !team || activeDispatch(teamId)) return false;
-  const f = inc.fields;
-  const instruction =
-    `${team.name}: go to ${f.landmark ?? 'unknown location'}.` +
-    (f.people != null ? ` ${f.people} people.` : '') +
-    (f.needs.length ? ` Needs: ${f.needs.join(', ')}.` : '') +
-    (f.blocked.length ? ` Avoid ${f.blocked.join(', ')}.` : '');
-  const now = Date.now();
-  db.dispatches.push({ id: nextId('D'), teamId, incidentId, instruction, status: 'dispatched', createdAt: now, updatedAt: now });
+export function resolve(op: Op, incidentId: string) {
+  const inc = op.incidents.find((i) => i.id === incidentId);
+  if (!inc) return false;
+  inc.status = 'resolved';
   return true;
 }
 
-export function ack(dispatchId: string, status: AckStatus) {
-  const d = db.dispatches.find((x) => x.id === dispatchId);
-  if (!d) return false;
+// ---------- dispatch ----------
+
+export function dispatch(op: Op, incidentId: string, unitId: string, simulated = false) {
+  const inc = op.incidents.find((i) => i.id === incidentId);
+  const unit = op.units.find((u) => u.id === unitId);
+  if (!inc || !unit || inc.status !== 'open' || activeDispatch(op, unitId)) return false;
+  const f = inc.fields;
+  const counts = [
+    f.people != null && `${f.people} people`,
+    f.families != null && `${f.families} families`,
+    f.critical != null && `${f.critical} critical`,
+  ].filter(Boolean).join(', ');
+  const needs = f.needs.map((n) => (f.qty[n] != null ? `${n} ×${f.qty[n]}` : n)).join(', ');
+  const instruction =
+    `${unit.name}: go to ${f.landmark ?? 'the marked position'}` +
+    ` (${inc.loc.lat.toFixed(4)}, ${inc.loc.lng.toFixed(4)}).` +
+    (counts ? ` ${counts}.` : '') + (needs ? ` Needs: ${needs}.` : '') + (f.blocked.length ? ` Avoid ${f.blocked.join(', ')}.` : '');
+  const now = Date.now();
+  op.dispatches.push({ id: nextId(op, 'D'), unitId, incidentId, instruction, status: 'dispatched', createdAt: now, updatedAt: now });
+  post(op, { from: 'Command', role: 'officer', unitId, text: instruction, lang: 'en', kind: 'dispatch', reportId: null, loc: inc.loc, simulated });
+  return true;
+}
+
+export function ack(op: Op, unitId: string, status: AckStatus, by: string, simulated = false) {
+  const d = activeDispatch(op, unitId);
+  const unit = op.units.find((u) => u.id === unitId);
+  if (!d || !unit) return false;
   d.status = status;
   d.updatedAt = Date.now();
+  post(op, { from: by, role: 'responder', unitId, text: `${unit.name}: ${status}`, lang: 'en', kind: 'ack', reportId: null, loc: null, simulated });
+  if (status === 'done') {
+    // the incident closes when the last unit working on it is done
+    const others = op.dispatches.some((x) => x.incidentId === d.incidentId && x.status !== 'done');
+    if (!others) resolve(op, d.incidentId);
+  }
   return true;
 }
 
-export function reset() {
-  db.reports = [];
-  db.incidents = [];
-  db.dispatches = [];
+export function broadcast(op: Op, text: string, lang: Lang) {
+  post(op, { from: 'Command', role: 'officer', unitId: null, text, lang, kind: 'talk', reportId: null, loc: null, simulated: false });
+  return true;
 }
 
-export function loadDemo() {
-  reset();
+export function presence(op: Op, m: { name: string; role: Role; unitId: string | null; pos: LatLng | null }) {
+  if (!m.name) return;
+  op.members.set(m.name, { ...m, lastSeen: Date.now() });
+}
+
+// ---------- simulation ----------
+
+export function setSim(op: Op, patch: { running?: boolean; speed?: number; restart?: boolean }) {
   const now = Date.now();
-  DEMO.forEach((d, i) =>
-    addReport({
-      clientId: `demo-${i + 1}`,
-      createdAt: now - d.minsAgo * 60_000,
-      transcript: d.text,
-      lang: d.lang,
-      fields: extract(d.text),
-    }),
-  );
+  if (patch.restart) {
+    // play the scenario again from an empty operation
+    Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [] });
+    op.members.clear();
+    op.seen.clear();
+    op.sim = { running: true, done: false, speed: op.sim?.speed ?? 1, clock: 0, last: now, next: 0 };
+    return true;
+  }
+  if (!op.sim) {
+    op.sim = { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 };
+    return true;
+  }
+  tick(op); // settle the clock at the old speed first
+  if (patch.running != null) op.sim.running = patch.running && !op.sim.done;
+  if (patch.speed) op.sim.speed = Math.min(8, Math.max(0.5, patch.speed));
+  op.sim.last = now;
+  return true;
 }
 
-export function snapshot(host: string | null, proto: string): Snapshot {
-  // Counters use confirmed incidents only, so an unconfirmed duplicate
-  // is not counted twice. Blocked lanes come from every report.
-  const open = db.incidents.filter((i) => !i.dupOf);
-  const count = (need: 'medical' | 'food' | 'water') => open.filter((i) => i.fields.needs.includes(need)).length;
-
-  const blockedNames = new Set(db.incidents.flatMap((i) => i.fields.blocked));
-  const lanes: Record<string, LaneState> = {};
-  for (const p of PLACES) {
-    const seen = db.incidents.some((i) => i.placeId === p.id);
-    lanes[p.id] = blockedNames.has(p.name) ? 'blocked' : seen ? 'checked' : 'unchecked';
+function play(op: Op, e: SimEvent) {
+  if ('say' in e) {
+    const unit = unitByName(op, e.unit);
+    const at = placeAt(e.at) ?? ll(op.scenario.center);
+    // spread speakers a little around the named place, the way real phones would be
+    const j = (n: number) => (((op.seq * 37 + n * 17) % 11) - 5) * 0.00011;
+    const gps = { lat: at.lat + j(1), lng: at.lng + j(2) };
+    const who: Speaker = { from: e.from, role: e.role, unitId: unit?.id ?? null, lang: e.lang, gps, simulated: true };
+    op.members.set(e.from, { name: e.from, role: e.role, unitId: unit?.id ?? null, pos: gps, lastSeen: Date.now() });
+    // simulated speech goes through the same rules as a real phone
+    if (isReport(e.say)) addReport(op, who, `sim-${op.seq}`, e.say, extract(e.say), []);
+    else post(op, { ...who, text: e.say, kind: 'talk', reportId: null, loc: gps });
+  } else if ('dispatch' in e) {
+    const unit = unitByName(op, e.dispatch);
+    const inc = op.incidents.find((i) => i.status === 'open' && !i.dupOf && i.fields.landmark === e.to);
+    if (unit && inc) dispatch(op, inc.id, unit.id, true);
+  } else {
+    const unit = unitByName(op, e.ack);
+    if (unit) ack(op, unit.id, e.status, unit.name, true);
   }
+}
 
-  const teams: Team[] = TEAMS.map((t) => {
-    const d = activeDispatch(t.id);
-    const inc = d && db.incidents.find((i) => i.id === d.incidentId);
-    const place = inc?.placeId ? PLACES.find((p) => p.id === inc.placeId) : undefined;
-    let { x, y } = t;
-    if (d && place) {
-      const [px, py] = midpoint(place);
-      if (d.status === 'reached') [x, y] = [px + 3, py + 3];
-      else if (d.status === 'on the way') [x, y] = [(x + px) / 2, (y + py) / 2];
+function tick(op: Op) {
+  const sim = op.sim;
+  if (!sim || !sim.running) return;
+  const now = Date.now();
+  sim.clock += ((now - sim.last) / 1000) * sim.speed;
+  sim.last = now;
+  const script = op.scenario.script;
+  while (sim.next < script.length && script[sim.next].t <= sim.clock) play(op, script[sim.next++]);
+  if (sim.next >= script.length) {
+    sim.running = false;
+    sim.done = true;
+  }
+}
+
+// ---------- snapshot ----------
+
+export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
+  tick(op);
+  const now = Date.now();
+
+  // Counters use confirmed, open incidents only, so an unconfirmed duplicate
+  // is not counted twice. Blocked routes come from every open report.
+  const open = op.incidents.filter((i) => i.status === 'open');
+  const queue = open.filter((i) => !i.dupOf);
+  const sum = (pick: (f: Fields) => number | null) => queue.reduce((n, i) => n + (pick(i.fields) ?? 0), 0);
+  const withNeed = (ns: Need[]) => queue.filter((i) => i.fields.needs.some((n) => ns.includes(n))).length;
+
+  const totals: Snapshot['totals'] = {};
+  for (const i of queue)
+    for (const n of i.fields.needs) {
+      const t = (totals[n] ??= { qty: 0, places: 0 });
+      t.qty += i.fields.qty[n] ?? 0;
+      t.places += 1;
     }
-    return { ...t, x, y, status: d?.status ?? 'idle' };
+
+  const blocked = new Set(open.flatMap((i) => i.fields.blocked));
+  const reported = new Set(op.incidents.map((i) => i.fields.landmark));
+  const places = op.scenario.places.map((p) => ({
+    name: p.name,
+    at: ll(p.at),
+    state: blocked.has(p.name) ? ('blocked' as const) : reported.has(p.name) ? ('reported' as const) : ('unchecked' as const),
+  }));
+
+  const members = [...op.members.values()].filter((m) => now - m.lastSeen < 120_000 || op.sim);
+
+  const units: Unit[] = op.units.map((u) => {
+    const d = activeDispatch(op, u.id);
+    const inc = d && op.incidents.find((i) => i.id === d.incidentId);
+    let pos = u.base;
+    if (d && inc) {
+      if (d.status === 'reached') pos = { lat: inc.loc.lat + 0.0003, lng: inc.loc.lng + 0.0003 };
+      else if (d.status === 'on the way') pos = { lat: (u.base.lat + inc.loc.lat) / 2, lng: (u.base.lng + inc.loc.lng) / 2 };
+    }
+    // a real phone on this unit reports where the unit actually is
+    const live = [...op.members.values()].find((m) => m.unitId === u.id && m.pos && now - m.lastSeen < 30_000 && !op.sim);
+    return { ...u, pos: live?.pos ?? pos, status: d?.status ?? 'idle' };
   });
 
   const port = host?.split(':')[1] ?? '3000';
   const phoneUrls = Object.values(os.networkInterfaces())
     .flat()
     .filter((n) => n && n.family === 'IPv4' && !n.internal)
-    .map((n) => `${proto}://${n!.address}:${port}/m`);
+    .map((n) => `${proto}://${n!.address}:${port}/m?code=${op.code}`);
 
   return {
-    reports: db.reports,
-    incidents: [...db.incidents].sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt),
-    dispatches: db.dispatches,
-    teams,
-    lanes,
+    code: op.code,
+    name: op.name,
+    scenarioId: op.scenario.id,
+    center: ll(op.scenario.center),
+    zoom: op.scenario.zoom,
+    createdAt: op.createdAt,
+    reports: op.reports,
+    incidents: [...op.incidents].sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt),
+    dispatches: op.dispatches,
+    units,
+    messages: op.messages.slice(-80),
+    members,
+    places,
     counters: {
-      criticalSurvivors: open.filter((i) => i.priority === 1).reduce((n, i) => n + (i.fields.people ?? 0), 0),
-      medical: count('medical'),
-      food: count('food'),
-      water: count('water'),
-      blockedLanes: blockedNames.size,
-      uncheckedLanes: Object.values(lanes).filter((s) => s === 'unchecked').length,
+      critical: queue.filter((i) => i.priority === 1).reduce((n, i) => n + (i.fields.critical ?? i.fields.people ?? 1), 0),
+      people: sum((f) => f.people),
+      families: sum((f) => f.families),
+      medical: withNeed(MEDICAL),
+      food: withNeed(['food']),
+      water: withNeed(['water']),
+      blocked: blocked.size,
+      unchecked: places.filter((p) => p.state === 'unchecked').length,
+      resolved: op.incidents.filter((i) => i.status === 'resolved').length,
     },
+    totals,
+    sim: op.sim && { running: op.sim.running, done: op.sim.done, speed: op.sim.speed, step: op.sim.next, steps: op.scenario.script.length },
     phoneUrls,
   };
 }

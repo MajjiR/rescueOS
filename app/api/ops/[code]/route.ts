@@ -1,0 +1,66 @@
+import { ack, broadcast, dispatch, getOp, keepSeparate, merge, presence, resolve, say, setSim, snapshot } from '@/lib/store';
+import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
+
+type Ctx = { params: Promise<{ code: string }> };
+
+type Action =
+  | ({ type: 'say' } & SayInput)
+  | { type: 'presence'; name: string; role: Role; unitId: string | null; pos: LatLng | null }
+  | { type: 'merge' | 'separate' | 'resolve'; incidentId: string }
+  | { type: 'dispatch'; incidentId: string; unitId: string }
+  | { type: 'ack'; unitId: string; status: AckStatus; by: string }
+  | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
+  | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean };
+
+const ACKS = ['received', 'on the way', 'reached', 'done'];
+const proto = (req: Request) => req.headers.get('x-forwarded-proto') ?? new URL(req.url).protocol.replace(':', '');
+const notFound = () => Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
+
+/** The live picture of one operation. */
+export async function GET(req: Request, { params }: Ctx) {
+  const op = getOp((await params).code);
+  return op ? Response.json(snapshot(op, req.headers.get('host'), proto(req))) : notFound();
+}
+
+/** Everything that changes an operation. Replies with the new picture. */
+export async function POST(req: Request, { params }: Ctx) {
+  const op = getOp((await params).code);
+  if (!op) return notFound();
+  const a = (await req.json().catch(() => null)) as Action | null;
+  let ok = true;
+  switch (a?.type) {
+    case 'say':
+      if (!a.clientId || typeof a.text !== 'string' || !a.from) ok = false;
+      else say(op, a);
+      break;
+    case 'presence':
+      presence(op, a);
+      break;
+    case 'merge':
+      ok = merge(op, a.incidentId);
+      break;
+    case 'separate':
+      ok = keepSeparate(op, a.incidentId);
+      break;
+    case 'resolve':
+      ok = resolve(op, a.incidentId);
+      break;
+    case 'dispatch':
+      ok = dispatch(op, a.incidentId, a.unitId);
+      break;
+    case 'ack':
+      ok = ACKS.includes(a.status) && ack(op, a.unitId, a.status, a.by || 'Responder');
+      break;
+    case 'broadcast':
+      ok = !!a.text?.trim() && broadcast(op, a.text.trim(), a.lang ?? 'en');
+      break;
+    case 'sim':
+      ok = setSim(op, a);
+      break;
+    default:
+      ok = false;
+  }
+  return Response.json({ ok, snap: snapshot(op, req.headers.get('host'), proto(req)) }, { status: ok ? 200 : 400 });
+}
