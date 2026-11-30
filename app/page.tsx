@@ -1,6 +1,7 @@
 'use client';
 // Command centre: start a rescue operation, then watch and direct it.
 import { useEffect, useRef, useState } from 'react';
+import AskBox from '@/components/AskBox';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import ZonePicker from '@/components/ZonePicker';
 import { useOp, useVoiceStatus } from '@/lib/client';
@@ -88,6 +89,7 @@ export default function CommandCentre() {
             <>
               <div className="sb-sec">This operation</div>
               <button className="sb-item on" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon name="home" />Overview <span className="pill mono">{code}</span></button>
+              <button className="sb-item" onClick={() => jump('ask')}><Icon name="info" />Ask</button>
               <button className="sb-item" onClick={() => jump('incidents')}><Icon name="list" />Incidents</button>
               <button className="sb-item" onClick={() => jump('radar')}><Icon name="zone" />Radar</button>
               <button className="sb-item" onClick={() => jump('map')}><Icon name="map" />Map and zone</button>
@@ -433,6 +435,8 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         </section>
 
         <section>
+          <div className="block-head" id="ask"><h2>Ask</h2><small>questions about this operation, typed or spoken</small></div>
+          <AskBox snap={snap} />
           <Radar snap={snap} />
           <div className="block-head" id="map"><h2>Map</h2><small>{snap.zone.center.lat.toFixed(3)}, {snap.zone.center.lng.toFixed(3)}</small></div>
           <OpMap
