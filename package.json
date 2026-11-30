@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "dev:https": "next dev --experimental-https",
+    "dev:https": "node scripts/https-dev.mjs",
     "build": "next build",
     "start": "next start",
     "test": "tsx scripts/test-extract.ts && tsx scripts/test-store.ts && tsx scripts/test-answers.ts"
