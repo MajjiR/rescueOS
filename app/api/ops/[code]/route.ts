@@ -1,4 +1,5 @@
 import { ack, broadcast, dispatch, getOp, keepSeparate, merge, presence, resolve, say, setSim, setZone, snapshot } from '@/lib/store';
+import { translateMissing } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +23,10 @@ const notFound = () => Response.json({ error: 'No rescue operation with this cod
 /** The live picture of one operation. */
 export async function GET(req: Request, { params }: Ctx) {
   const op = getOp((await params).code);
-  return op ? Response.json(snapshot(op, req.headers.get('host'), proto(req))) : notFound();
+  if (!op) return notFound();
+  const snap = snapshot(op, req.headers.get('host'), proto(req));
+  translateMissing(snap.code, snap.messages, snap.reports);
+  return Response.json(snap);
 }
 
 /** Everything that changes an operation. Replies with the new picture. */
@@ -66,5 +70,7 @@ export async function POST(req: Request, { params }: Ctx) {
     default:
       ok = false;
   }
-  return Response.json({ ok, snap: snapshot(op, req.headers.get('host'), proto(req)) }, { status: ok ? 200 : 400 });
+  const snap = snapshot(op, req.headers.get('host'), proto(req));
+  translateMissing(snap.code, snap.messages, snap.reports);
+  return Response.json({ ok, snap }, { status: ok ? 200 : 400 });
 }

@@ -36,6 +36,7 @@ export type Message = {
   text: string;
   lang: Lang;
   kind: 'report' | 'talk' | 'ack' | 'dispatch';
+  english?: string; // translation for the officer, when the original is not English
   reportId: string | null;
   loc: LatLng | null;
   simulated: boolean;
@@ -48,6 +49,7 @@ export type Report = {
   from: string;
   role: Role;
   transcript: string;
+  english?: string; // translation for the officer, when the original is not English
   corrections: string[];
   lang: Lang;
   fields: Fields;
