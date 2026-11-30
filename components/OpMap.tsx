@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { needText } from '@/lib/phrases';
 import type { Incident, Snapshot, UnitKind } from '@/lib/types';
 
-export const UNIT_ICON: Record<UnitKind, string> = { team: '👥', boat: '🚤', ambulance: '🚑', airlift: '🚁', fire: '🚒', supply: '📦' };
+export const UNIT_ICON: Record<UnitKind, string> = { team: 'TM', boat: 'BT', ambulance: 'AM', airlift: 'HL', fire: 'FE', supply: 'SP' };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -34,7 +34,7 @@ export default function OpMap({ snap }: { snap: Snapshot }) {
     import('leaflet').then((mod) => {
       if (dead || !el.current) return;
       const L = mod.default;
-      const m = L.map(el.current, { zoomControl: true }).setView([snap.center.lat, snap.center.lng], snap.zoom);
+      const m = L.map(el.current, { zoomControl: true, scrollWheelZoom: false }).setView([snap.center.lat, snap.center.lng], snap.zoom);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors',
@@ -67,7 +67,7 @@ export default function OpMap({ snap }: { snap: Snapshot }) {
       L.divIcon({ html, className: `mk ${cls}`, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
 
     for (const p of snap.places) {
-      L.marker([p.at.lat, p.at.lng], { icon: icon(p.state === 'blocked' ? '⛔' : '', `place ${p.state}`, p.state === 'blocked' ? 22 : 10), interactive: true, zIndexOffset: -500 })
+      L.marker([p.at.lat, p.at.lng], { icon: icon(p.state === 'blocked' ? '✕' : '', `place ${p.state}`, p.state === 'blocked' ? 20 : 10), interactive: true, zIndexOffset: -500 })
         .bindTooltip(esc(p.name), { permanent: true, direction: 'bottom', className: `place-label ${p.state}`, offset: [0, 4] })
         .addTo(g);
     }
@@ -83,7 +83,7 @@ export default function OpMap({ snap }: { snap: Snapshot }) {
       if (d.status === 'done') continue;
       const u = snap.units.find((x) => x.id === d.unitId);
       const i = snap.incidents.find((x) => x.id === d.incidentId);
-      if (u && i) L.polyline([[u.pos.lat, u.pos.lng], [i.loc.lat, i.loc.lng]], { color: '#38bdf8', weight: 2, dashArray: '5 6' }).addTo(g);
+      if (u && i) L.polyline([[u.pos.lat, u.pos.lng], [i.loc.lat, i.loc.lng]], { color: '#1d4ed8', weight: 2, dashArray: '5 6' }).addTo(g);
     }
 
     for (const i of snap.incidents) {

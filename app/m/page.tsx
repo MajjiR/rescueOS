@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOp } from '@/lib/client';
 import { EMPTY_FIELDS, ackFromSpeech, correction, detectField, extract, isReport, yesNo } from '@/lib/extract';
-import { ACK_LABEL, FIELD_LABEL, LANG_NAME, NEED_ICON, NEED_LABEL, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
+import { ACK_LABEL, FIELD_LABEL, LANG_NAME, NEED_LABEL, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
 import { listen, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
 import { NEEDS, type AckStatus, type FieldKey, type Fields, type Lang, type LatLng, type Need, type Role, type SayInput, type Snapshot, type Urgency } from '@/lib/types';
 
@@ -147,7 +147,7 @@ function TalkButton({ talk, label }: { talk: Talk; label: string }) {
       onPointerCancel={talk.holdEnd}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <span className="mic">🎙</span>
+      <svg className="mic" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
       <span>{talk.listening ? '● ● ●' : label}</span>
     </button>
   );
@@ -258,8 +258,8 @@ function Join({ lang, onJoin }: { lang: Lang; onJoin: (s: Session) => void }) {
       <h1>{T(lang, 'Join a rescue operation', 'रेस्क्यू ऑपरेशन से जुड़िए', 'రెస్క్యూ ఆపరేషన్‌లో చేరండి')}</h1>
       <p className="heard">{T(lang, 'Your phone becomes a rescue walkie-talkie. Speak, and the command centre sees it.', 'आपका फ़ोन रेस्क्यू वॉकी-टॉकी बन जाता है. बोलिए, कमांड सेंटर तक पहुंच जाएगा.', 'మీ ఫోన్ రెస్క్యూ వాకీ-టాకీ అవుతుంది. మాట్లాడండి, కమాండ్ సెంటర్‌కు చేరుతుంది.')}</p>
       <div className="seg wide">
-        <button className={role === 'responder' ? 'on' : ''} onClick={() => setRole('responder')}>🦺 {T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</button>
-        <button className={role === 'victim' ? 'on' : ''} onClick={() => setRole('victim')}>🙋 {T(lang, 'I need help', 'मुझे मदद चाहिए', 'నాకు సహాయం కావాలి')}</button>
+        <button className={role === 'responder' ? 'on' : ''} onClick={() => setRole('responder')}>{T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</button>
+        <button className={role === 'victim' ? 'on' : ''} onClick={() => setRole('victim')}>{T(lang, 'I need help', 'मुझे मदद चाहिए', 'నాకు సహాయం కావాలి')}</button>
       </div>
       <label>
         {T(lang, 'Operation code', 'ऑपरेशन कोड', 'ఆపరేషన్ కోడ్')}
@@ -336,10 +336,10 @@ function Joined({ session, lang, save }: { session: Session; lang: Lang; save: (
       <div className="opbar">
         <span className="code">{session.code}</span>
         <span className="grow">{snap?.name ?? '…'}</span>
-        <span className={`gps ${pos ? 'ok' : ''}`}>{pos ? '📍 GPS' : '📍 no GPS'}</span>
+        <span className={`gps ${pos ? 'ok' : ''}`}>{pos ? 'GPS on' : 'No GPS'}</span>
         <button className="btn small" onClick={() => save(null)}>{T(lang, 'Leave', 'छोड़िए', 'వదిలి వెళ్లు')}</button>
       </div>
-      <p className="who">{session.role === 'victim' ? '🙋' : '🦺'} {session.name}</p>
+      <p className="who">{session.name} · {session.role === 'victim' ? T(lang, 'Resident', 'निवासी', 'నివాసి') : T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</p>
       {status === 'offline' && <p className="warn">{T(lang, 'No connection to the command centre. You can keep reporting; it will sync.', 'कमांड सेंटर से संपर्क नहीं. रिपोर्ट करते रहिए; बाद में भेज दी जाएगी.', 'కమాండ్ సెంటర్‌తో కనెక్షన్ లేదు. రిపోర్ట్ చేస్తూ ఉండండి; తర్వాత పంపబడుతుంది.')}</p>}
       {pending > 0 && <p className="warn">{pending} {T(lang, 'saved on this phone — will send when the network returns.', 'फ़ोन में सेव — नेटवर्क आते ही भेजे जाएंगे.', 'ఫోన్‌లో సేవ్ అయ్యాయి — నెట్‌వర్క్ రాగానే పంపబడతాయి.')}</p>}
 
@@ -493,7 +493,7 @@ function VoiceFlow({
         </div>
       )}
 
-      {flow.prompt && <p className={`prompt ${phase}`}>{phase === 'sent' ? '✓ ' : '🔊 '}{flow.prompt}</p>}
+      {flow.prompt && <p className={`prompt ${phase}`}>{phase === 'sent' ? '✓ ' : ''}{flow.prompt}</p>}
 
       {reviewing && (
         <>
@@ -502,7 +502,7 @@ function VoiceFlow({
             <button className="no" onClick={() => { talk.cancel(); askWhich(); }}>✗ {T(lang, 'No', 'नहीं', 'కాదు')}</button>
           </div>
           <div className="row2">
-            {allowMessage && <button className="btn small" onClick={() => submit(true)}>💬 {T(lang, 'Send as a plain message', 'सादा संदेश भेजो', 'సాధారణ సందేశంగా పంపు')}</button>}
+            {allowMessage && <button className="btn small" onClick={() => submit(true)}>{T(lang, 'Send as a plain message', 'सादा संदेश भेजो', 'సాధారణ సందేశంగా పంపు')}</button>}
             <button className="btn small" onClick={startOver}>{T(lang, 'Discard', 'हटाओ', 'రద్దు')}</button>
           </div>
         </>
@@ -581,7 +581,7 @@ function ResponderView({
 
       {task && incident && (
         <div className="task">
-          <small>📡 {ACK_LABEL[lang][task.status]}</small>
+          <small>{T(lang, 'Task', 'काम', 'పని')} · {ACK_LABEL[lang][task.status]}</small>
           <p>{dispatchText(incident.fields, lang)}</p>
           <div className="replies">
             {(['received', 'on the way', 'reached', 'done'] as AckStatus[]).map((s) => (
@@ -592,9 +592,9 @@ function ResponderView({
       )}
 
       <div className="seg wide">
-        <button className={mode === 'hold' ? 'on' : ''} onClick={() => setMode('hold')}>🎙 {T(lang, 'Hold', 'दबाकर', 'నొక్కి')}</button>
-        <button className={mode === 'live' ? 'on' : ''} onClick={() => setMode('live')}>📻 {T(lang, 'Live', 'लाइव', 'లైవ్')}</button>
-        <button className={mode === 'manual' ? 'on' : ''} onClick={() => setMode('manual')}>✍️ {T(lang, 'Manual', 'हाथ से', 'మాన్యువల్')}</button>
+        <button className={mode === 'hold' ? 'on' : ''} onClick={() => setMode('hold')}>{T(lang, 'Hold', 'दबाकर', 'నొక్కి')}</button>
+        <button className={mode === 'live' ? 'on' : ''} onClick={() => setMode('live')}>{T(lang, 'Live', 'लाइव', 'లైవ్')}</button>
+        <button className={mode === 'manual' ? 'on' : ''} onClick={() => setMode('manual')}>{T(lang, 'Manual', 'हाथ से', 'మాన్యువల్')}</button>
       </div>
 
       <ChannelFeed snap={snap} me={session.name} />
@@ -613,7 +613,7 @@ function ChannelFeed({ snap, me }: { snap: Snapshot | null; me: string }) {
     <div className="chan">
       {last.map((m) => (
         <p key={m.id} className={m.from === me ? 'mine' : ''}>
-          <b>{m.kind === 'dispatch' ? '📡' : m.kind === 'ack' ? '✅' : m.kind === 'report' ? '📍' : '💬'} {m.from}</b> {m.text}
+          <b>{m.from}</b> {m.text}
         </p>
       ))}
     </div>
@@ -671,7 +671,7 @@ function LiveMode({ lang, hasGps, send, onAck }: { lang: Lang; hasGps: boolean; 
   return (
     <>
       <button className={`livebtn ${on ? 'on' : ''}`} onClick={toggle}>
-        {on ? `● ${T(lang, 'Listening — tap to stop', 'सुन रहा है — रोकने के लिए दबाएं', 'వింటోంది — ఆపడానికి నొక్కండి')}` : `📻 ${T(lang, 'Start live listening', 'लाइव सुनना शुरू करें', 'లైవ్ వినడం ప్రారంభించు')}`}
+        {on ? `● ${T(lang, 'Listening — tap to stop', 'सुन रहा है — रोकने के लिए दबाएं', 'వింటోంది — ఆపడానికి నొక్కండి')}` : `${T(lang, 'Start live listening', 'लाइव सुनना शुरू करें', 'లైవ్ వినడం ప్రారంభించు')}`}
       </button>
       <p className="heard">
         {talk.interim
@@ -690,7 +690,7 @@ function LiveMode({ lang, hasGps, send, onAck }: { lang: Lang; hasGps: boolean; 
             )}
             <div className="row2">
               <span className="state">
-                {it.state === 'waiting' && `⏳ ${T(lang, 'sending…', 'भेज रहा है…', 'పంపుతోంది…')}`}
+                {it.state === 'waiting' && `${T(lang, 'sending…', 'भेज रहा है…', 'పంపుతోంది…')}`}
                 {it.state === 'sent' && `✓ ${it.note ?? T(lang, 'sent', 'भेज दिया', 'పంపబడింది')}`}
                 {it.state === 'ignored' && T(lang, 'not a report — ignored', 'रिपोर्ट नहीं — छोड़ दिया', 'రిపోర్ట్ కాదు — వదిలేయబడింది')}
                 {it.state === 'cancelled' && T(lang, 'cancelled', 'रद्द', 'రద్దయింది')}
@@ -750,7 +750,7 @@ function ManualForm({ lang, send }: { lang: Lang; send: SendFn }) {
           const on = f.needs.includes(n);
           return (
             <div key={n} className={`needchip ${on ? 'on' : ''}`}>
-              <button onClick={() => toggle(n)}>{NEED_ICON[n]} {NEED_LABEL[lang][n]}</button>
+              <button onClick={() => toggle(n)}>{NEED_LABEL[lang][n]}</button>
               {on && QTY_NEEDS.includes(n) && (
                 <input inputMode="numeric" placeholder="#" aria-label={`${n} quantity`} value={f.qty[n] ?? ''} onChange={(e) => {
                   const q = num(e.target.value);
@@ -804,9 +804,9 @@ function VictimView({ snap, session, lang, hasGps, send }: { snap: Snapshot | nu
       )}
 
       <div className="sos">
-        <button onClick={() => sos(['rescue'], 'high', 'Trapped, need rescue')}>🆘 {T(lang, 'Trapped', 'फंसे हैं', 'చిక్కుకున్నాం')}</button>
-        <button onClick={() => sos(['medical'], 'critical', 'Medical emergency')}>🩺 {T(lang, 'Medical', 'मेडिकल', 'వైద్యం')}</button>
-        <button onClick={() => sos(['food', 'water'], 'medium', 'Need food and water')}>🍱 {T(lang, 'Food / water', 'खाना / पानी', 'ఆహారం / నీళ్లు')}</button>
+        <button onClick={() => sos(['rescue'], 'high', 'Trapped, need rescue')}>{T(lang, 'Trapped', 'फंसे हैं', 'చిక్కుకున్నాం')}</button>
+        <button onClick={() => sos(['medical'], 'critical', 'Medical emergency')}>{T(lang, 'Medical', 'मेडिकल', 'వైద్యం')}</button>
+        <button onClick={() => sos(['food', 'water'], 'medium', 'Need food and water')}>{T(lang, 'Food / water', 'खाना / पानी', 'ఆహారం / నీళ్లు')}</button>
       </div>
       {quick && <p className="prompt sent">✓ {quick}</p>}
 

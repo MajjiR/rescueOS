@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import { useOp } from '@/lib/client';
-import { NEED_ICON, needText } from '@/lib/phrases';
+import { needText } from '@/lib/phrases';
 import { SCENARIOS } from '@/lib/scenarios';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
 import type { Incident, Message, Need, OpSummary, Report, ScenarioId, Snapshot, Unit, UnitKind } from '@/lib/types';
 
-const SCENARIO_ICON: Record<ScenarioId, string> = { cyclone: '🌀', flood: '🌊', earthquake: '🏚', fire: '🔥', pandemic: '🦠' };
+const SCENARIO_TAG: Record<ScenarioId, string> = { cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic' };
+const UNIT_KIND: Record<UnitKind, string> = { team: 'Team', boat: 'Boat', ambulance: 'Ambulance', airlift: 'Helicopter', fire: 'Fire engine', supply: 'Supplies' };
 
 const ago = (t: number, now: number) => {
   const s = Math.max(0, Math.round((now - t) / 1000));
@@ -74,12 +75,12 @@ function Landing({ open }: { open: (code: string) => void }) {
       <div className="scenarios">
         {SCENARIOS.map((s) => (
           <article key={s.id} className="scenario">
-            <div className="s-icon">{SCENARIO_ICON[s.id]}</div>
+            <span className={`stag ${s.id}`}>{SCENARIO_TAG[s.id]}</span>
             <h3>{s.title}</h3>
             <small>{s.where}</small>
             <p>{s.brief}</p>
             <div className="row">
-              <button className="btn primary" disabled={busy} onClick={() => start(s.id, true)}>▶ Play simulation</button>
+              <button className="btn primary" disabled={busy} onClick={() => start(s.id, true)}>Play simulation</button>
               <button className="btn" disabled={busy} onClick={() => start(s.id, false)}>Start live</button>
             </div>
           </article>
@@ -93,7 +94,8 @@ function Landing({ open }: { open: (code: string) => void }) {
             {ops.map((o) => (
               <button key={o.code} className="oprow" onClick={() => open(o.code)}>
                 <span className="code">{o.code}</span>
-                <span>{SCENARIO_ICON[o.scenarioId]} {o.name}</span>
+                <span className={`stag ${o.scenarioId}`}>{SCENARIO_TAG[o.scenarioId]}</span>
+                <span className="grow">{o.name}</span>
                 <small>{o.incidents} incidents · {o.reports} reports{o.simulated ? ' · simulation' : ''}</small>
               </button>
             ))}
@@ -147,9 +149,10 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   return (
     <main className="dash">
       <header className="top">
-        <button className="btn small" onClick={leave}>←</button>
+        <button className="btn small" onClick={leave}>← Operations</button>
         <div className="brand">Rescue<span>OS</span></div>
-        <div className="opname">{SCENARIO_ICON[snap.scenarioId]} {snap.name}</div>
+        <span className={`stag ${snap.scenarioId}`}>{SCENARIO_TAG[snap.scenarioId]}</span>
+        <div className="opname">{snap.name}</div>
         {status === 'offline' && <span className="offline">Server unreachable</span>}
         <div className="grow" />
         <div className="join">
@@ -167,12 +170,12 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
             </span>
             <progress max={sim.steps} value={sim.step} />
             {!sim.done && (
-              <button className="btn small" onClick={() => act({ type: 'sim', running: !sim.running })}>{sim.running ? '⏸ Pause' : '▶ Play'}</button>
+              <button className="btn small" onClick={() => act({ type: 'sim', running: !sim.running })}>{sim.running ? 'Pause' : 'Play'}</button>
             )}
             {[1, 2, 4].map((x) => (
               <button key={x} className={`btn small ${sim.speed === x ? 'on' : ''}`} onClick={() => act({ type: 'sim', speed: x })}>{x}×</button>
             ))}
-            <button className="btn small" onClick={() => act({ type: 'sim', restart: true })}>↺ Restart</button>
+            <button className="btn small" onClick={() => act({ type: 'sim', restart: true })}>Restart</button>
             <small>Scripted voices. Extraction, grouping and dispatch are the real code. You can also dispatch and merge yourself.</small>
           </>
         ) : (
@@ -180,7 +183,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
             <span className="tag live">LIVE</span>
             <span>Waiting for phones to join with code <b>{snap.code}</b>. {snap.members.length} connected.</span>
             <div className="grow" />
-            <button className="btn small" onClick={() => act({ type: 'sim' })}>▶ Play the scripted scenario here</button>
+            <button className="btn small" onClick={() => act({ type: 'sim' })}>Play the scripted scenario here</button>
           </>
         )}
       </div>
@@ -202,7 +205,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
           <b>Still needed</b>
           {totals.map(([n, t]) => (
             <span key={n} className="chip need">
-              {NEED_ICON[n]} {needText(n, t.qty || undefined, 'en')} <small>{t.places} {t.places > 1 ? 'places' : 'place'}</small>
+              {needText(n, t.qty || undefined, 'en')} <small>{t.places} {t.places > 1 ? 'places' : 'place'}</small>
             </span>
           ))}
         </div>
@@ -217,7 +220,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
             <details className="resolved">
               <summary>Resolved ({resolved.length})</summary>
               {resolved.map((inc) => (
-                <div key={inc.id} className="res-row">✓ {inc.fields.landmark ?? 'GPS position'} <small>{inc.reportIds.length} reports kept</small></div>
+                <div key={inc.id} className="res-row">{inc.fields.landmark ?? 'GPS position'} <small>{inc.reportIds.length} reports kept</small></div>
               ))}
             </details>
           )}
@@ -228,7 +231,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
           <OpMap snap={snap} />
           <div className="legend">
             <span><i className="dot p1" />P1</span><span><i className="dot p2" />P2</span><span><i className="dot p3" />P3</span><span><i className="dot p4" />P4</span>
-            <span>⛔ Blocked</span><span><i className="dot person" />Responder</span><span><i className="dot victim" />Resident</span><span>🚤 Unit</span>
+            <span><i className="dot blockedx" />Blocked route</span><span><i className="dot person" />Responder</span><span><i className="dot victim" />Resident</span><span><i className="sq" />Unit</span>
           </div>
 
           <h2>Units</h2>
@@ -239,7 +242,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
               return (
                 <div key={u.id} className="unit">
                   <span className="u-icon">{UNIT_ICON[u.kind]}</span>
-                  <b>{u.name}</b>
+                  <span className="u-name"><b>{u.name}</b><small>{UNIT_KIND[u.kind]}</small></span>
                   <span className={`status s-${u.status.replace(/ /g, '-')}`}>{u.status}</span>
                   {inc && <small>→ {inc.fields.landmark ?? 'GPS position'}</small>}
                 </div>
@@ -263,14 +266,14 @@ function Counter({ n, label, tone }: { n: number; label: string; tone?: string }
   );
 }
 
-const ROLE_ICON = { responder: '🦺', victim: '🙋', officer: '📡', system: '⚙️' } as const;
+const ROLE_NAME = { responder: 'Responder', victim: 'Resident', officer: 'Command', system: 'System' } as const;
 
 function ReportLine({ r, now }: { r: Report; now: number }) {
   return (
     <li>
       <span className="lang">{r.lang}</span>
       <span>
-        {ROLE_ICON[r.role]} <b>{r.from}</b>: “{r.transcript}”
+        <b>{r.from}</b> <span className={`role ${r.role}`}>{ROLE_NAME[r.role]}</span> “{r.transcript}”
         {r.corrections.map((x, i) => <em key={i}> · corrected: “{x}”</em>)}
         <small> {ago(r.at, now)}{r.gps ? ` · GPS ${r.gps.lat.toFixed(4)}, ${r.gps.lng.toFixed(4)}` : ''}</small>
       </span>
@@ -316,8 +319,8 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
         {f.families != null && <span className="chip">{f.families} families</span>}
         {f.critical != null && <span className="chip u-critical">{f.critical} critical</span>}
         <span className={`chip u-${f.urgency}`}>{f.urgency}</span>
-        {f.needs.map((n) => <span key={n} className="chip need">{NEED_ICON[n]} {needText(n, f.qty[n], 'en')}</span>)}
-        {f.blocked.map((b) => <span key={b} className="chip block">⛔ {b}</span>)}
+        {f.needs.map((n) => <span key={n} className="chip need">{needText(n, f.qty[n], 'en')}</span>)}
+        {f.blocked.map((b) => <span key={b} className="chip block">Blocked: {b}</span>)}
       </div>
 
       <details className="orig">
@@ -348,7 +351,7 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
         {free.length > 0 ? (
           <>
             <select value={pick} onChange={(e) => setUnitId(e.target.value)} aria-label="Unit to dispatch">
-              {free.map((u) => <option key={u.id} value={u.id}>{UNIT_ICON[u.kind]} {u.name}{fits(u) === 0 ? ' ★' : ''}</option>)}
+              {free.map((u) => <option key={u.id} value={u.id}>{u.name}{fits(u) === 0 ? ' (best match)' : ''}</option>)}
             </select>
             <button className="btn small primary" onClick={() => act({ type: 'dispatch', incidentId: inc.id, unitId: pick })}>Dispatch</button>
           </>
@@ -363,7 +366,7 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
 
 // ---------- channel ----------
 
-const KIND_ICON: Record<Message['kind'], string> = { report: '📍', talk: '💬', ack: '✅', dispatch: '📡' };
+const KIND_NAME: Record<Message['kind'], string> = { report: 'Report', talk: 'Talk', ack: 'Status', dispatch: 'Dispatch' };
 
 function Channel({ snap, now, act }: { snap: Snapshot; now: number; act: (a: Record<string, unknown>) => void }) {
   const [text, setText] = useState('');
@@ -387,7 +390,7 @@ function Channel({ snap, now, act }: { snap: Snapshot; now: number; act: (a: Rec
       <form className="say" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message all phones from Command…" aria-label="Message to all phones" />
         {canListen && (
-          <button type="button" className={`btn ${hearing ? 'on' : ''}`} onPointerDown={holdStart} onPointerUp={() => session.current?.stop()} title="Hold to speak">🎙</button>
+          <button type="button" className={`btn ${hearing ? 'on' : ''}`} onPointerDown={holdStart} onPointerUp={() => session.current?.stop()} title="Hold to speak">Hold to speak</button>
         )}
         <button className="btn">Send</button>
       </form>
@@ -395,7 +398,7 @@ function Channel({ snap, now, act }: { snap: Snapshot; now: number; act: (a: Rec
         {snap.messages.length === 0 && <p className="empty">Nothing said yet.</p>}
         {[...snap.messages].reverse().map((m) => (
           <div key={m.id} className={`msg k-${m.kind} r-${m.role}`}>
-            <span className="k">{KIND_ICON[m.kind]}</span>
+            <span className={`k k-${m.kind}`}>{KIND_NAME[m.kind]}</span>
             <div>
               <b>{m.from}</b> <small>{ago(m.at, now)}{m.simulated ? ' · simulated' : ''}</small>
               <p>{m.text}</p>
