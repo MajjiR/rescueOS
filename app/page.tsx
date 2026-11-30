@@ -52,6 +52,7 @@ export default function CommandCentre() {
   const [view, setView] = useState<View>('home');
   const [zoneName, setZoneName] = useState('');
   const voice = useVoiceStatus();
+  const [notice, setNotice] = useState(true); // the no-key popup, shown once per visit
 
   useEffect(() => {
     setCode(new URLSearchParams(window.location.search).get('op')?.toUpperCase() ?? null);
@@ -116,6 +117,27 @@ export default function CommandCentre() {
         )}
       </aside>
 
+      {voice === false && notice && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="No API key found">
+          <div className="modal-box">
+            <span className="tag sim">Fallback mode</span>
+            <h2>No API key found</h2>
+            <p>
+              RescueOS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
+              understanding uses built-in keyword rules.
+            </p>
+            <p>
+              The quickest way to see it work is to <b>play a simulation</b>: a scripted rescue operation with reports in three
+              languages, duplicates, dispatch and a live map.
+            </p>
+            <p className="modal-small">To switch on Sarvam AI, put SARVAM_API_KEY in a .env file (see .env.example) and restart.</p>
+            <div className="row">
+              <button className="pbtn dark" onClick={() => { setNotice(false); go('home', 'scenarios'); }}>Play a simulation</button>
+              <button className="pbtn soft" onClick={() => setNotice(false)}>Continue</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="main">
         {code ? (
           <Operation code={code} leave={() => open(null)} />
