@@ -1,5 +1,7 @@
 # RescueOS
 
+[![CI](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml)
+
 **Every phone becomes a rescue walkie-talkie with group intelligence.**
 
 Responders and trapped residents speak in Telugu, Hindi or English. Each thing
@@ -140,6 +142,15 @@ One Next.js app holds the backend, the command centre and the phone page.
 | `app/m/page.tsx` | Phone page. |
 
 `npm test` runs every scenario line through the extraction rules.
+
+### Checks
+
+Every push and pull request to `main` runs two jobs in GitHub Actions
+(`.github/workflows/ci.yml`). The first installs from the lockfile,
+type-checks, runs `npm test` and makes a production build. The second builds
+the Docker image, starts it with `docker compose up` with no keys and no
+`.env` file, and checks that the command centre and the phone page answer on
+port 3000.
 
 ## Limits of this prototype
 
