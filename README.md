@@ -56,10 +56,12 @@ certificate warning. Use Chrome on Android or Safari on iPhone.
 **Rescue operation and code.** The officer starts an operation and gets a
 code. Everyone who joins with it shares one channel. Everything said is kept.
 
-**Rescue zones.** The officer draws a zone on the map (centre and radius) for
-any place, or starts from a scenario. A phone whose GPS is inside an active
+**Rescue zones.** The officer draws a zone on the map for any place — a
+circle (centre and radius) or a polygon (click each corner) — or starts from
+a scenario. A phone whose GPS is inside an active
 zone is offered that rescue and joins with one tap; everyone else uses the
-code. The zone can be resized or moved while the operation runs.
+code. The zone can be resized, moved or redrawn as a polygon while the
+operation runs.
 
 **Three kinds of people.** Responders, volunteers and residents who need
 help each join from the same phone page.
