@@ -31,7 +31,8 @@ Without Docker: `npm install`, then `npm run dev`.
    grouped, units are dispatched and report back. Speed it up with 2× or 4×.
 2. Note the 4-character **join code** at the top right.
 3. Open the phone page in another tab, enter the code, and join as a
-   **Responder** or as **I need help**.
+   **Responder**, a **Volunteer**, or as **I need help**.
+   To draw your own area instead, use **Create a rescue zone**.
 4. No microphone? Every phone screen has a text box that takes the same
    sentences. Try: `Singh Nagar, six people trapped, one is critical, need two stretchers and 20 litres of water`
 
@@ -54,6 +55,14 @@ certificate warning. Use Chrome on Android or Safari on iPhone.
 
 **Rescue operation and code.** The officer starts an operation and gets a
 code. Everyone who joins with it shares one channel. Everything said is kept.
+
+**Rescue zones.** The officer draws a zone on the map (centre and radius) for
+any place, or starts from a scenario. A phone whose GPS is inside an active
+zone is offered that rescue and joins with one tap; everyone else uses the
+code. The zone can be resized or moved while the operation runs.
+
+**Three kinds of people.** Responders, volunteers and residents who need
+help each join from the same phone page.
 
 **Phone, for responders**
 - Three ways to report: **Hold** to speak, **Live** hands-free listening, or
@@ -79,7 +88,10 @@ code. Everyone who joins with it shares one channel. Everything said is kept.
 - Likely duplicates (same place name, or within 150 m) grouped; the officer
   confirms each merge.
 - Counters, and totals of what is still needed across all incidents.
-- Live map: incidents, units, people, blocked routes, unchecked areas.
+- Radar: how many rescuers, volunteers and residents are active, plotted
+  inside the zone with the open requests.
+- Live map: incidents, units, people, blocked routes, unchecked areas, the
+  zone. Hover a pin to see what was asked for there and who said it.
 - Dispatch a team, boat, ambulance, helicopter, fire engine or supply vehicle;
   the best match for the needs is suggested first.
 - An incident closes when its last unit reports done.
@@ -114,8 +126,8 @@ One Next.js app holds the backend, the command centre and the phone page.
 | `lib/phrases.ts` | Everything the app says, in three languages. |
 | `lib/speech.ts` | Speech in and out. |
 | `lib/store.ts` | In-memory state: operations, reports, incidents, units, channel, simulation. |
-| `app/api/ops` | `GET/POST /api/ops`, `GET/POST /api/ops/[code]`. |
-| `app/page.tsx`, `components/OpMap.tsx` | Command centre. |
+| `app/api/ops`, `app/api/near` | `GET/POST /api/ops`, `GET/POST /api/ops/[code]`, `POST /api/near` (rescues covering a position). |
+| `app/page.tsx`, `components/OpMap.tsx`, `components/ZonePicker.tsx` | Command centre. |
 | `app/m/page.tsx` | Phone page. |
 
 `npm test` runs every scenario line through the extraction rules.

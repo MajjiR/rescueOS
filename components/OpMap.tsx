@@ -5,7 +5,7 @@
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import { needText } from '@/lib/phrases';
-import type { Incident, Snapshot, UnitKind } from '@/lib/types';
+import type { Incident, LatLng, Snapshot, UnitKind } from '@/lib/types';
 
 export const UNIT_ICON: Record<UnitKind, string> = { team: 'TM', boat: 'BT', ambulance: 'AM', airlift: 'HL', fire: 'FE', supply: 'SP' };
 
@@ -13,18 +13,27 @@ export const UNIT_ICON: Record<UnitKind, string> = { team: 'TM', boat: 'BT', amb
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-function incidentTip(i: Incident) {
+function incidentTip(i: Incident, snap: Snapshot) {
   const f = i.fields;
   const counts = [f.people != null && `${f.people} people`, f.families != null && `${f.families} families`, f.critical != null && `${f.critical} critical`].filter(Boolean).join(', ');
   const needs = f.needs.map((n) => needText(n, f.qty[n], 'en')).join(', ');
-  return `<b>P${i.priority} · ${esc(f.landmark ?? 'GPS position')}</b>${counts ? `<br>${counts}` : ''}${needs ? `<br>${esc(needs)}` : ''}<br><small>${i.loc.lat.toFixed(4)}, ${i.loc.lng.toFixed(4)}</small>`;
+  // who asked, and their own words
+  const said = snap.reports.filter((r) => i.reportIds.includes(r.id)).slice(-3)
+    .map((r) => `<br><i>${esc(r.from)}:</i> “${esc(r.transcript.length > 90 ? r.transcript.slice(0, 90) + '…' : r.transcript)}”`).join('');
+  return `<b>P${i.priority} · ${esc(f.landmark ?? 'GPS position')}</b>${counts ? `<br>${counts}` : ''}${needs ? `<br><b>Needs:</b> ${esc(needs)}` : ''}${said}<br><small>${i.loc.lat.toFixed(4)}, ${i.loc.lng.toFixed(4)} · ${i.reportIds.length} report${i.reportIds.length > 1 ? 's' : ''}</small>`;
 }
 
-export default function OpMap({ snap }: { snap: Snapshot }) {
+/** `onPick`: when set, the next click on the map reports its position (used to move the zone). */
+export default function OpMap({ snap, onPick }: { snap: Snapshot; onPick?: (p: LatLng) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const layer = useRef<any>(null);
   const leaflet = useRef<any>(null);
+  const zone = useRef<any>(null);
+  const pick = useRef(onPick);
+  useEffect(() => {
+    pick.current = onPick;
+  });
   const drawn = useRef('');
   const [ready, setReady] = useState(false);
 
@@ -39,7 +48,9 @@ export default function OpMap({ snap }: { snap: Snapshot }) {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors',
       }).addTo(m);
+      zone.current = L.circle([snap.zone.center.lat, snap.zone.center.lng], { radius: snap.zone.radius, color: '#111111', weight: 1.5, dashArray: '6 6', fillColor: '#111111', fillOpacity: 0.04, interactive: false }).addTo(m);
       layer.current = L.layerGroup().addTo(m);
+      m.on('click', (e: any) => pick.current?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
       leaflet.current = L;
       map.current = m;
       setReady(true);
@@ -54,11 +65,18 @@ export default function OpMap({ snap }: { snap: Snapshot }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap.code]);
 
+  // keep the zone circle in step with the operation
+  useEffect(() => {
+    if (!ready || !zone.current) return;
+    zone.current.setLatLng([snap.zone.center.lat, snap.zone.center.lng]);
+    zone.current.setRadius(snap.zone.radius);
+  }, [snap.zone.center.lat, snap.zone.center.lng, snap.zone.radius, ready]);
+
   // redraw markers only when something on the map has changed
   useEffect(() => {
     const L = leaflet.current;
     if (!ready || !L || !layer.current) return;
-    const signature = JSON.stringify([snap.incidents, snap.units, snap.places, snap.members.map((m) => [m.name, m.pos])]);
+    const signature = JSON.stringify([snap.incidents, snap.units, snap.places, snap.reports.length, snap.members.map((m) => [m.name, m.pos])]);
     if (signature === drawn.current) return;
     drawn.current = signature;
     const g = layer.current;
@@ -90,7 +108,7 @@ export default function OpMap({ snap }: { snap: Snapshot }) {
       if (i.dupOf) continue;
       const resolved = i.status === 'resolved';
       L.marker([i.loc.lat, i.loc.lng], { icon: icon(resolved ? '✓' : `P${i.priority}`, resolved ? 'inc done' : `inc p${i.priority}`, resolved ? 22 : 30), zIndexOffset: resolved ? 0 : 500 - i.priority * 50 })
-        .bindTooltip(incidentTip(i), { direction: 'top', offset: [0, -12] })
+        .bindTooltip(incidentTip(i, snap), { direction: 'top', offset: [0, -12], className: 'inc-tip' })
         .addTo(g);
     }
 
@@ -101,5 +119,5 @@ export default function OpMap({ snap }: { snap: Snapshot }) {
     }
   }, [snap, ready]);
 
-  return <div ref={el} className="map" />;
+  return <div ref={el} className={`map ${onPick ? 'picking' : ''}`} />;
 }

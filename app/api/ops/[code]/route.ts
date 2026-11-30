@@ -1,4 +1,4 @@
-import { ack, broadcast, dispatch, getOp, keepSeparate, merge, presence, resolve, say, setSim, snapshot } from '@/lib/store';
+import { ack, broadcast, dispatch, getOp, keepSeparate, merge, presence, resolve, say, setSim, setZone, snapshot } from '@/lib/store';
 import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,8 @@ type Action =
   | { type: 'dispatch'; incidentId: string; unitId: string }
   | { type: 'ack'; unitId: string; status: AckStatus; by: string }
   | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
-  | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean };
+  | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
+  | { type: 'zone'; center: LatLng; radius: number };
 
 const ACKS = ['received', 'on the way', 'reached', 'done'];
 const proto = (req: Request) => req.headers.get('x-forwarded-proto') ?? new URL(req.url).protocol.replace(':', '');
@@ -58,6 +59,9 @@ export async function POST(req: Request, { params }: Ctx) {
       break;
     case 'sim':
       ok = setSim(op, a);
+      break;
+    case 'zone':
+      ok = setZone(op, a.center, a.radius);
       break;
     default:
       ok = false;

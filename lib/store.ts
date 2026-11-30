@@ -5,7 +5,7 @@ import { extract, isReport, priorityOf } from './extract';
 import { PLACES, scenarioById, type Scenario, type SimEvent } from './scenarios';
 import type {
   AckStatus, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, Report, Role, SayInput,
-  ScenarioId, Snapshot, Unit, Urgency,
+  ScenarioId, Snapshot, Unit, Urgency, Zone,
 } from './types';
 
 type Sim = { running: boolean; done: boolean; speed: number; clock: number; last: number; next: number };
@@ -14,6 +14,7 @@ type Op = {
   code: string;
   name: string;
   scenario: Scenario;
+  zone: Zone; // phones inside it can find and join the operation without the code
   createdAt: number;
   reports: Report[];
   incidents: Incident[];
@@ -48,9 +49,23 @@ const placeAt = (name: string | null): LatLng | null => {
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export function createOp(scenarioId: ScenarioId, simulate: boolean): string | null {
-  const scenario = scenarioById(scenarioId);
-  if (!scenario) return null;
+/** Start an operation. With `custom`, the officer has drawn their own zone
+ *  anywhere on the map: the chosen disaster type supplies the kinds of unit,
+ *  placed around the new centre, and there is no script to play. */
+export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { name: string; center: LatLng; radius: number }): string | null {
+  const base = scenarioById(scenarioId);
+  if (!base) return null;
+  const scenario: Scenario = custom
+    ? {
+        ...base,
+        where: custom.name,
+        center: [custom.center.lat, custom.center.lng],
+        zoom: custom.radius > 4000 ? 12 : custom.radius > 1500 ? 13 : 14,
+        places: [],
+        script: [],
+        units: base.units.map((u) => ({ ...u, at: [custom.center.lat + (u.at[0] - base.center[0]), custom.center.lng + (u.at[1] - base.center[1])] })),
+      }
+    : base;
   let code = '';
   do {
     code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -60,6 +75,7 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean): string | nu
     code,
     name: `${scenario.title} · ${scenario.where.split(',')[0]}`,
     scenario,
+    zone: { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? (base.id === 'fire' ? 800 : 2500)) },
     createdAt: now,
     reports: [],
     incidents: [],
@@ -69,9 +85,17 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean): string | nu
     members: new Map(),
     seen: new Set(),
     seq: 0,
-    sim: simulate ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
+    sim: simulate && scenario.script.length ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
   });
   return code;
+}
+
+const clampRadius = (r: number) => Math.min(50_000, Math.max(200, Math.round(r) || 2500));
+
+export function setZone(op: Op, center: LatLng, radius: number) {
+  if (!Number.isFinite(center?.lat) || !Number.isFinite(center?.lng)) return false;
+  op.zone = { center: { lat: center.lat, lng: center.lng }, radius: clampRadius(radius) };
+  return true;
 }
 
 export const getOp = (code: string) => ops.get(code.toUpperCase()) ?? null;
@@ -81,8 +105,15 @@ export function listOps(): OpSummary[] {
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((o) => ({
       code: o.code, name: o.name, scenarioId: o.scenario.id, createdAt: o.createdAt,
-      incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim,
+      incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim, zone: o.zone,
     }));
+}
+
+/** Operations whose zone contains this position, nearest first. */
+export function nearby(pos: LatLng): OpSummary[] {
+  return listOps()
+    .filter((o) => metres(pos, o.zone.center) <= o.zone.radius)
+    .sort((a, b) => metres(pos, a.zone.center) - metres(pos, b.zone.center));
 }
 
 const nextId = (op: Op, prefix: string) => `${prefix}${++op.seq}`;
@@ -246,6 +277,7 @@ export function setSim(op: Op, patch: { running?: boolean; speed?: number; resta
     op.sim = { running: true, done: false, speed: op.sim?.speed ?? 1, clock: 0, last: now, next: 0 };
     return true;
   }
+  if (!op.scenario.script.length) return false;
   if (!op.sim) {
     op.sim = { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 };
     return true;
@@ -345,6 +377,8 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
 
   return {
     code: op.code,
+    zone: op.zone,
+    hasScript: op.scenario.script.length > 0,
     name: op.name,
     scenarioId: op.scenario.id,
     center: ll(op.scenario.center),

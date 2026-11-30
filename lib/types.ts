@@ -21,7 +21,7 @@ export type Fields = {
 };
 
 export type LatLng = { lat: number; lng: number };
-export type Role = 'responder' | 'victim' | 'officer' | 'system';
+export type Role = 'responder' | 'volunteer' | 'victim' | 'officer' | 'system';
 export type AckStatus = 'dispatched' | 'received' | 'on the way' | 'reached' | 'done';
 export type UnitKind = 'team' | 'boat' | 'ambulance' | 'airlift' | 'fire' | 'supply';
 export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic';
@@ -89,8 +89,12 @@ export type Dispatch = {
 
 export type Member = { name: string; role: Role; unitId: string | null; pos: LatLng | null; lastSeen: number };
 
+export type Zone = { center: LatLng; radius: number }; // radius in metres
+
 export type Snapshot = {
   code: string;
+  zone: Zone;
+  hasScript: boolean;
   name: string;
   scenarioId: ScenarioId;
   center: LatLng;
@@ -120,7 +124,7 @@ export type Snapshot = {
   phoneUrls: string[];
 };
 
-export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean };
+export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone };
 
 /** What a phone posts when someone speaks. */
 export type SayInput = {

@@ -7,7 +7,7 @@ import { useOp } from '@/lib/client';
 import { EMPTY_FIELDS, ackFromSpeech, correction, detectField, extract, isReport, yesNo } from '@/lib/extract';
 import { ACK_LABEL, FIELD_LABEL, LANG_NAME, NEED_LABEL, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
 import { listen, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
-import { NEEDS, type AckStatus, type FieldKey, type Fields, type Lang, type LatLng, type Need, type Role, type SayInput, type Snapshot, type Urgency } from '@/lib/types';
+import { NEEDS, type AckStatus, type FieldKey, type Fields, type Lang, type LatLng, type Need, type OpSummary, type Role, type SayInput, type Snapshot, type Urgency } from '@/lib/types';
 
 const LANGS: Lang[] = ['te', 'hi', 'en'];
 const FIELD_KEYS: FieldKey[] = ['landmark', 'people', 'needs', 'blocked', 'urgency'];
@@ -232,11 +232,26 @@ function Join({ lang, onJoin }: { lang: Lang; onJoin: (s: Session) => void }) {
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('responder');
   const [error, setError] = useState('');
+  const [near, setNear] = useState<OpSummary[]>([]);
+  const pos = useGps();
+
+  // inside a rescue zone? offer that rescue without asking for a code
+  useEffect(() => {
+    if (!pos) return;
+    fetch('/api/near', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pos) })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: OpSummary[]) => {
+        setNear(list);
+        setCode((c) => c || list[0]?.code || '');
+      })
+      .catch(() => {});
+  }, [pos]);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get('code')) setCode(q.get('code')!.toUpperCase());
     if (q.get('role') === 'victim') setRole('victim');
+    if (q.get('role') === 'volunteer') setRole('volunteer');
   }, []);
 
   const join = async () => {
@@ -249,7 +264,7 @@ function Join({ lang, onJoin }: { lang: Lang; onJoin: (s: Session) => void }) {
     } catch {
       return setError(T(lang, 'Cannot reach the command centre.', 'कमांड सेंटर से संपर्क नहीं हो रहा.', 'కమాండ్ సెంటర్‌ను చేరుకోలేకపోతున్నాం.'));
     }
-    const fallback = role === 'victim' ? `Resident ${Math.floor(Math.random() * 900 + 100)}` : `Responder ${Math.floor(Math.random() * 900 + 100)}`;
+    const fallback = `${role === 'victim' ? 'Resident' : role === 'volunteer' ? 'Volunteer' : 'Responder'} ${Math.floor(Math.random() * 900 + 100)}`;
     onJoin({ code: c, name: name.trim() || fallback, role, unitId: null });
   };
 
@@ -259,8 +274,20 @@ function Join({ lang, onJoin }: { lang: Lang; onJoin: (s: Session) => void }) {
       <p className="heard">{T(lang, 'Your phone becomes a rescue walkie-talkie. Speak, and the command centre sees it.', 'आपका फ़ोन रेस्क्यू वॉकी-टॉकी बन जाता है. बोलिए, कमांड सेंटर तक पहुंच जाएगा.', 'మీ ఫోన్ రెస్క్యూ వాకీ-టాకీ అవుతుంది. మాట్లాడండి, కమాండ్ సెంటర్‌కు చేరుతుంది.')}</p>
       <div className="seg wide">
         <button className={role === 'responder' ? 'on' : ''} onClick={() => setRole('responder')}>{T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</button>
+        <button className={role === 'volunteer' ? 'on' : ''} onClick={() => setRole('volunteer')}>{T(lang, 'Volunteer', 'स्वयंसेवक', 'వాలంటీర్')}</button>
         <button className={role === 'victim' ? 'on' : ''} onClick={() => setRole('victim')}>{T(lang, 'I need help', 'मुझे मदद चाहिए', 'నాకు సహాయం కావాలి')}</button>
       </div>
+      {near.length > 0 && (
+        <div className="nearby">
+          <h3>{T(lang, 'Active rescue in your area', 'आपके इलाके में चल रहा बचाव', 'మీ ప్రాంతంలో జరుగుతున్న రెస్క్యూ')}</h3>
+          {near.map((o) => (
+            <button key={o.code} className={o.code === code ? 'on' : ''} onClick={() => setCode(o.code)}>
+              <span className="grow">{o.name}<br /><small>{T(lang, 'You are inside this rescue zone', 'आप इस बचाव क्षेत्र के अंदर हैं', 'మీరు ఈ రెస్క్యూ జోన్‌లో ఉన్నారు')}</small></span>
+              <span className="code">{o.code}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <label>
         {T(lang, 'Operation code', 'ऑपरेशन कोड', 'ఆపరేషన్ కోడ్')}
         <input className="codein" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={4} placeholder="ABCD" autoCapitalize="characters" autoComplete="off" />
@@ -339,7 +366,7 @@ function Joined({ session, lang, save }: { session: Session; lang: Lang; save: (
         <span className={`gps ${pos ? 'ok' : ''}`}>{pos ? 'GPS on' : 'No GPS'}</span>
         <button className="btn small" onClick={() => save(null)}>{T(lang, 'Leave', 'छोड़िए', 'వదిలి వెళ్లు')}</button>
       </div>
-      <p className="who">{session.name} · {session.role === 'victim' ? T(lang, 'Resident', 'निवासी', 'నివాసి') : T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</p>
+      <p className="who">{session.name} · {session.role === 'victim' ? T(lang, 'Resident', 'निवासी', 'నివాసి') : session.role === 'volunteer' ? T(lang, 'Volunteer', 'स्वयंसेवक', 'వాలంటీర్') : T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</p>
       {status === 'offline' && <p className="warn">{T(lang, 'No connection to the command centre. You can keep reporting; it will sync.', 'कमांड सेंटर से संपर्क नहीं. रिपोर्ट करते रहिए; बाद में भेज दी जाएगी.', 'కమాండ్ సెంటర్‌తో కనెక్షన్ లేదు. రిపోర్ట్ చేస్తూ ఉండండి; తర్వాత పంపబడుతుంది.')}</p>}
       {pending > 0 && <p className="warn">{pending} {T(lang, 'saved on this phone — will send when the network returns.', 'फ़ोन में सेव — नेटवर्क आते ही भेजे जाएंगे.', 'ఫోన్‌లో సేవ్ అయ్యాయి — నెట్‌వర్క్ రాగానే పంపబడతాయి.')}</p>}
 
