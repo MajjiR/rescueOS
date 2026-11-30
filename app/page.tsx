@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import ZonePicker from '@/components/ZonePicker';
-import { useOp } from '@/lib/client';
+import { useOp, useVoiceStatus } from '@/lib/client';
 import { needText } from '@/lib/phrases';
 import { SCENARIOS } from '@/lib/scenarios';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
@@ -50,6 +50,7 @@ export default function CommandCentre() {
   const [code, setCode] = useState<string | null>(null);
   const [view, setView] = useState<View>('home');
   const [zoneName, setZoneName] = useState('');
+  const voice = useVoiceStatus();
 
   useEffect(() => {
     setCode(new URLSearchParams(window.location.search).get('op')?.toUpperCase() ?? null);
@@ -102,9 +103,15 @@ export default function CommandCentre() {
           <div className="sb-sec">More</div>
           <button className="sb-item" onClick={() => go('home', 'how')}><Icon name="info" />How it works</button>
         </nav>
-        <p className="sb-foot">
-          <b>Fallback mode.</b> Wispr Flow and AI understanding are not connected (no key set). Speech uses the phone&apos;s built-in recognition; understanding uses keyword rules.
-        </p>
+        {voice !== null && (
+          <p className={`sb-foot ${voice ? 'on' : ''}`}>
+            {voice ? (
+              <><b>Sarvam AI connected.</b> Speech-to-text, spoken replies, translation to English and understanding of reports all run on Sarvam. Live hands-free mode uses the phone&apos;s own recognition.</>
+            ) : (
+              <><b>Fallback mode.</b> SARVAM_API_KEY is not set, so speech uses the phone&apos;s built-in recognition and understanding uses keyword rules. Add the key to switch on Sarvam AI.</>
+            )}
+          </p>
+        )}
       </aside>
 
       <div className="main">
@@ -560,6 +567,7 @@ function ReportLine({ r, now }: { r: Report; now: number }) {
       <span className="lang">{r.lang}</span>
       <span>
         <b>{r.from}</b> <span className={`role ${r.role}`}>{ROLE_NAME[r.role]}</span> “{r.transcript}”
+        {r.english && <span className="en"> = {r.english}</span>}
         {r.corrections.map((x, i) => <em key={i}> · corrected: “{x}”</em>)}
         <small> {ago(r.at, now)}{r.gps ? ` · GPS ${r.gps.lat.toFixed(4)}, ${r.gps.lng.toFixed(4)}` : ''}</small>
       </span>
@@ -688,6 +696,7 @@ function Channel({ snap, now, act }: { snap: Snapshot; now: number; act: (a: Rec
             <div>
               <b>{m.from}</b> <small>{ago(m.at, now)}{m.simulated ? ' · simulated' : ''}</small>
               <p>{m.text}</p>
+              {m.english && <p className="en">{m.english}</p>}
             </div>
           </div>
         ))}

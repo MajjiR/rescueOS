@@ -523,3 +523,12 @@ h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-lef
 .s-head b { font-size: 14px; font-weight: 600; }
 .s-head .k { width: auto; padding: 0 7px; margin: 0; }
 .s-msg p { font-size: 14.5px; line-height: 1.45; color: var(--text); }
+
+/* ---------- Sarvam status and translations ---------- */
+.sb-foot.on { background: #e3f1dc; color: #2f5a1e; }
+.sb-foot.on b { color: #1f3d14; }
+.voice { font-size: 12px; color: var(--mute); margin-top: -6px; min-height: 16px; }
+.voice.on { color: #2f5a1e; }
+.voice.on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2f9e44; margin-right: 6px; }
+.en { color: var(--mute); font-style: italic; }
+p.en { font-size: 13px; margin-top: 2px; }

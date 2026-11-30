@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Snapshot } from './types';
+import { extract, isReport } from './extract';
+import { setSarvam } from './speech';
+import type { Fields, Snapshot } from './types';
 
 export async function postOp(code: string, action: Record<string, unknown>): Promise<Snapshot | null> {
   const res = await fetch(`/api/ops/${code}`, {
@@ -63,4 +65,41 @@ export function useOp(code: string | null, everyMs: number, beat?: () => Record<
   );
 
   return { snap, status, refresh, act };
+}
+
+// ---------- voice and understanding ----------
+
+
+/** Is Sarvam AI connected on the server? null while unknown. Also switches the speech path. */
+export function useVoiceStatus() {
+  const [sarvam, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetch('/api/voice', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((v) => {
+        setSarvam(!!v.sarvam);
+        setOn(!!v.sarvam);
+      })
+      .catch(() => setOn(false));
+  }, []);
+  return sarvam;
+}
+
+export type Understood = { fields: Fields; isReport: boolean; source: 'sarvam' | 'rules' };
+
+/** Turn what was said into rescue fields. The server uses Sarvam when it has a key;
+ *  with no network the keyword rules run here on the phone. */
+export async function understandText(text: string): Promise<Understood> {
+  try {
+    const res = await fetch('/api/voice/understand', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(14_000),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    return await res.json();
+  } catch {
+    return { fields: extract(text), isReport: isReport(text), source: 'rules' };
+  }
 }

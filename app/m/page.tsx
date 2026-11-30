@@ -3,10 +3,10 @@
 //  - responder: speak (hold / live / manual), hear the channel and dispatches, reply
 //  - resident:  say where you are and what you need, see help coming
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useOp } from '@/lib/client';
+import { understandText, useOp, useVoiceStatus } from '@/lib/client';
 import { EMPTY_FIELDS, ackFromSpeech, correction, detectField, extract, isReport, yesNo } from '@/lib/extract';
 import { ACK_LABEL, FIELD_LABEL, LANG_NAME, NEED_LABEL, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
-import { listen, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
+import { isSpeaking, listen, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
 import { NEEDS, type AckStatus, type FieldKey, type Fields, type Lang, type LatLng, type Need, type OpSummary, type Role, type SayInput, type Snapshot, type Urgency } from '@/lib/types';
 
 const LANGS: Lang[] = ['te', 'hi', 'en'];
@@ -177,6 +177,7 @@ export default function Mobile() {
   const [session, setSession] = useState<Session | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [canListen, setCanListen] = useState(true);
+  const voice = useVoiceStatus(); // null until the server answers
 
   useEffect(() => {
     const savedLang = localStorage.getItem('rescueos.lang') as Lang | null;
@@ -186,10 +187,12 @@ export default function Mobile() {
       const urlCode = new URLSearchParams(window.location.search).get('code')?.toUpperCase();
       if (saved && (!urlCode || urlCode === saved.code)) setSession(saved);
     } catch { /* start fresh */ }
-    setCanListen(sttSupported());
     window.speechSynthesis?.getVoices(); // start loading the voice list
     setLoaded(true);
   }, []);
+  useEffect(() => {
+    if (voice !== null) setCanListen(sttSupported());
+  }, [voice]);
 
   const pickLang = (l: Lang) => {
     setLang(l);
@@ -201,7 +204,7 @@ export default function Mobile() {
     else localStorage.removeItem('rescueos.session');
   };
 
-  if (!loaded) return <main className="m" />;
+  if (!loaded || voice === null) return <main className="m" />;
 
   return (
     <main className="m">
@@ -213,6 +216,11 @@ export default function Mobile() {
           ))}
         </div>
       </header>
+      <p className={`voice ${voice ? 'on' : ''}`}>
+        {voice === null ? '' : voice
+          ? 'Voice and understanding by Sarvam AI'
+          : 'Sarvam key not set — using this phone\'s built-in speech and keyword rules'}
+      </p>
       {!canListen && (
         <p className="warn">This browser has no speech recognition. Use Chrome on Android or Safari on iPhone, or type in the box at the bottom.</p>
       )}
@@ -401,7 +409,7 @@ function VoiceFlow({
   send: SendFn;
   hint: string;
   /** handle a fresh utterance elsewhere (a reply to a dispatch, channel talk); return what to show */
-  intercept?: (text: string) => string | null;
+  intercept?: (text: string, report: boolean) => string | null;
   /** adjust freshly extracted fields before the read-back */
   prepare?: (f: Fields) => Fields;
   allowMessage?: boolean;
@@ -448,18 +456,21 @@ function VoiceFlow({
   const handle = (text: string) => {
     const cur = ref.current;
 
-    // a fresh utterance
+    // a fresh utterance: work out what it means, then read it back
     if (cur.phase === 'idle' || cur.phase === 'sent' || !cur.fields) {
-      const shown = intercept?.(text);
-      if (shown != null) {
-        sayId.current++;
-        set({ ...EMPTY, phase: 'sent', transcript: text, prompt: shown });
-        return;
-      }
-      const raw = extract(text);
-      const fields = prepare ? prepare(raw) : raw;
-      set({ phase: 'review', transcript: text, corrections: [], fields, fixField: null });
-      say((l) => readback(fields, l, hasGps), true);
+      const id = ++sayId.current;
+      set({ ...EMPTY, transcript: text, prompt: T(lang, 'Understanding…', 'समझ रहा है…', 'అర్థం చేసుకుంటోంది…') });
+      understandText(text).then((u) => {
+        if (id !== sayId.current) return; // something newer was said meanwhile
+        const shown = intercept?.(text, u.isReport);
+        if (shown != null) {
+          set({ ...EMPTY, phase: 'sent', transcript: text, prompt: shown });
+          return;
+        }
+        const fields = prepare ? prepare(u.fields) : u.fields;
+        set({ phase: 'review', transcript: text, corrections: [], fields, fixField: null });
+        say((l) => readback(fields, l, hasGps), true);
+      });
       return;
     }
 
@@ -585,7 +596,7 @@ function ResponderView({
     }
     if (newest.id !== lastHeard.current) {
       lastHeard.current = newest.id;
-      if (readAloud && mode !== 'live' && !window.speechSynthesis?.speaking) speak(() => `${newest.from}: ${newest.text}`, newest.lang);
+      if (readAloud && mode !== 'live' && !isSpeaking()) speak(() => `${newest.from}: ${newest.text}`, newest.lang);
     }
   }, [newest, mode, readAloud]);
 
@@ -599,8 +610,8 @@ function ResponderView({
   const unread = mode === 'feed' ? 0 : all.slice(seenAt + 1).filter((m) => m.from !== session.name).length;
 
   /** Replies to a dispatch and plain talk skip the read-back. */
-  const intercept = (text: string): string | null => {
-    if (isReport(text)) return null;
+  const intercept = (text: string, report: boolean): string | null => {
+    if (report) return null;
     const status = task ? ackFromSpeech(text) : null;
     if (status) {
       sendAck(status);
