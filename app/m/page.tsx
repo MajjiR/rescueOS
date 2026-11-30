@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { understandText, useOp, useVoiceStatus } from '@/lib/client';
 import { EMPTY_FIELDS, ackFromSpeech, correction, detectField, extract, isReport, yesNo } from '@/lib/extract';
 import { ACK_LABEL, FIELD_LABEL, LANG_NAME, NEED_LABEL, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
-import { isSpeaking, listen, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
+import { isSpeaking, listen, setAnyLanguage, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
 import { NEEDS, type AckStatus, type FieldKey, type Fields, type Lang, type LatLng, type Need, type OpSummary, type Role, type SayInput, type Snapshot, type Urgency } from '@/lib/types';
 
 const LANGS: Lang[] = ['te', 'hi', 'en'];
@@ -193,6 +193,7 @@ export default function Mobile() {
   const [loaded, setLoaded] = useState(false);
   const [canListen, setCanListen] = useState(true);
   const voice = useVoiceStatus(); // null until the server answers
+  const [anyLang, setAnyLang] = useState(false); // speak any language; Sarvam detects it
 
   useEffect(() => {
     const savedLang = localStorage.getItem('rescueos.lang') as Lang | null;
@@ -211,7 +212,15 @@ export default function Mobile() {
 
   const pickLang = (l: Lang) => {
     setLang(l);
+    setAnyLang(false);
+    setAnyLanguage(false);
     localStorage.setItem('rescueos.lang', l);
+  };
+  // Any language: the screen and read-back stay in English, speech can be in any language Sarvam detects
+  const pickAny = () => {
+    setLang('en');
+    setAnyLang(true);
+    setAnyLanguage(true);
   };
   const save = (s: Session | null) => {
     setSession(s);
@@ -227,20 +236,21 @@ export default function Mobile() {
         <div className="brand">Rescue<span>OS</span></div>
         <div className="seg">
           {LANGS.map((l) => (
-            <button key={l} className={l === lang ? 'on' : ''} onClick={() => pickLang(l)}>{LANG_NAME[l]}</button>
+            <button key={l} className={l === lang && !anyLang ? 'on' : ''} onClick={() => pickLang(l)}>{LANG_NAME[l]}</button>
           ))}
+          {voice && <button className={anyLang ? 'on' : ''} onClick={pickAny} title="Speak in any language; it is detected automatically">Any</button>}
         </div>
       </header>
       <p className={`voice ${voice ? 'on' : ''}`}>
         {voice === null ? '' : voice
-          ? 'Voice and understanding by Sarvam AI'
+          ? anyLang ? 'Any language: speak, and Sarvam AI detects it' : 'Voice and understanding by Sarvam AI'
           : 'Sarvam key not set — using this phone\'s built-in speech and keyword rules'}
       </p>
       {!canListen && (
         <p className="warn">This browser has no speech recognition. Use Chrome on Android or Safari on iPhone, or type in the box at the bottom.</p>
       )}
       {session ? (
-        <Joined key={`${session.code}-${lang}`} session={session} lang={lang} save={save} />
+        <Joined key={`${session.code}-${lang}-${anyLang}`} session={session} lang={lang} save={save} />
       ) : (
         <Join lang={lang} onJoin={save} />
       )}

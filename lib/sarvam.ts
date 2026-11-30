@@ -94,8 +94,8 @@ const asked = new Set<string>();
 export function translateMissing(code: string, messages: Message[], reports: Report[]) {
   if (!sarvamOn()) return;
   for (const m of messages) {
-    if (m.lang === 'en' || m.english || (m.kind !== 'report' && m.kind !== 'talk')) continue;
-    if (!/[^\u0000-\u024F]/.test(m.text)) continue; // already in Latin letters
+    if (m.english || (m.kind !== 'report' && m.kind !== 'talk')) continue;
+    if (!/[^\u0000-\u024F]/.test(m.text)) continue; // already in Latin letters, whatever language was selected
     const id = `${code}:${m.id}`;
     if (asked.has(id)) continue;
     asked.add(id);

@@ -21,6 +21,12 @@ export const setSarvam = (on: boolean) => {
 };
 export const sarvamActive = () => sarvam;
 
+let anyLanguage = false;
+/** Let the speech service detect the language instead of being told which one to expect. */
+export const setAnyLanguage = (on: boolean) => {
+  anyLanguage = on;
+};
+
 const SR = () => (typeof window === 'undefined' ? null : (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition ?? null);
 const canRecord = () =>
   typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof (window as any).MediaRecorder !== 'undefined';
@@ -95,7 +101,7 @@ function recordForSarvam(lang: Lang, opts: ListenOpts): Listening {
         try {
           const form = new FormData();
           form.append('file', blob, blob.type.includes('mp4') ? 'speech.mp4' : 'speech.webm');
-          form.append('lang', lang);
+          form.append('lang', anyLanguage ? 'auto' : lang);
           const res = await fetch('/api/voice/stt', { method: 'POST', body: form });
           if (!res.ok) throw new Error(String(res.status));
           finish(String((await res.json()).text ?? ''));
