@@ -5,3 +5,6 @@ certificates
 .env*
 .DS_Store
 *.tsbuildinfo
+
+# private planning notes
+PLAN.md
