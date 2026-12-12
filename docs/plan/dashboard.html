@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RescueOS build board</title>
+<meta name="claude:search" content="A 24-hour hackathon task board for a radio-intelligence and LoRa mesh project. Tasks are split into categories such as hardware, radio software, LLM and AI, LoRa mesh, dashboard, benchmarks, SDK, business and shopping, each with subtasks to tick off. Progress bars per category, filters by priority and owner, and a search box. Like a kanban checklist or sprint tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0f1620);--ink:light-dark(#10223a,#e8eef6);--mute:light-dark(#55657a,#9aabbf);
+--sky:light-dark(#4fb3e8,#123a57);--skyink:light-dark(#0b1f33,#e8f4fc);--org:#ff7a1a;
+--card:light-dark(#f4f8fb,#162130);--line:light-dark(#dbe4ec,#26354a);--done:light-dark(#8a99aa,#6d7f94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.05;margin:0}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--sky);color:var(--skyink)}
+header h1{font-size:clamp(32px,5vw,50px);font-weight:700}
+header p{margin:8px 0 0;max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(20px,4vw,56px);align-items:end}
+.big{font:700 clamp(56px,9vw,104px)/1 Outfit,sans-serif}
+.big small{font-size:.32em;font-weight:600;margin-left:6px}
+.meter{height:14px;border-radius:7px;background:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.12));overflow:hidden;margin-top:12px}
+.meter i{display:block;height:100%;background:var(--org);transition:width .3s}
+.cats{display:grid;gap:8px}
+.cat{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.4em;gap:10px;align-items:center;background:none;border:0;color:inherit;font:inherit;padding:4px 6px;border-radius:8px;cursor:pointer;text-align:left;min-height:36px}
+.cat:hover,.cat.on{background:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.08))}
+.cat .bar{height:10px;border-radius:5px;background:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.12));overflow:hidden}
+.cat .bar i{display:block;height:100%;background:var(--skyink)}
+.cat.on .bar i{background:var(--org)}
+.cat b{font-weight:600}.cat span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.ms{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.ms span{background:light-dark(rgba(255,255,255,.7),rgba(255,255,255,.08));padding:6px 10px;border-radius:999px;font-size:14px}
+.ms b{color:light-dark(#c24d00,var(--org))}
+.tools{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding-block:12px}
+.tools .wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Inter,sans-serif;padding:0 14px;min-height:40px;border-radius:999px;cursor:pointer}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,input:focus-visible,select:focus-visible,.cat:focus-visible,summary:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+input[type=search],select{font:16px Inter,sans-serif;min-height:40px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
+input[type=search]{flex:1 1 200px}
+.sep{flex:1}
+main .wrap{display:grid;gap:clamp(28px,4vw,44px)}
+section h2{font-size:clamp(24px,3vw,32px);display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+section h2 small{font:500 15px Inter,sans-serif;color:var(--mute)}
+section>p{color:var(--mute);margin:6px 0 14px;max-width:75ch}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px}
+.task{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.task.done{opacity:.72}
+.row{display:flex;gap:10px;align-items:flex-start}
+.row input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--org);flex:none;cursor:pointer}
+.row label{cursor:pointer;flex:1}
+.task>.row label{font-weight:600}
+.done>.row label{text-decoration:line-through;color:var(--done)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 32px;font-size:13px}
+.tags span{padding:2px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--mute)}
+.tags .M{background:var(--org);border-color:var(--org);color:#1a0d00;font-weight:600}
+.tags .S{border-color:var(--org);color:light-dark(#b34700,#ffb37a)}
+details{margin:8px 0 0 32px}
+summary{cursor:pointer;color:var(--mute);font-size:14px;min-height:28px;list-style-position:outside}
+.subs{display:grid;gap:6px;margin-top:6px}
+.subs .row{font-size:15px}.subs .row input{width:18px;height:18px}
+.subs .row.ok label{text-decoration:line-through;color:var(--done)}
+.empty{color:var(--mute);padding:20px 0}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+footer button{margin-left:8px}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}.cat{grid-template-columns:8em minmax(0,1fr) 3.2em}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap top">
+  <div>
+   <h1>RescueOS build board</h1>
+   <p>Every task for the 24-hour build, split by area. Tick tasks and subtasks as you go; your ticks stay in this browser. Full details are in <code>docs/plan/</code>.</p>
+   <div class="big" id="pct">0%<small>done</small></div>
+   <div class="meter"><i id="pbar" style="width:0"></i></div>
+   <div class="ms" id="ms"></div>
+  </div>
+  <div class="cats" id="cats" aria-label="Progress by area"></div>
+ </div>
+</header>
+
+<div class="tools band">
+ <div class="wrap">
+  <button class="chip on" data-p="all" id="p-all">All</button>
+  <button class="chip" data-p="M" id="p-M">Must</button>
+  <button class="chip" data-p="S" id="p-S">Should</button>
+  <button class="chip" data-p="C" id="p-C">Stretch</button>
+  <select id="owner" aria-label="Owner">
+   <option value="all">Everyone</option>
+   <option value="A">A · radio/edge</option>
+   <option value="B">B · AI</option>
+   <option value="C">C · LoRa + hardware</option>
+   <option value="D">D · console/SDK/business</option>
+  </select>
+  <button class="chip" id="hide">Hide done</button>
+  <input type="search" id="q" placeholder="Search tasks" aria-label="Search tasks">
+ </div>
+</div>
+
+<main class="band"><div class="wrap" id="main"></div></main>
+
+<footer class="band"><div class="wrap">Owners: A radio/edge · B AI · C LoRa + hardware · D console, SDK, business. Times are hours from the start (T+0). <button class="chip" id="reset">Clear all ticks</button></div></footer>
+
+<script>
+{
+const CATS=[
+{id:'buy',name:'Shopping',note:'Buy at the start, from a local market or same-day delivery. One spare of every cheap part. Full list with prices in 01-SHOPPING-LIST.md.',tasks:[
+ {id:'buy-ear',t:'Ear box parts',p:'M',o:'A',w:'T+0',s:['Raspberry Pi 5, 8 GB','Official 27 W USB-C PD power supply','Active cooler','2 × microSD 64 GB A2','7" display + DSI ribbon or micro-HDMI cable','USB extension 1–2 m for the SDR','Keyboard + mouse, SD card reader']},
+ {id:'buy-lora',t:'LoRa node parts (4 nodes + spare)',p:'M',o:'C',w:'T+0',s:['5 × ESP32-C3 SuperMini','5 × SX1262 868 MHz module (not 433 / 915 / 2.4 GHz)','5 × 868 MHz antenna','5 × u.FL (IPEX1) → SMA pigtail','Adapter boards if the modules are SMD']},
+ {id:'buy-proto',t:'Prototyping bits',p:'M',o:'C',w:'T+0',s:['5 half-size breadboards','Jumpers M-M, M-F, F-F (1 pack each)','Pre-cut jumper kit','Male + female pin headers','10 × 100 µF + 20 × 100 nF capacitors','Resistor kit, LEDs, push buttons']},
+ {id:'buy-power',t:'Power and cables',p:'M',o:'C',w:'T+0',s:['6 data-capable USB-C cables (test each one)','3 power banks with an always-on mode','2 USB wall chargers','2 extension boards']},
+ {id:'buy-radio',t:'Walkie-talkies',p:'M',o:'A',w:'T+0',s:['2–3 analog 446 MHz license-free radios','Spare batteries / chargers']},
+ {id:'buy-tools',t:'Tools',p:'M',o:'C',w:'T+0',s:['Soldering iron 60 W + stand','Solder, flux pen, wick','Multimeter','Cutters, strippers, tweezers','Heat-shrink, hot glue, tape, labels']},
+ {id:'buy-net',t:'Network',p:'S',o:'D',w:'T+0',s:['Travel Wi-Fi router','2 Ethernet cables','Android phone with Chrome (Web Bluetooth)']},
+ {id:'buy-batt',t:'Battery node parts',p:'C',o:'C',w:'T+0',s:['18650 cells (genuine)','TP4056 USB-C charger with protection','Holders, slide switches']}
+]},
+{id:'hw',name:'Hardware',note:'Assembly and bring-up. Antenna on before power, always. LoRa module is 3.3 V only. Wiring in 02-HARDWARE-WIRING.md.',tasks:[
+ {id:'hw-sdr',t:'SDR bring-up on the laptop',p:'M',o:'A',w:'T+1–3',s:['Install rtl-sdr; blacklist dvb_usb_rtl28xxu on Linux (Zadig on Windows)','rtl_test -t finds the R820T tuner','FM broadcast test with rtl_fm','Dipole to ≈16 cm per side, mounted vertically','Hear a walkie on 446.00625 MHz','Tune gain (20–35 dB, no AGC) with the radio 3 m away','Note the PPM error']},
+ {id:'hw-node',t:'Assemble 3–4 LoRa nodes',p:'M',o:'C',w:'T+1–3',s:['Solder headers on the SuperMini and the module','Multimeter: no short between 3V3 and GND','Wire SCK 4, MISO 5, MOSI 6, NSS 7, RST 10, BUSY 3, DIO1 1','E22 only: RXEN → GPIO20, DIO2 → TXEN','100 µF + 100 nF at the module VCC','Antenna on','Label N1–N4 and GW, note each node ID']},
+ {id:'hw-pi',t:'Raspberry Pi set-up',p:'M',o:'A',w:'T+10–14',s:['Flash Raspberry Pi OS 64-bit, SSH on, hostname rescueos-ear','Display connected and working','Active cooler fitted','SDR on the USB extension, coax to the dipole','Build RTLSDR-Airband with NFM','Add user to dialout and plugdev']},
+ {id:'hw-gw',t:'Gateway node on the Pi',p:'M',o:'C',w:'T+6–9',s:['Plug into the Pi by USB-C','Shows as /dev/ttyACM0','Place near a window']},
+ {id:'hw-range',t:'Range and relay test outside',p:'S',o:'C',w:'T+14–16',s:['2 nodes: 1 m, 10 m, through 2 walls','3 nodes: relay hop shows hops = 1','Log RSSI/SNR at SF7, SF9, SF11']},
+ {id:'hw-led',t:'Status LED + SOS button',p:'S',o:'C',w:'T+18–20',s:['GPIO8 LED blinks on TX/RX','BOOT button (GPIO9) sends SOS after boot']},
+ {id:'hw-batt',t:'Battery node',p:'C',o:'C',w:'stretch',s:['18650 → TP4056 → switch → 5V pin','Battery sense divider to GPIO0','Measure current with the USB meter']},
+ {id:'hw-tx',t:'Radio TX gateway (cross-language relay)',p:'C',o:'A',w:'stretch',s:['USB sound card → attenuator → walkie mic','PC817 on GPIO17 keys PTT','Only on a channel you may transmit on']}
+]},
+{id:'radio',name:'Radio software',note:'Capture every channel at once and cut each transmission into a clip. Spec in 03-TECH-SPEC.md §2.',tasks:[
+ {id:'rf-multi',t:'Multichannel capture',p:'M',o:'A',w:'T+3–6',s:['RTLSDR-Airband multichannel, centre 446.1 MHz','16 NFM channels, per-channel squelch','One WAV per transmission into clips/chN/','Fallback: pyrtlsdr channelizer or rtl_fm scan','channels.yaml: frequency, name, language hint']},
+ {id:'rf-watch',t:'Clip watcher + queue',p:'M',o:'A',w:'T+6–9',s:['watchdog on the clips folder','Drop clips under 0.4 s','Queue jobs to the pipeline','Keep the raw clip next to the cleaned one']},
+ {id:'rf-e2e',t:'First end-to-end: walkie → dashboard',p:'M',o:'A',w:'T+9',s:['Clip → clean → STT → understand → ingest','Shows on the console within ~3 s']},
+ {id:'rf-svc',t:'Run as services on the Pi',p:'S',o:'A',w:'T+10–14',s:['systemd for airband, edge, console','Chromium kiosk on the 7" display','Survives SDR unplug/replug']},
+ {id:'rf-dmr',t:'DMR decode (unencrypted)',p:'C',o:'A',w:'stretch',s:['dsd-fme on a DMR test signal']}
+]},
+{id:'ai',name:'LLM & AI',note:'Every stage runs cloud → local → rules, and shows which engine answered. Spec in 03-TECH-SPEC.md §3–4.',tasks:[
+ {id:'ai-clean',t:'Audio cleanup chain',p:'M',o:'B',w:'T+1–3',s:['Record 20 sample clips over the radios first','Resample to 16 kHz mono','Trim the squelch tail','High-pass 300 Hz (CTCSS), low-pass 3.4 kHz','RNNoise default, DeepFilterNet high quality, noisereduce fallback','Normalise to −20 LUFS','Silero VAD drops no-speech clips']},
+ {id:'ai-stt-cloud',t:'STT cloud tier (Sarvam)',p:'M',o:'B',w:'T+3–6',s:['Reuse lib/sarvam.ts speechToText','Language hint or auto-detect','Domain keyterms','8 s timeout → local']},
+ {id:'ai-stt-local',t:'STT local tier',p:'M',o:'B',w:'T+3–6',s:['FastAPI server on the laptop','faster-whisper small/medium int8','whisper.cpp base/small on the Pi','IndicConformer for Kannada and Telugu','Language router','Return text, lang, confidence, engine, ms']},
+ {id:'ai-lang',t:'Widen languages',p:'M',o:'B',w:'T+6–9',s:['Lang type: add kn, ta, ml, mr, bn','Phrases for Kannada (and Tamil)','Language badge on the console']},
+ {id:'ai-tr',t:'Translation to a common language',p:'M',o:'B',w:'T+6–9',s:['Cloud: Sarvam translate','Local: IndicTrans2 distilled','Keep original + English']},
+ {id:'ai-und',t:'Understanding: text → tasks and priority',p:'M',o:'B',w:'T+6–9',s:['Intel schema: kind, P1–P4, location, people, hazards, assignee, ackOf','Cloud LLM with JSON + validator','Local: Ollama qwen3:4b (laptop), qwen3:1.7b (Pi)','Rules floor: extend lib/extract.ts with pack keywords','Never below the rules priority']},
+ {id:'ai-group',t:'Group intelligence',p:'M',o:'B',w:'T+10–14',s:['Merge duplicates across channels','Task lifecycle from speech (copy / on it / done)','Escalation: P1 keyword, repeats, no-ack timer','Shift summary every 15 min + Ask box']},
+ {id:'ai-router',t:'Tier router + circuit breaker',p:'M',o:'B',w:'T+10–14',s:['Online check (2 s ping)','3 cloud failures → skip cloud for 60 s','Pull the internet: tiers switch live']},
+ {id:'ai-phone',t:'On-phone transcription for LoRa',p:'S',o:'B',w:'T+10–14',s:['Chrome SpeechRecognition (works now)','Whisper in the browser (transformers.js)','Sarvam when online']},
+ {id:'ai-spk',t:'Call sign / speaker ID',p:'C',o:'B',w:'stretch',s:['Parse "Rig 2 to control"','Map channel → team']}
+]},
+{id:'mesh',name:'LoRa mesh',note:'Text over LoRa, never audio. Own managed-flood mesh on RadioLib; Meshtastic is plan B. Spec in 03-TECH-SPEC.md §5.',tasks:[
+ {id:'m-fw',t:'Firmware skeleton',p:'M',o:'C',w:'T+1–3',s:['PlatformIO, esp32-c3-devkitm-1, USB CDC on boot','RadioLib SX1262 at 865.0625 MHz, BW125, SF9, CR4/5, sync 0x12','TCXO voltage set for the module','begin() returns 0','Ping-pong with RSSI/SNR']},
+ {id:'m-proto',t:'Mesh protocol',p:'M',o:'C',w:'T+3–6',s:['16-byte header codec','Dedup cache (64 msgIds)','Managed flood with SNR-scaled delay','Cancel rebroadcast if a neighbour relayed first','Unicast ACK + 3 retries','CAD before TX','HELLO beacons → neighbour table']},
+ {id:'m-ble',t:'BLE bridge on the node',p:'M',o:'C',w:'T+6–9',s:['NimBLE GATT service','TX write, RX notify, STATUS','Same packet bytes as on air']},
+ {id:'m-gw',t:'Serial gateway',p:'M',o:'C',w:'T+6–9',s:['JSON lines over USB CDC','gateway.py → /api/mesh/ingest']},
+ {id:'m-phone',t:'Phone → LoRa in the /m page',p:'M',o:'C',w:'T+10–14',s:['Web Bluetooth connect button (HTTPS, Chrome Android)','Send a report as text','Delivery ticks + hop count','Receive broadcasts','Fallback: Web Serial over USB-OTG']},
+ {id:'m-planb',t:'Plan B ready',p:'S',o:'C',w:'T+0–3',s:['Meshtastic images downloaded for your board','Known-good firmware binary saved']},
+ {id:'m-enc',t:'Encryption',p:'C',o:'C',w:'stretch',s:['AES-128-CTR payload, network key']}
+]},
+{id:'console',name:'Dashboard',note:'Extend the existing Next.js command centre. APIs in 03-TECH-SPEC.md §6.',tasks:[
+ {id:'c-ingest',t:'Ingest APIs',p:'M',o:'D',w:'T+1–3',s:['POST /api/radio/ingest','POST /api/mesh/ingest','source: radio | mesh | phone on messages','x-edge-token check','Mock events for testing']},
+ {id:'c-feed',t:'Radio feed view',p:'M',o:'D',w:'T+3–6',s:['Live transcript per channel','Play raw / play cleaned','Language, engine and confidence badges','English line']},
+ {id:'c-packs',t:'Domain packs',p:'M',o:'D',w:'T+6–9',s:['packs/rescue.json (from the current rules)','oil-rig, mining, construction, events','police-interop with per-viewer language','Pack picker when starting an operation']},
+ {id:'c-board',t:'Intelligence board',p:'M',o:'D',w:'T+10–14',s:['Task queue P1–P4','Open escalations + alarm banner','Units with last-heard time','Shift summary card']},
+ {id:'c-kiosk',t:'7" kiosk layout',p:'M',o:'D',w:'T+10–14',s:['1024×600 / 720×1280 layout','Big priority tiles, last 5 transmissions']},
+ {id:'c-health',t:'Pipeline health panel',p:'M',o:'D',w:'T+10–14',s:['SDR connected, clips/min','Tier in use: cloud / local / rules','Latency p50/p95','Internet status','GET /api/health']},
+ {id:'c-mesh',t:'Mesh map',p:'S',o:'D',w:'T+14–16',s:['Nodes, neighbours, RSSI/SNR, battery']},
+ {id:'c-db',t:'Persist to SQLite',p:'S',o:'D',w:'T+18–20',s:['State survives a restart']},
+ {id:'c-hooks',t:'Webhooks / MQTT / PDF report',p:'C',o:'D',w:'stretch',s:['Webhook out on P1','PDF incident report']}
+]},
+{id:'bench',name:'Benchmarks',note:'One honest table per judge question. Never invent numbers. Details in 04-BENCHMARKS.md.',tasks:[
+ {id:'b-data',t:'Build the datasets',p:'M',o:'B',w:'T+14–16',s:['R-real: 20 lines × 5 languages over real radios','Write reference text for each','R-synth: radio simulator at SNR 20/10/5/0','I-gold: expected tasks and priority','bench/manifest.csv']},
+ {id:'b-clean',t:'B1 cleanup: WER before vs after',p:'M',o:'B',w:'T+18–20',s:['raw / band-pass / RNNoise / DeepFilterNet']},
+ {id:'b-stt',t:'B2–B3 STT accuracy and speed',p:'M',o:'B',w:'T+18–20',s:['WER en/hi, CER kn/te/ta','Sarvam vs Whisper vs IndicConformer vs whisper.cpp','Real-time factor: laptop, Pi, cloud']},
+ {id:'b-intel',t:'B4 understanding',p:'M',o:'B',w:'T+18–20',s:['Field F1, priority accuracy, P1 recall','rules vs local 1.7B vs 4B vs cloud']},
+ {id:'b-lat',t:'B5 end-to-end latency',p:'M',o:'A',w:'T+18–20',s:['Squelch close → dashboard, p50/p95','Online vs offline']},
+ {id:'b-lora',t:'B7 LoRa range and hops',p:'M',o:'C',w:'T+14–16',s:['PDR vs distance','Latency per hop','Airtime per SF']},
+ {id:'b-tr',t:'B6 translation quality',p:'S',o:'B',w:'T+18–20',s:['chrF vs reference','20-line human score']},
+ {id:'b-pwr',t:'B8 power',p:'S',o:'C',w:'T+18–20',s:['Node idle/RX/TX current','Hours on 5,000 mAh','Pi watts under load']},
+ {id:'b-rob',t:'B9 robustness',p:'S',o:'A',w:'T+18–20',s:['2 channels at once','SDR replug','Internet cut mid-stream']},
+ {id:'b-page',t:'Benchmarks page /bench',p:'S',o:'D',w:'T+18–20',s:['Read bench/results/*.json','Tables + bars']}
+]},
+{id:'sdk',name:'SDK',note:'Anyone can add an industry with a pack JSON, a radio source with one POST, or a new node from the firmware. Layout in 03-TECH-SPEC.md §7.',tasks:[
+ {id:'s-core',t:'@rescueos/core',p:'S',o:'D',w:'T+14–16',s:['Move types + rules from lib/','Pack loader','Priority/escalation engine']},
+ {id:'s-mesh',t:'@rescueos/mesh',p:'S',o:'C',w:'T+14–16',s:['Packet codec in TS (matches firmware)','LinkBle (Web Bluetooth)','LinkSerial (Node / Web Serial)']},
+ {id:'s-client',t:'@rescueos/edge-client',p:'S',o:'D',w:'T+14–16',s:['Typed ingest/query client','onIntel subscription']},
+ {id:'s-fw',t:'Firmware as an SDK part',p:'S',o:'C',w:'T+18–20',s:['pins.h per board (SuperMini+E22, Core1262, HT-CT62, Heltec V3)','Flashing guide README']},
+ {id:'s-hw',t:'Hardware files',p:'S',o:'C',w:'T+18–20',s:['WireViz YAML → SVG','BOM CSV']},
+ {id:'s-ex',t:'Examples + quickstarts',p:'S',o:'D',w:'T+18–20',s:['examples/police-interop','examples/oil-rig','10-line README per package']}
+]},
+{id:'biz',name:'Business & pitch',note:'Use cases, costs, pricing, legal. Details in 05-USE-CASES-AND-BUSINESS.md.',tasks:[
+ {id:'z-use',t:'Use-case slide',p:'M',o:'D',w:'T+18–20',s:['Rescue, police interop, oil rigs, mining, construction, ports, events, hospitals, plants','Police interop as the headline demo']},
+ {id:'z-cost',t:'Cost slide',p:'M',o:'D',w:'T+18–20',s:['Prototype BOM from receipts','Production Ear ≈ ₹15–28k, Link ≈ ₹1.1–1.5k (estimates)']},
+ {id:'z-price',t:'Pricing + unit economics',p:'M',o:'D',w:'T+18–20',s:['Box ₹49–75k or bundled','Site subscription ₹4–8k / month','Link nodes ₹3–4k','3-year contract example']},
+ {id:'z-legal',t:'Legal answer ready',p:'M',o:'D',w:'T+18–20',s:['Own licensed channels only, allow-list','DPDP Act 2023: notice, retention','WPC ETA for LoRa, BIS/EMC']},
+ {id:'z-comp',t:'Competition slide',p:'S',o:'D',w:'T+18–20',s:['Radio OEMs, PoC apps, scanners, mesh devices','Verify each claim']},
+ {id:'z-deck',t:'Deck + README + demo script',p:'M',o:'D',w:'T+20–22',s:['Update docs/PITCH.md and the deck','Update docs/DEMO.md with the 3-minute run','Screenshots of the new screens']},
+ {id:'z-rehearse',t:'Rehearse and back up',p:'M',o:'D',w:'T+20–24',s:['Feature freeze at T+20','3 timed rehearsals','Record a backup demo video','Charge every radio, bank and node']},
+ {id:'z-quote',t:'One real user quote',p:'C',o:'D',w:'any',s:['Call a radio dealer, security supervisor or fire/NDRF contact']}
+]},
+{id:'setup',name:'Before T+0',note:'Do these before the clock starts: venue Wi-Fi will not download gigabytes of models.',tasks:[
+ {id:'p-models',t:'Download models',p:'M',o:'B',w:'before',s:['faster-whisper small + medium','whisper.cpp ggml base + small','IndicConformer (kn, te, hi)','IndicTrans2 distilled','Ollama qwen3:4b, gemma3:4b, qwen3:1.7b','Silero VAD, DeepFilterNet3']},
+ {id:'p-tools',t:'Install toolchains',p:'M',o:'A',w:'before',s:['Node 22+, Python 3.11+','VS Code + PlatformIO','rtl-sdr, sox, ffmpeg','RadioLib, NimBLE-Arduino, Arduino-ESP32 3.x']},
+ {id:'p-keys',t:'Keys and accounts',p:'M',o:'D',w:'before',s:['SARVAM_API_KEY in .env','EDGE_TOKEN chosen','Optional second cloud key']},
+ {id:'p-decide',t:'Agree the decisions',p:'M',o:'D',w:'T+0–1',s:['LoRa 865–867 MHz, SX1262','Own mesh, Meshtastic plan B','Pi = capture, laptop = local AI, cloud = Sarvam','Owners A–D assigned','API contracts + packet format frozen']}
+]}
+];
+const MS=[['T+3','walkie heard through the SDR'],['T+9','walkie → task on dashboard'],['T+14','phone → LoRa → dashboard'],['T+16','all on the Pi, offline'],['T+20','benchmarks + deck, freeze']];
+
+const KEY='rescueos-board-v1';
+let st={};try{st=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){st={}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const f={p:'all',o:'all',hide:false,q:'',cat:null};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PN={M:'Must',S:'Should',C:'Stretch'};
+const ON={A:'A · radio/edge',B:'B · AI',C:'C · LoRa + hw',D:'D · console/SDK/biz'};
+
+const tDone=t=>!!st[t.id];
+const units=c=>{let n=0,d=0;c.tasks.forEach(t=>{n+=1+t.s.length;d+=(st[t.id]?1+t.s.length:(t.s.filter((_,i)=>st[t.id+'.'+i]).length))});return[n,d]};
+
+function head(){
+ let N=0,D=0;
+ document.getElementById('cats').innerHTML=CATS.map(c=>{const[n,d]=units(c);N+=n;D+=d;const p=n?Math.round(d/n*100):0;
+  return `<button class="cat${f.cat===c.id?' on':''}" data-c="${c.id}" id="cat-${c.id}"><b>${esc(c.name)}</b><span class="bar"><i style="width:${p}%"></i></span><span>${p}%</span></button>`}).join('');
+ const p=N?Math.round(D/N*100):0;
+ document.getElementById('pct').innerHTML=`${p}%<small>done</small>`;
+ document.getElementById('pbar').style.width=p+'%';
+}
+function body(){
+ const q=f.q.toLowerCase();
+ const html=CATS.filter(c=>!f.cat||f.cat===c.id).map(c=>{
+  const ts=c.tasks.filter(t=>(f.p==='all'||t.p===f.p)&&(f.o==='all'||t.o===f.o)&&!(f.hide&&tDone(t))&&(!q||(t.t+' '+t.s.join(' ')).toLowerCase().includes(q)));
+  if(!ts.length)return '';
+  const done=c.tasks.filter(tDone).length;
+  return `<section id="sec-${c.id}"><h2>${esc(c.name)}<small>${done} of ${c.tasks.length} tasks done</small></h2><p>${esc(c.note)}</p><div class="list">${ts.map(t=>{
+   const sd=t.s.filter((_,i)=>st[t.id]||st[t.id+'.'+i]).length;
+   return `<div class="task${tDone(t)?' done':''}"><div class="row"><input type="checkbox" id="t-${t.id}" data-t="${t.id}"${tDone(t)?' checked':''}><label for="t-${t.id}">${esc(t.t)}</label></div>
+   <div class="tags"><span class="${t.p}">${PN[t.p]}</span><span>${esc(ON[t.o])}</span><span>${esc(t.w)}</span><span>${sd}/${t.s.length}</span></div>
+   <details${st['open.'+t.id]?' open':''} data-d="${t.id}"><summary>Subtasks</summary><div class="subs">${t.s.map((s,i)=>{const k=t.id+'.'+i,ok=st[t.id]||st[k];
+    return `<div class="row${ok?' ok':''}"><input type="checkbox" id="s-${k}" data-s="${k}"${ok?' checked':''}${st[t.id]?' disabled':''}><label for="s-${k}">${esc(s)}</label></div>`}).join('')}</div></details></div>`}).join('')}</div></section>`}).join('');
+ document.getElementById('main').innerHTML=html||'<p class="empty">No tasks match these filters.</p>';
+}
+const draw=()=>{head();body()};
+document.getElementById('ms').innerHTML=MS.map(m=>`<span><b>${m[0]}</b> ${m[1]}</span>`).join('');
+
+document.addEventListener('change',e=>{const el=e.target;
+ if(el.dataset.t){st[el.dataset.t]=el.checked;save();draw()}
+ else if(el.dataset.s){st[el.dataset.s]=el.checked;
+  const id=el.dataset.s.split('.')[0],t=CATS.flatMap(c=>c.tasks).find(x=>x.id===id);
+  if(t&&t.s.every((_,i)=>st[id+'.'+i]))st[id]=true;save();draw()}
+ else if(el.id==='owner'){f.o=el.value;body()}
+});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.d){st['open.'+d.dataset.d]=d.open;save()}},true);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.p){f.p=b.dataset.p;document.querySelectorAll('[data-p]').forEach(x=>x.classList.toggle('on',x===b));body()}
+ else if(b.dataset.c){f.cat=f.cat===b.dataset.c?null:b.dataset.c;draw()}
+ else if(b.id==='hide'){f.hide=!f.hide;b.classList.toggle('on',f.hide);body()}
+ else if(b.id==='reset'){if(b.dataset.sure){st={};save();delete b.dataset.sure;b.textContent='Clear all ticks';draw()}else{b.dataset.sure='1';b.textContent='Click again to clear'}}
+});
+document.getElementById('q').addEventListener('input',e=>{f.q=e.target.value;body()});
+draw();
+}
+</script>
+</body>
+</html>
