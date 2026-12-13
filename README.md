@@ -41,8 +41,8 @@ Built for the Scaler × Wispr Flow hackathon.
 
 ## Radio listener (in progress)
 
-[edge/](edge/README.md) records walkie-talkie transmissions with an RTL-SDR
-dongle and cleans them for speech-to-text. It is not connected to the command
+[edge/](edge/README.md) listens to walkie-talkies with an RTL-SDR dongle, transcribes
+them live and shows them on its own dashboard. It is not connected to the command
 centre yet.
 
 ## Simulations

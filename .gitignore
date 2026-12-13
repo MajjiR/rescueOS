@@ -26,3 +26,7 @@ audio captures
 .venv
 __pycache__
 .pytest_cache
+
+# packaging leftovers
+*.egg-info
+edge/build
