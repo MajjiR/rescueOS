@@ -16,7 +16,7 @@ export type ReportWords = { headline: string; summary: string; attention: string
 
 const mean = (ns: number[]) => (ns.length ? Math.round(ns.reduce((a, b) => a + b, 0) / ns.length) : null);
 
-export function reportFacts(op: Op, now = Date.now()): ReportFacts {
+export function reportFacts(op: Pick<Op, 'incidents' | 'reports' | 'dispatches' | 'units' | 'messages' | 'name' | 'code' | 'createdAt' | 'quietAfterSec'>, now = Date.now()): ReportFacts {
   const actions = op.incidents.filter((i) => !i.dupOf).map((i): ReportAction => {
     const asked = op.reports.filter((r) => r.incidentId === i.id).sort((a, b) => a.at - b.at)[0];
     const sent = op.dispatches.filter((d) => d.incidentId === i.id);
