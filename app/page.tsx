@@ -8,6 +8,7 @@ import LiveDemo from '@/components/landing/LiveDemo';
 import Reveal from '@/components/landing/Reveal';
 import Ribbon from '@/components/landing/Ribbon';
 import RadioScene from '@/components/landing/RadioScene';
+import { IndustryIcon } from '@/components/landing/IndustryIcon';
 import '@/components/landing/radio-scene.css';
 import BuyButton from './BuyButton';
 import './landing.css';
@@ -19,19 +20,19 @@ export const metadata: Metadata = {
   description: 'Walkie-talkie and radio in, structured operations out, for rescue, police, fire, events, warehouses, hospitals, mines, ports, farms and more.',
 };
 
-const INDUSTRIES: [string, string][] = [
-  ['Rescue and disaster', 'Floods, collapses and trapped people. Ambulances, boats and shelters are called from the field.'],
-  ['Police', 'Patrol calls, incident logs and backup requests, with a person approving each dispatch.'],
-  ['Fire', 'Fire calls, hazards and water-tanker requests from crews on the ground.'],
-  ['Hospitals', 'Bed, ICU and stretcher requests from wards and camps, placed by the agent and confirmed back.'],
-  ['Events', 'Volunteers, medical help and lost-person calls across halls, gates and venues.'],
-  ['Warehouses', 'Forklift and aisle calls: a fall, a spill, a worker hurt. Routed to the right team at once.'],
-  ['Mines', 'Shift check-ins, gas and roof alerts, and evacuation calls from underground radios.'],
-  ['Factories', 'Machine breakdowns, safety stops and maintenance calls from the shop floor.'],
-  ['Ports and logistics', 'Berth, crane and truck coordination with radio calls turned into tasks.'],
-  ['Farms and agriculture', 'Equipment faults, livestock and crew calls from fields with poor signal.'],
-  ['Construction', 'Site accidents, material shortages and crane calls from radio channels.'],
-  ['Security', 'Guard patrols and incident reports from radios, checked and approved by a supervisor.'],
+const INDUSTRIES: [string, string, string][] = [
+  ['Rescue and disaster', 'Floods, collapses and trapped people. Ambulances, boats and shelters are called from the field.', 'rescue'],
+  ['Police', 'Patrol calls, incident logs and backup requests, with a person approving each dispatch.', 'police'],
+  ['Fire', 'Fire calls, hazards and water-tanker requests from crews on the ground.', 'fire'],
+  ['Hospitals', 'Bed, ICU and stretcher requests from wards and camps, placed by the agent and confirmed back.', 'hospital'],
+  ['Events', 'Volunteers, medical help and lost-person calls across halls, gates and venues.', 'events'],
+  ['Warehouses', 'Forklift and aisle calls: a fall, a spill, a worker hurt. Routed to the right team at once.', 'warehouse'],
+  ['Mines', 'Shift check-ins, gas and roof alerts, and evacuation calls from underground radios.', 'mine'],
+  ['Factories', 'Machine breakdowns, safety stops and maintenance calls from the shop floor.', 'factory'],
+  ['Ports and logistics', 'Berth, crane and truck coordination with radio calls turned into tasks.', 'ports'],
+  ['Farms and agriculture', 'Equipment faults, livestock and crew calls from fields with poor signal.', 'farms'],
+  ['Construction', 'Site accidents, material shortages and crane calls from radio channels.', 'construction'],
+  ['Security', 'Guard patrols and incident reports from radios, checked and approved by a supervisor.', 'security'],
 ];
 
 const STEPS = [
@@ -149,9 +150,9 @@ export default function Landing() {
           <p className="lp-kicker">Any team that talks on a radio</p>
           <h2>Built for every industry</h2>
           <div className="lp-ind">
-            {INDUSTRIES.map(([t, d]) => (
+            {INDUSTRIES.map(([t, d, icon]) => (
               <div key={t} className="lp-ind-card" data-rv>
-                <span className="lp-ind-i" aria-hidden="true">{t[0]}</span>
+                <span className="lp-ind-i" aria-hidden="true"><IndustryIcon kind={icon} /></span>
                 <h3>{t}</h3>
                 <p>{d}</p>
               </div>
@@ -236,7 +237,7 @@ const [top] = await vos.incidents('WH01');
             <div className="lp-plan pro">
               <p className="lp-plan-k">Managed</p>
               <h3>VoiceOS Cloud</h3>
-              <p className="lp-price">Buy once <small>hosted for you</small></p>
+              <p className="lp-price">$50 <small>per month, hosted for you</small></p>
               <ul>
                 <li>All six agent OS apps, hosted and kept up to date</li>
                 <li>Audio cleaning and Indian-language speech included</li>
