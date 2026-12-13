@@ -17,16 +17,44 @@ const CALLS: Call[] = [
 
 const AGENTS: [string, string][] = [['Claude', 'claude'], ['Gemini', 'googlegemini'], ['Grok', 'x'], ['Cursor', 'cursor'], ['Mistral', 'mistralai'], ['Llama', 'meta']];
 
-// Browser speech (free, no key). Off until the visitor asks, since browsers only allow speech after a click.
-const LANG_VOICE: Record<string, string> = { Hindi: 'hi-IN', Telugu: 'te-IN', English: 'en-IN' };
-function speak(text: string, lang: string) {
+// Natural voices from ElevenLabs, through /api/voice/speak. Off until the visitor
+// asks, since browsers only allow sound after a click. Falls back to the browser's voice.
+const AGENT_VOICE = 'XrExE9yKIg1WjnnlVkGX'; // Matilda: the agent
+const CALLER_VOICE: Record<string, string> = { Aman: 'bIHbv24MWmeRgasZH58o', Imran: 'CwhRBWXzGAHq8TQ4Fs17', 'Dr. Priya': 'EXAVITQu4vr4xnSDxMaL' };
+const BROWSER_LANG: Record<string, string> = { Hindi: 'hi-IN', Telugu: 'te-IN', English: 'en-IN' };
+
+let current: HTMLAudioElement | null = null;
+const urls = new Map<string, string>(); // a line is fetched once per visit
+
+function stop() {
+  current?.pause();
+  current = null;
+  if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+}
+
+function browserSpeak(text: string, lang: string) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = LANG_VOICE[lang] ?? 'en-IN';
-  u.rate = 1.02;
-  const v = window.speechSynthesis.getVoices().find((x) => x.lang === u.lang) ?? window.speechSynthesis.getVoices().find((x) => x.lang.startsWith(u.lang.slice(0, 2)));
-  if (v) u.voice = v;
+  u.lang = BROWSER_LANG[lang] ?? 'en-IN';
   window.speechSynthesis.speak(u);
+}
+
+async function speak(text: string, voice: string, lang: string) {
+  stop();
+  try {
+    const key = `${voice}:${text}`;
+    let url = urls.get(key);
+    if (!url) {
+      const r = await fetch('/api/voice/speak', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice }) });
+      if (!r.ok) throw new Error(String(r.status));
+      url = URL.createObjectURL(await r.blob());
+      urls.set(key, url);
+    }
+    current = new Audio(url);
+    await current.play();
+  } catch {
+    browserSpeak(text, lang);
+  }
 }
 
 const STEPS = ['Someone speaks', 'VoiceOS understands', 'Organiser approves', 'Agent calls and confirms'];
@@ -63,6 +91,9 @@ export default function RadioScene() {
 
   return (
     <div className="rs2">
+      <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
+        <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
+      </button>
       <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
         <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
       </button>
