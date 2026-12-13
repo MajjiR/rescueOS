@@ -6,6 +6,9 @@ import { addMapPlaces, clearAll, createOp, dispatch, getOp, notOver, reopen, say
 import { understand } from '../lib/sarvam';
 import { contextOf } from '../lib/store';
 import { soundsLike } from '../lib/sounds-like';
+import { onlyKnownNumbers, plainWords, reportFacts, spell } from '../lib/report';
+import { heardFrom, setQuietAfter } from '../lib/store';
+import { clock, watched } from '../lib/watch';
 
 delete process.env.SARVAM_API_KEY;
 
@@ -122,13 +125,13 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     assert.equal(op.mapPlaces, 'failed');
   }
   {
-    // a misheard place is used and marked, but never closes anything by itself
+    // a misheard place is used and marked, but does not close it for somebody who was not involved
     const op = await open();
     setPlace(op, 'Food Court', { lat: 12.838, lng: 77.664 });
     await hear(op, 'Medical emergency in foot cold, send a doctor');
     const [i] = op.incidents;
     assert.deepEqual([i.fields.landmark, i.fields.heardAs, i.located], ['Food Court', 'foot cold', true]);
-    await hear(op, 'foot cold is resolved');
+    await hear(op, 'foot cold is resolved', 'Radio 2');
     assert.ok(i.status === 'open' && i.maybe);
     await hear(op, 'Food Court is resolved');
     assert.equal(i.status, 'resolved');
@@ -152,6 +155,66 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     await hear(op, 'Food Court needs a doctor');
     const ids = op.incidents.map((i) => i.id);
     assert.ok(ids.length === 1 && ids[0] !== last);
+  }
+  {
+    // one channel is one conversation
+    const op = await open(), c1 = 'Radio (Channel 1, Radio 3)', c1b = 'Radio (Channel 1, Radio 2)', c5 = 'Radio (Channel 5, Radio 1)';
+    setPlace(op, 'Food Court', { lat: 12.838, lng: 77.664 });
+    await hear(op, 'So we need a medical emergency in food court. Please send help quickly. Over.', c1);
+    const i = op.incidents[0];
+    await hear(op, 'Food court, we need medical help please', c1b);
+    assert.deepEqual([op.incidents.length, i.reportIds.length], [1, 2], 'asking again is the same task');
+    await hear(op, 'Gate B needs water', c5);
+    assert.equal(op.incidents.length, 2);
+    await hear(op, 'Please send the help fast, over', c1);
+    assert.equal(i.status, 'open', '"over" at the end closes nothing');
+    await hear(op, 'The emergency is not over yet', c1);
+    assert.equal(i.status, 'open');
+    await hear(op, 'The emergency is over. Thank you', c1b);
+    assert.deepEqual(op.incidents.map((x) => x.status), ['resolved', 'open'], 'closes what this channel asked for');
+    await hear(op, 'The medical emergency in food court is over. Thank you for quick assistance.', c1);
+    assert.equal(op.incidents[1].status, 'open', 'and nothing else');
+  }
+  {
+    // another channel, or "everything", is asked about instead
+    const op = await open();
+    await hear(op, 'Gate A needs a doctor', 'Radio (Channel 1, Radio 1)');
+    await hear(op, 'The emergency is over', 'Radio (Channel 7, Radio 4)');
+    assert.ok(op.incidents[0].status === 'open' && op.incidents[0].maybe);
+    op.incidents[0].maybe = null;
+    await hear(op, 'Everything is resolved', 'Radio (Channel 1, Radio 1)');
+    assert.ok(op.incidents[0].status === 'open' && op.incidents[0].maybe);
+  }
+  {
+    // two requests in one message are two tasks, said once
+    const op = await open();
+    const f = extract('Gate A needs a doctor');
+    say(op, { clientId: 'two', from: 'Radio (Channel 1)', role: 'responder', unitId: null, text: 'doctor at gate A and at gate B', lang: 'en', gps: null, kind: 'report', fields: f, more: [{ ...f, landmark: 'Gate B' }] });
+    assert.deepEqual([op.incidents.map((x) => x.fields.landmark), op.messages.length], [['Gate A', 'Gate B'], 1]);
+  }
+  {
+    // the silence timer, and the report
+    const op = await open(), c1 = 'Radio (Channel 1)';
+    const at = (sec: number) => watched(snapshot(op, null, 'http'), op.incidents[0].createdAt + sec * 1000)[0];
+    await hear(op, 'Gate A needs a doctor', c1);
+    const i = op.incidents[0];
+    assert.equal(at(500), undefined, 'nobody was sent, so nobody can be silent');
+    dispatch(op, i.id, op.units[0].id);
+    assert.deepEqual([at(60).late, at(121).late, at(121).who], [false, true, 'Medical Team']);
+    assert.ok(setQuietAfter(op, 30) && !setQuietAfter(op, 1) && at(45).late);
+    i.heardAt = i.createdAt + 40_000;
+    assert.ok(!at(45).late && at(75).late, 'hearing from them starts it again');
+    i.updates.push({ at: i.createdAt + 70_000, from: c1, text: 'reached', kind: 'update' });
+    assert.ok(!at(75).late, 'so does a message about the task');
+    i.updates.push({ at: i.createdAt + 200_000, from: c1, text: 'over', kind: 'resolved' });
+    i.status = 'resolved';
+    assert.equal(at(999), undefined);
+    assert.ok(!heardFrom(op, i.id));
+    const f = reportFacts(op, i.createdAt + 300_000);
+    assert.deepEqual([f.actions.length, f.resolveMs, f.actions[0].longestSilenceMs, f.actions[0].sent], [1, 200_000 + i.createdAt - f.actions[0].askedAt, 130_000, ['Medical Team']]);
+    assert.equal(plainWords(f).headline, 'The one action was resolved');
+    assert.deepEqual([clock(62_000), clock(3_729_000), spell(200_000)], ['1:02', '1:02:09', '3 min 20 sec']);
+    assert.equal(onlyKnownNumbers('It took 3 min. Then 45 people left.', 'took 3 min'), 'It took 3 min.');
   }
   assert.ok(isReport('Gate B is overcrowded'));
   console.log('intelligence: all passed');

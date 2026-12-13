@@ -1,7 +1,7 @@
 import { after } from 'next/server';
 import { placesOnMap } from '@/lib/osm';
 import { clearTransmissions } from '@/lib/radio';
-import { ack, addMapPlaces, broadcast, clearAll, contextOf, dispatch, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot, withOp } from '@/lib/store';
+import { ack, addMapPlaces, broadcast, clearAll, contextOf, dispatch, heardFrom, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setQuietAfter, setSim, setZone, snapshot, withOp } from '@/lib/store';
 import { translateMissing, understand, type Understood } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput, Zone } from '@/lib/types';
 
@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ code: string }> };
 type Action =
   | ({ type: 'say' } & SayInput)
   | { type: 'presence'; name: string; role: Role; unitId: string | null; pos: LatLng | null }
-  | { type: 'merge' | 'separate' | 'resolve' | 'reopen' | 'notOver'; incidentId: string }
+  | { type: 'merge' | 'separate' | 'resolve' | 'reopen' | 'notOver' | 'heardFrom'; incidentId: string }
   | { type: 'dispatch'; incidentId: string; unitId: string }
   | { type: 'ack'; unitId: string; status: AckStatus; by: string }
   | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
@@ -21,6 +21,7 @@ type Action =
   | { type: 'removePlace'; name: string }
   | { type: 'findPlaces' }
   | { type: 'clearAll' }
+  | { type: 'quietAfter'; seconds: number }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
   | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
@@ -58,7 +59,7 @@ export async function POST(req: Request, { params }: Ctx) {
   let follows: Understood | null = null;
   if (a?.type === 'say' && a.kind === 'talk' && typeof a.text === 'string') {
     const context = (await withOp(code, contextOf))?.result;
-    const u = context?.open.length ? await understand(a.text, context) : null;
+    const u = context?.open.length ? await understand(a.text, { ...context, sender: a.from }) : null;
     if (u?.intent === 'resolved' || u?.intent === 'update') follows = u;
   }
 
@@ -87,6 +88,12 @@ export async function POST(req: Request, { params }: Ctx) {
       break;
     case 'notOver':
       ok = notOver(op, a.incidentId);
+      break;
+    case 'heardFrom':
+      ok = heardFrom(op, a.incidentId);
+      break;
+    case 'quietAfter':
+      ok = setQuietAfter(op, a.seconds);
       break;
     case 'place':
       ok = setPlace(op, a.name, a.at);

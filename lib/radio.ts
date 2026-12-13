@@ -236,7 +236,7 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   tx.lang = lang;
   await save(tx);
   const before = await withOp(tx.code, contextOf);
-  const u = await understand(text, before?.result);
+  const u = await understand(text, before?.result && { ...before.result, sender: `Radio (${tx.source})` });
   tx.fields = u.fields;
   tx.isReport = u.isReport;
   tx.understoodBy = u.source;
@@ -248,7 +248,7 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   const done = await withOp(tx.code, (op): Pick<Transmission, 'incidentId' | 'outcome'> => {
     say(op, {
       clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
-      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english,
+      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english, more: u.more,
     });
     const filed = op.reports.find((r) => r.clientId === clientId)?.incidentId;
     if (filed) return { incidentId: filed, outcome: null };

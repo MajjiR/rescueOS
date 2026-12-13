@@ -33,6 +33,7 @@ export type Op = {
   sim: Sim | null;
   places: Place[];
   mapPlaces: Snapshot['mapPlaces'];
+  quietAfterSec: number;
 };
 
 const g = globalThis as unknown as { __rescueos2?: Map<string, Op> };
@@ -133,10 +134,29 @@ export function addMapPlaces(op: Op, found: { name: string; at: LatLng }[] | nul
 export const contextOf = (op: Op) => ({
   about: op.scenario.title,
   places: op.places.map((p) => p.name),
-  open: op.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(-25).map((i) => ({ id: i.id, place: i.fields.landmark, title: i.title })),
+  open: op.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(-25).map((i) => ({
+    id: i.id, place: i.fields.landmark, title: i.title, by: op.reports.find((r) => r.id === i.reportIds[0])?.from ?? null,
+  })),
+  recent: op.messages.slice(-10).map((m) => ({ from: m.from, text: m.english ?? m.text, secondsAgo: Math.round((Date.now() - m.at) / 1000) })),
 });
 
 // ---------- operations ----------
+
+const QUIET_AFTER_SEC = 120;
+
+/** How long a team may be silent before the alert. */
+export function setQuietAfter(op: Op, seconds: unknown) {
+  if (typeof seconds !== 'number' || !(seconds >= 15 && seconds <= 3600)) return false;
+  op.quietAfterSec = Math.round(seconds);
+  return true;
+}
+
+/** The officer heard from the team: the silence timer starts again. */
+export function heardFrom(op: Op, incidentId: string) {
+  const inc = op.incidents.find((i) => i.id === incidentId && i.status === 'open');
+  if (inc) inc.heardAt = Date.now();
+  return !!inc;
+}
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -181,6 +201,7 @@ export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom
     seq: 0,
     places: scenario.places.map((p) => ({ name: p.name, aliases: p.aliases, at: ll(p.at), source: 'scenario' })),
     mapPlaces: 'none',
+    quietAfterSec: QUIET_AFTER_SEC,
     sim: simulate && scenario.script.length ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
   };
   if (dbOn()) {
@@ -240,6 +261,7 @@ function fromJson(d: Record<string, unknown>): Op {
   const op = { ...(d as unknown as Op), members: new Map(d.members as [string, Member][]), seen: new Set(d.seen as string[]) };
   op.places ??= op.scenario.places.map((p) => ({ name: p.name, aliases: p.aliases, at: ll(p.at), source: 'scenario' as const }));
   op.mapPlaces ??= 'none';
+  op.quietAfterSec ??= QUIET_AFTER_SEC;
   for (const i of op.incidents) {
     i.title ??= titleFor(i.fields.needs, i.fields.blocked);
     i.warning ??= false;
@@ -357,7 +379,15 @@ function combine(op: Op, inc: Incident) {
 
 type Speaker = { from: string; role: Role; unitId: string | null; lang: Lang; gps: LatLng | null; simulated: boolean };
 
-function addReport(op: Op, who: Speaker, clientId: string, text: string, fields: Fields, corrections: string[]) {
+/** Who is speaking, as one conversation. Handsets are told apart less surely than channels,
+ *  so everybody on one radio channel counts together. */
+const RADIO = /^Radio \(/;
+const line = (from: string) => from.replace(/^(Radio \([^,)]+),.*$/, '$1');
+/** This person or channel reported it, or spoke about it before. */
+const involved = (op: Op, i: Incident, from: string) =>
+  op.reports.some((r) => i.reportIds.includes(r.id) && line(r.from) === line(from)) || i.updates.some((u) => line(u.from) === line(from));
+
+function addReport(op: Op, who: Speaker, clientId: string, text: string, fields: Fields, corrections: string[], quiet = false) {
   // where it goes on the map: the phone's GPS, else the named place, else the unit, else the centre
   const unit = op.units.find((u) => u.id === who.unitId);
   const spoken = fields.landmark?.replace(/(^|\s)(\p{Ll})/gu, (_, gap, c) => gap + c.toUpperCase()) ?? null;
@@ -379,6 +409,20 @@ function addReport(op: Op, who: Speaker, clientId: string, text: string, fields:
     (i) => i.status === 'open' && !i.dupOf && !differs(i) && ((key && i.fields.landmark?.toLowerCase() === key) || (known && i.located && metres(i.loc, loc) < 150)),
   );
 
+  // people repeat themselves on the radio: one channel asking again for the same thing at the
+  // same place is one task, not two. Phones are left to the officer, who sees both reports.
+  const again = RADIO.test(who.from) && key && op.incidents.find((i) => i.status === 'open' && !i.dupOf && i.fields.landmark?.toLowerCase() === key
+    && involved(op, i, who.from) && (!fields.needs.length || fields.needs.some((n) => i.fields.needs.includes(n))));
+  if (again) {
+    const id = nextId(op, 'R');
+    op.reports.push({ id, clientId, at: Date.now(), from: who.from, role: who.role, transcript: text, corrections, lang: who.lang, fields, gps: who.gps, loc, incidentId: again.id, simulated: false });
+    again.reportIds.push(id);
+    again.maybe = null; // still asking, so it is not over
+    combine(op, again);
+    if (!quiet) post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: id, loc, simulated: false });
+    return;
+  }
+
   const incident: Incident = {
     id: nextId(op, 'I'), reportIds: [], fields, priority: 4, loc, located: !!known, dupOf: match?.id ?? null, status: 'open', createdAt: Date.now(),
     title: '', warning: false, updates: [], maybe: null,
@@ -391,7 +435,7 @@ function addReport(op: Op, who: Speaker, clientId: string, text: string, fields:
   op.reports.push(report);
   op.incidents.push(incident);
   combine(op, incident);
-  post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: report.id, loc, simulated: who.simulated });
+  if (!quiet) post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: report.id, loc, simulated: who.simulated });
 }
 
 /** Something said from a phone. Safe to retry: a clientId is stored once. */
@@ -399,7 +443,11 @@ export function say(op: Op, input: SayInput) {
   if (op.seen.has(input.clientId)) return;
   op.seen.add(input.clientId);
   const who: Speaker = { from: input.from, role: input.role, unitId: input.unitId, lang: input.lang, gps: input.gps, simulated: false };
-  if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, guessPlace(op, input.english ?? input.text, input.fields), input.corrections ?? []);
+  if (input.kind === 'report' && input.fields) {
+    addReport(op, who, input.clientId, input.text, guessPlace(op, input.english ?? input.text, input.fields), input.corrections ?? []);
+    // "medical help at the food court, and in hall B": a task each, said once
+    for (const [k, f] of (input.more ?? []).entries()) addReport(op, who, `${input.clientId}+${k + 1}`, input.text, guessPlace(op, f.landmark ?? '', f), [], true);
+  }
   else if (!follow(op, who, input)) post(op, { ...who, text: input.text, kind: 'talk', reportId: null, loc: input.gps });
 }
 
@@ -433,6 +481,9 @@ function about(op: Op, landmark: string | null, needs: Need[], itemId: string | 
   return fit.length ? fit : name ? here.concat(here) : []; // something else at this place: not clear
 }
 
+/** "All resolved" is about more than one thing, so it is asked. */
+const EVERYTHING = /\b(all|everything) (is |are |has been |have been )?(resolved|done|over|cleared|fixed|sorted)\b/i;
+
 /** "Gate A is resolved", "the medical team has reached gate A". True when it was used. */
 function follow(op: Op, who: Speaker, input: Pick<SayInput, 'text' | 'intent' | 'itemId' | 'fields' | 'english'>): boolean {
   const { text, english } = input;
@@ -442,11 +493,14 @@ function follow(op: Op, who: Speaker, input: Pick<SayInput, 'text' | 'intent' | 
   const f = guessPlace(op, english ?? text, input.fields ?? extract(text, op.places.map((p) => p.name)));
   const named = !!f.landmark || f.needs.length > 0;
   let found = about(op, f.landmark, f.needs, input.itemId, english ?? text);
-  // "all resolved" names nothing: take the model's choice or the only open item, and ask
+  // "the emergency is over" names no place: what this channel was talking about before decides
+  const mine = found.filter((i) => involved(op, i, who.from));
+  if (found.length > 1 && mine.length === 1 && (!named || !f.landmark)) found = mine;
   if (!named && found.length > 1) found = found.filter((i) => i.id === input.itemId);
   const items = [...new Set(found)];
   if (!items.length) return false;
-  const clear = found.length === 1 && (!closes || (named && !f.heardAs)); // never close on a guessed place
+  // with no place, or only a guess at one, it closes for the people whose task it is, and asks for anybody else
+  const clear = found.length === 1 && (!closes || (named && !!f.landmark && !f.heardAs) || (!EVERYTHING.test(text) && involved(op, items[0], who.from)));
 
   const said = { at: Date.now(), from: who.from, text, english };
   if (clear) {
@@ -699,6 +753,8 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
     center: ll(op.scenario.center),
     zoom: op.scenario.zoom,
     createdAt: op.createdAt,
+    now,
+    quietAfterSec: op.quietAfterSec,
     reports: op.reports,
     incidents: [...op.incidents].sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt),
     dispatches: op.dispatches,

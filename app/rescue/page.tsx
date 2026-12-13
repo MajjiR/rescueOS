@@ -1,8 +1,10 @@
 'use client';
 // Command centre: start an operation, then watch and direct it.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AskBox from '@/components/AskBox';
 import LivePanel from '@/components/LivePanel';
+import OpReport from '@/components/OpReport';
+import QuietAlerts from '@/components/QuietAlerts';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import RadioFeed from '@/components/RadioFeed';
 import ZonePicker from '@/components/ZonePicker';
@@ -11,6 +13,7 @@ import { useOp, useVoiceStatus } from '@/lib/client';
 import { placeName } from '@/lib/place';
 import { needText } from '@/lib/phrases';
 import { SCENARIOS } from '@/lib/scenarios';
+import { clock, watched, type Watch } from '@/lib/watch';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
 import type { Incident, LatLng, Message, Need, OpSummary, Report, ScenarioId, Snapshot, Unit, UnitKind } from '@/lib/types';
 
@@ -346,12 +349,22 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   const [now, setNow] = useState(0);
   const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
-  const [tab, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar'>('radio');
+  const [tab, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar'>('units'); // the messages themselves are in the live panel
   const [clearing, setClearing] = useState(false); // asking before everything is cleared
   const [live, setLive] = useState(true); // the live radio panel under the header
   const [placing, setPlacing] = useState<string | null>(null); // the place whose position is being set
   const [list, setList] = useState<'open' | 'resolved'>('open');
-  useEffect(() => setNow(Date.now()), [snap]);
+  const [report, setReport] = useState(false);
+  const closeReport = useCallback(() => setReport(false), []);
+  // timers count on between updates, by the server's clock
+  useEffect(() => {
+    if (!snap) return;
+    const ahead = snap.now - Date.now();
+    const tick = () => setNow(Date.now() + ahead);
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [snap]);
 
   if (status === 'missing')
     return (
@@ -366,6 +379,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   const queue = snap.incidents.filter((i) => i.status === 'open' && !i.dupOf);
   const resolved = snap.incidents.filter((i) => i.status === 'resolved' && !i.dupOf).sort((a, b) => (b.updates.at(-1)?.at ?? 0) - (a.updates.at(-1)?.at ?? 0));
   const approximate = new Set(snap.places.filter((p) => p.source === 'heard').map((p) => p.name));
+  const watch = watched(snap, now);
   const c = snap.counters;
   const totals = Object.entries(snap.totals) as [Need, { qty: number; places: number }][];
   const sim = snap.sim;
@@ -399,10 +413,13 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         <span className="grow" />
         {!sim && snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scenario</button>}
         <span className="join">Join code <span className="code">{snap.code}</span></span>
+        <button className="pbtn soft small" onClick={() => setReport(true)}>Report</button>
         <button className="pbtn soft small" aria-expanded={live} aria-controls="live-radio" onClick={() => setLive(!live)}>Live radio <span aria-hidden="true">{live ? '▴' : '▾'}</span></button>
         <a className="pbtn dark small" href={`/m?code=${snap.code}`} target="_blank" title={phoneUrl}>Phone page</a>
       </header>
 
+      <QuietAlerts late={watch.filter((w) => w.late)} heard={(incidentId) => void act({ type: 'heardFrom', incidentId })} />
+      {report && <OpReport code={snap.code} close={closeReport} />}
       {live && <LivePanel snap={snap} act={act} />}
 
       <div className="ctl-stats">
@@ -432,6 +449,9 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
           ) : (
             <div className="ctl-brief">
               <p role="status">{briefing(snap)}</p>
+              <label className="ctl-quiet">Alert after <select value={snap.quietAfterSec} onChange={(e) => act({ type: 'quietAfter', seconds: Number(e.target.value) })}>
+                {[30, 60, 120, 300, 600, 900].map((s) => <option key={s} value={s}>{s < 60 ? `${s} sec` : `${s / 60} min`}</option>)}
+              </select> of silence</label>
               {!sim && (snap.incidents.length > 0 || snap.messages.length > 0) && <button onClick={() => setClearing(true)}>Clear all</button>}
             </div>
           )}
@@ -442,7 +462,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
                   <div className="ctl-empty"><b>No open actions</b><p>What people ask for or warn about on the radio appears here, most urgent first.</p></div>
                 )}
                 {queue.map((inc) => (
-                  <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act}
+                  <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act} watch={watch.find((w) => w.inc.id === inc.id)}
                     onPlace={inc.fields.landmark && approximate.has(inc.fields.landmark) ? () => { setDraft(null); setMoving(false); setPlacing(inc.fields.landmark); } : undefined} />
                 ))}
               </>
@@ -516,7 +536,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
 
         <section className="ctl-card ctl-side">
           <div className="ctl-tabs" role="tablist" aria-label="Operation panels">
-            {([['radio', 'Radio'], ['channel', 'Channel'], ['units', 'Units'], ['places', 'Places'], ['ask', 'Ask'], ['radar', 'Radar']] as const).map(([k, label]) => (
+            {([['units', 'Units'], ['radio', 'Recordings'], ['channel', 'Channel'], ['places', 'Places'], ['ask', 'Ask'], ['radar', 'Radar']] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
@@ -678,7 +698,7 @@ function ResolvedCard({ inc, now, act }: { inc: Incident; now: number; act: Act 
         <span className="grow" />
         {end && <small>{ago(end.at, now)}</small>}
       </div>
-      <p className="c-place">{placeName(inc)}</p>
+      <p className="c-place">{placeName(inc)}{end && <span>resolved in {clock(end.at - inc.createdAt)}</span>}</p>
       {end && <p className="c-last"><b>{end.from}</b> {end.english ?? end.text}</p>}
       <div className="row dispatch">
         <span className="grow" />
@@ -688,7 +708,10 @@ function ResolvedCard({ inc, now, act }: { inc: Incident; now: number; act: Act 
   );
 }
 
-function IncidentCard({ inc, snap, now, act, onPlace }: { inc: Incident; snap: Snapshot; now: number; act: Act; onPlace?: () => void }) {
+function IncidentCard({ inc, snap, now, act, watch, onPlace }: { inc: Incident; snap: Snapshot; now: number; act: Act; watch?: Watch; onPlace?: () => void }) {
+  const age = now - inc.createdAt;
+  const limit = snap.quietAfterSec * 1000;
+  const waiting = watch ? '' : age >= 2 * limit ? ' bad' : age >= limit ? ' warn' : '';
   const f = inc.fields;
   const reports = snap.reports.filter((r) => r.incidentId === inc.id);
   const dups = snap.incidents.filter((i) => i.dupOf === inc.id);
@@ -703,12 +726,12 @@ function IncidentCard({ inc, snap, now, act, onPlace }: { inc: Incident; snap: S
   const pick = free.some((u) => u.id === unitId) ? unitId : free[0]?.id ?? '';
 
   return (
-    <article className={`card p${inc.priority}`}>
+    <article className={`card p${inc.priority}${watch?.late ? ' late' : ''}`}>
       <div className="row">
         <span className={`badge p${inc.priority}`}>P{inc.priority}</span>
         <h3>{inc.title}</h3>
         <span className="grow" />
-        <small>{ago(inc.createdAt, now)}</small>
+        <time className={`c-age${waiting}`} title={watch ? 'Since it was asked for' : 'Waiting, nobody is on it yet'}>{clock(age)}</time>
       </div>
       <p className="c-place">
         {placeName(inc)}
@@ -718,6 +741,13 @@ function IncidentCard({ inc, snap, now, act, onPlace }: { inc: Incident; snap: S
         {onPlace && <button className="c-set" onClick={onPlace}>Approximate, set position</button>}
       </p>
       {last && <p className="c-last"><b>{last.from}</b> {last.english ?? last.text} <small>{ago(last.at, now)}</small></p>}
+      {watch && (
+        <div className={`c-watch${watch.late ? ' late' : ''}`}>
+          <span>{watch.late ? 'No word from' : 'Last word from'} <b>{watch.who}</b> {watch.late ? 'for' : ''} <time>{clock(watch.silentMs)}</time>{watch.late ? '' : ' ago'}</span>
+          <button onClick={() => act({ type: 'heardFrom', incidentId: inc.id })}>Heard from them</button>
+          <progress max={limit} value={Math.min(limit, watch.silentMs)} aria-label="Time until the alert" />
+        </div>
+      )}
       {inc.maybe && (
         <div className="c-maybe">
           <p><b>Is this one over?</b> {inc.maybe.from}: &ldquo;{inc.maybe.text}&rdquo;</p>

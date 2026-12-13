@@ -1,0 +1,51 @@
+.rp { position: fixed; inset: 0; z-index: 5000; overflow-y: auto; background: #e9e9e8; padding: 0 16px 32px; }
+.rp-open { overflow: hidden; }
+.rp-bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; max-width: 794px; margin: 0 auto; padding: 14px 0; background: #e9e9e8; }
+.rp-bar span { flex: 1; }
+.rp-page { max-width: 794px; min-height: 400px; margin: 0 auto; padding: 40px 44px; background: #fff; border-radius: 6px; color: #171717; font-size: 13px; line-height: 1.5; }
+.rp-page p, .rp-page dl, .rp-page dd, .rp-page ul, .rp-page ol { margin: 0; }
+.rp-page h1 { font-size: 24px; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; margin: 2px 0 4px; }
+.rp-page h2 { font-size: 14px; font-weight: 650; color: #171717; text-transform: none; letter-spacing: 0; margin: 0 0 6px; }
+.rp-page section { margin-top: 18px; }
+.rp-page small { color: #666; font-size: 12px; }
+.rp-sum { margin-top: 12px !important; font-size: 14.5px; max-width: 68ch; }
+.rp-page dl { display: grid; grid-template-columns: repeat(6, auto); gap: 8px 18px; margin-top: 18px; padding: 12px 0; border-block: 1px solid #ddd; }
+.rp-page dt { color: #666; font-size: 11.5px; line-height: 1.3; }
+.rp-page dd { font-size: 16px; font-weight: 600; }
+.rp-page dl div { display: flex; flex-direction: column; justify-content: space-between; }
+.rp-page ul { padding-left: 18px; }
+.rp-table { overflow-x: auto; }
+.rp-page table { width: 100%; border-collapse: collapse; }
+.rp-page th { text-align: left; font-weight: 500; color: #666; font-size: 11.5px; padding: 4px 12px 4px 0; }
+.rp-page td { vertical-align: top; padding: 6px 12px 6px 0; border-top: 1px solid #e5e5e5; font-variant-numeric: tabular-nums; }
+.rp-page td small { display: block; }
+.rp-open-tag { color: #b42318; }
+.rp-page ol { list-style: none; padding: 0; }
+.rp-page ol li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 8px; padding: 2px 0; }
+.rp-page time { color: #666; font-variant-numeric: tabular-nums; }
+.rp-page footer { margin-top: 20px; padding-top: 10px; border-top: 1px solid #ddd; color: #666; font-size: 11.5px; }
+@media (max-width: 640px) {
+  .rp-page { padding: 24px 18px; }
+  .rp-page dl { grid-template-columns: repeat(2, 1fr); }
+  .rp-page ol li { grid-template-columns: 84px minmax(0, 1fr); }
+  .rp-page ol small { grid-column: 2; }
+}
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.rp-open { overflow: visible; background: #fff; }
+  body.rp-open > :not(.rp) { display: none !important; }
+  .rp { position: static; overflow: visible; padding: 0; background: #fff; }
+  .rp-bar { display: none; }
+  .rp-page { max-width: none; padding: 0; font-size: 10.5px; line-height: 1.35; }
+  .rp-page small, .rp-page th, .rp-page dt, .rp-page footer { font-size: 9.5px; }
+  .rp-page h2 { font-size: 12px; margin-bottom: 3px; }
+  .rp-page dd { font-size: 14px; }
+  .rp-page dl { padding: 7px 0; }
+  .rp-page ol li { padding: 1px 0; }
+  .rp-page footer { margin-top: 10px; padding-top: 6px; }
+  .rp-page h1 { font-size: 19px; }
+  .rp-sum { font-size: 11.5px; max-width: none; margin-top: 8px !important; }
+  .rp-page section, .rp-page dl { margin-top: 11px; }
+  .rp-page td { padding-block: 3px; }
+  .rp-page tr, .rp-page li { break-inside: avoid; }
+}

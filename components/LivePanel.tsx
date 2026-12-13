@@ -87,7 +87,7 @@ export default function LivePanel({ snap, act }: { snap: Snapshot; act: (a: Reco
         })}
       </div>
 
-      <RadioScope code={code} />
+      <RadioScope code={code} used={[...new Set(feed?.transmissions.map((t) => t.source.split(',')[0]) ?? [])]} />
 
       <form className="lp-add" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void add(); }}>
         <label htmlFor="lp-text">Add an action</label>

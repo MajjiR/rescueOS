@@ -14,7 +14,8 @@ const SHADES = Array.from({ length: 256 }, (_, i) => {
   return stops[k].map((v, j) => Math.round(v + (stops[k + 1][j] - v) * (x - k)));
 });
 
-export default function RadioScope({ code }: { code: string }) {
+/** `used`: names of the channels this operation has heard. The others are not marked. */
+export default function RadioScope({ code, used }: { code: string; used: string[] }) {
   const line = useRef<HTMLCanvasElement>(null);
   const fall = useRef<HTMLCanvasElement>(null);
   const floor = useRef<number | null>(null); // the band's usual background
@@ -61,7 +62,7 @@ export default function RadioScope({ code }: { code: string }) {
       <div className="rs-plot">
         <canvas ref={line} className="rs-line" aria-hidden="true" />
         <canvas ref={fall} className="rs-fall" role="img" aria-label="Signal on each channel over the last 20 seconds" />
-        {channels.map((c, i) => (
+        {channels.map((c, i) => (talking.includes(c.id) || used.includes(c.name)) && (
           <i key={c.id} className={talking.includes(c.id) ? 'on' : ''} style={{ left: at(c.freq_mhz) }} title={`${c.name} · ${c.freq_mhz.toFixed(3)} MHz`}>
             <span>{/^Channel (\d+)$/.exec(c.name)?.[1] ?? i + 1}</span>
           </i>

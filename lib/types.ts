@@ -86,6 +86,7 @@ export type Incident = {
   warning: boolean;
   updates: Update[];
   maybe: { from: string; text: string } | null; // may have been reported over; the officer decides
+  heardAt?: number; // the officer heard from the team some other way: the silence timer starts again
 };
 
 export type Unit = {
@@ -122,6 +123,8 @@ export type Snapshot = {
   center: LatLng;
   zoom: number;
   createdAt: number;
+  now: number; // the server's clock, which every time in here is measured by
+  quietAfterSec: number; // a team silent for longer than this raises an alert
   reports: Report[];
   incidents: Incident[];
   dispatches: Dispatch[];
@@ -164,4 +167,5 @@ export type SayInput = {
   intent?: Intent; // how the server read it; phones leave it out
   itemId?: string | null; // the open incident it is about
   english?: string | null;
+  more?: Fields[]; // further, separate requests made in the same message
 };
