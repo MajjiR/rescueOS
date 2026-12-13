@@ -188,6 +188,7 @@ export type MyTemplate = { id: string; title: string; brief: string; base: Scena
 export type Snapshot = {
   widgets: LiveWidget[];
   active: boolean; // false: put to rest, takes no new messages
+  clearedAt: number | null; // when everything was cleared, while that can be undone
   code: string;
   zone: Zone;
   hasScript: boolean;

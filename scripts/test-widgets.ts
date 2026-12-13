@@ -6,7 +6,7 @@ import { applyReadings, countsOf, DEFAULTS, emptied, readByWords, start, toneOf 
 import { cleanTemplate, listTemplates, removeTemplate, saveTemplate } from '../lib/my-templates';
 import { SCENARIOS } from '../lib/scenarios';
 import { exampleWidgets, samplesOf } from '../lib/template-samples';
-import { addWidget, createOp, getOp, isInactive, listOps, removeWidget, reviewDue, say, snapshot } from '../lib/store';
+import { addWidget, clearAll, createOp, getOp, isInactive, listOps, removeWidget, reviewDue, say, setSim, snapshot, undoClear } from '../lib/store';
 import type { WidgetReading } from '../lib/types';
 
 const read = (r: Partial<WidgetReading>): WidgetReading => ({ widget: null, title: null, kind: 'levels', unit: null, row: null, value: null, status: null, tone: 'none', ...r });
@@ -107,6 +107,33 @@ void (async () => {
     const f = (landmark: string) => ({ ...EMPTY_FIELDS, landmark, needs: ['water' as const] });
     const req = [{ fields: f('Gate A'), status: 'open' as const, dupOf: null }, { fields: f('Gate B'), status: 'open' as const, dupOf: null }, { fields: f('Gate B'), status: 'resolved' as const, dupOf: null }];
     assert.deepEqual(countsOf('place', req), [{ name: 'Gate B', open: 1, done: 1 }, { name: 'Gate A', open: 1, done: 0 }]);
+  }
+
+  // clearing can be undone, and what came in meanwhile stays
+  {
+    const g = getOp((await createOp('crowd', false, zone))!)!;
+    const ask = (id: string, text: string, place: string) => say(g, { clientId: id, from: 'Radio 1', role: 'responder', unitId: null, text, lang: 'en', gps: null, kind: 'report', fields: { ...EMPTY_FIELDS, landmark: place, needs: ['water'] } });
+    ask('c1', 'Gate A is 70 percent full and needs water', 'Gate A');
+    assert.equal(undoClear(g), false, 'nothing was cleared');
+    clearAll(g);
+    s = snapshot(g, null, 'http');
+    assert.ok(!s.incidents.length && !s.messages.length && !s.widgets[0].rows.length && s.clearedAt);
+    ask('c1', 'Gate A needs water', 'Gate A');
+    assert.equal(g.incidents.length, 0, 'sending again brings nothing back');
+    ask('c2', 'Gate C needs water', 'Gate C');
+    assert.ok(undoClear(g) && !undoClear(g));
+    assert.deepEqual([g.incidents.map((i) => i.fields.landmark), g.messages.length, g.widgets[0].rows[0].value], [['Gate A', 'Gate C'], 2, 70]);
+    assert.ok(g.places.some((p) => p.name === 'Gate A') && new Set(g.incidents.map((i) => i.id)).size === 2);
+  }
+
+  // a simulation pauses when it is cleared, and playing it again starts afresh
+  {
+    const g = getOp((await createOp('crowd', true))!)!;
+    say(g, { clientId: 's1', from: 'Radio 1', role: 'responder', unitId: null, text: 'Gate A needs water', lang: 'en', gps: null, kind: 'talk' });
+    clearAll(g);
+    assert.ok(!g.sim!.running && !snapshot(g, null, 'http').messages.length && undoClear(g) && g.messages.length === 1);
+    clearAll(g);
+    assert.ok(setSim(g, { restart: true }) && !undoClear(g));
   }
 
   // put to rest

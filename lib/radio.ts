@@ -101,6 +101,20 @@ export async function listTransmissions(code: string): Promise<Transmission[]> {
   return r.rows.map((x) => x.data);
 }
 
+/** Put the recordings of an operation aside, or bring them back. Those put aside before go for good. */
+export async function clearTransmissions(code: string, undo = false) {
+  const aside = `${code}~cleared`, [from, to] = undo ? [aside, code] : [code, aside];
+  if (dbOn()) {
+    await ready();
+    if (!undo) await pool().query('delete from radio_tx where code = $1', [aside]);
+    await pool().query('update radio_tx set code = $2 where code = $1', [from, to]);
+    return;
+  }
+  if (!undo) for (const t of mem.tx.get(aside) ?? []) mem.audio.delete(t.id);
+  mem.tx.set(to, [...(mem.tx.get(from) ?? []), ...(undo ? mem.tx.get(to) ?? [] : [])]);
+  mem.tx.delete(from);
+}
+
 export async function findTransmission(code: string, id: string): Promise<Transmission | null> {
   if (!dbOn()) return mem.tx.get(code)?.find((t: Transmission) => t.id === id) ?? null;
   await ready();

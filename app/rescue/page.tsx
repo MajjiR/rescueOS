@@ -446,6 +446,7 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
   const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
   const [tabSet, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar' | null>(null);
+  const [clearing, setClearing] = useState(false); // asking before everything is cleared
   const [live, setLive] = useState(true); // the live radio panel under the header
   const [placing, setPlacing] = useState<string | null>(null); // the place whose position is being set
   const [list, setList] = useState<'open' | 'resolved'>('open');
@@ -573,11 +574,20 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
               <button className={list === 'resolved' ? 'on' : ''} aria-pressed={list === 'resolved'} onClick={() => setList('resolved')}>Resolved {resolved.length}</button>
             </div>
           </div>
+          {clearing && (
+            <div className="ctl-clear" role="alertdialog" aria-label="Clear everything">
+              <p><b>Clear all requests, messages and recordings?</b> The zone, places and teams stay.{sim && ' The simulation pauses.'} You can undo this until you clear again.</p>
+              <button className="pbtn dark small" onClick={() => { void act({ type: 'clearAll' }); setClearing(false); }}>Yes, clear all</button>
+              <button className="pbtn soft small" autoFocus onClick={() => setClearing(false)}>Cancel</button>
+            </div>
+          )}
           <div className="ctl-brief">
             <p role="status">{snap.board?.fresh ? snap.board.situation : briefing(snap)}</p>
             <label className="ctl-quiet">Alert after <select value={snap.quietAfterSec} onChange={(e) => act({ type: 'quietAfter', seconds: Number(e.target.value) })}>
               {[30, 60, 120, 300, 600, 900].map((s) => <option key={s} value={s}>{s < 60 ? `${s} sec` : `${s / 60} min`}</option>)}
             </select> of silence</label>
+            {snap.clearedAt !== null && <button className="undo" title="Bring back what was cleared, next to anything new" onClick={() => void act({ type: 'undoClear' })}>Undo clear</button>}
+            {!clearing && <button disabled={!snap.incidents.length && !snap.messages.length} onClick={() => setClearing(true)}>Clear all</button>}
           </div>
           <div className="ctl-scroll" id="incidents">
             {list === 'open' ? (

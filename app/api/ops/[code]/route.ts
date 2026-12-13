@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { due as news, greet, tell } from '@/lib/connectors';
-import { ack, addWidget, broadcast, contextOf, dispatch, heardFrom, keepSeparate, merge, notOver, planDue, presence, removePlace, removeWidget, reopen, resolve, reviewDue, say, setBoard, setPlace, setQuietAfter, setSim, setZone, snapshot, withOp } from '@/lib/store';
+import { ack, addWidget, broadcast, clearAll, contextOf, dispatch, heardFrom, keepSeparate, merge, notOver, planDue, presence, removePlace, removeWidget, reopen, resolve, reviewDue, say, setBoard, setPlace, setQuietAfter, setSim, setZone, snapshot, undoClear, withOp } from '@/lib/store';
+import { clearTransmissions } from '@/lib/radio';
 import { plan, reviewWidgets, understand, type Understood } from '@/lib/mind';
 import { openaiOn } from '@/lib/openai';
 import { englishOf, translateMissing } from '@/lib/sarvam';
@@ -24,6 +25,7 @@ type Action =
   | { type: 'removePlace'; name: string }
   | { type: 'removeWidget'; id: string }
   | { type: 'findPlaces' }
+  | { type: 'clearAll' | 'undoClear' }
   | { type: 'quietAfter'; seconds: number }
   | { type: 'pin' | 'active'; on: boolean }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
@@ -146,6 +148,13 @@ export async function POST(req: Request, { params }: Ctx) {
     case 'broadcast':
       ok = !!a.text?.trim() && broadcast(op, a.text.trim(), a.lang ?? 'en');
       break;
+    case 'clearAll':
+      ok = op.incidents.length > 0 || op.messages.length > 0; // clearing nothing would lose what can be undone
+      if (ok) clearAll(op);
+      break;
+    case 'undoClear':
+      ok = undoClear(op);
+      break;
     case 'sim':
       ok = setSim(op, a);
       break;
@@ -160,6 +169,7 @@ export async function POST(req: Request, { params }: Ctx) {
   });
   if (!done) return notFound();
   const { ok, snap } = done.result;
+  if (ok && (a?.type === 'clearAll' || a?.type === 'undoClear')) await clearTransmissions(snap.code, a.type === 'undoClear');
   after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
   const zone = lookup as Zone | null;
   if (zone) after(() => namesFromMap(code, zone, a?.type === 'zone' ? 2500 : 0));

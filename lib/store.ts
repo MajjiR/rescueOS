@@ -46,6 +46,8 @@ export type Op = {
   asked?: { at: number; text: string }[]; // what the officer asked the AI lately
   unwanted?: string[]; // widgets the officer took off
   reviewAt?: number; // when the AI last looked whether a widget is missing
+  /** what Clear all took away, kept until the next clear so it can be undone */
+  cleared?: { at: number } & Pick<Op, 'reports' | 'incidents' | 'dispatches' | 'messages' | 'widgets' | 'places'>;
   board: Board | null;
   planAt: number; // when the AI was last asked to plan the dashboard
 };
@@ -813,6 +815,36 @@ export function setBoard(op: Op, board: Board) {
   if (op.incidents.length) op.board = board; // it may have been cleared while the AI was thinking
 }
 
+/** Start clean: every request and message goes. The zone, its places, teams and people stay. */
+export function clearAll(op: Op) {
+  const { reports, incidents, dispatches, messages, widgets, places } = op;
+  op.cleared = { at: Date.now(), reports, incidents, dispatches, messages, widgets, places: places.filter((p) => p.source === 'heard') };
+  Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null, widgets: emptied(widgets) });
+  op.places = places.filter((p) => p.source !== 'heard'); // only made up for those requests
+  if (op.sim) op.sim.running = false; // or its story would fill it again at once
+  // what has been received stays known, so a phone or radio sending again brings nothing back
+}
+
+/** Bring back what was cleared, before anything that came in since. */
+export function undoClear(op: Op): boolean {
+  const old = op.cleared;
+  if (!old) return false;
+  op.reports = [...old.reports, ...op.reports];
+  op.incidents = [...old.incidents, ...op.incidents];
+  // a team sent somewhere since the clear is there, not at its old task
+  const busy = new Set(op.dispatches.filter((d) => d.status !== 'done').map((d) => d.unitId));
+  op.dispatches = [...old.dispatches.map((d) => (busy.has(d.unitId) ? { ...d, status: 'done' as const } : d)), ...op.dispatches];
+  op.messages = [...old.messages, ...op.messages];
+  op.places = [...op.places, ...old.places.filter((p) => !op.places.some((x) => x.name === p.name))];
+  // a widget filled since keeps its newer values, and one the officer took off stays off
+  const back = old.widgets.filter((w) => !op.unwanted?.includes(w.title)).map((w) => op.widgets.find((x) => x.title === w.title && x.rows.some((r) => r.at)) ?? w);
+  const more = op.widgets.filter((w) => !back.some((x) => x.title === w.title));
+  op.widgets = [...back, ...more].slice(0, MOST_WIDGETS).map((w, i) => ({ ...w, id: `W${i + 1}` }));
+  op.board = null;
+  op.cleared = undefined;
+  return true;
+}
+
 // ---------- widgets the AI adds ----------
 
 const REVIEW_EVERY_MS = 45_000, MOST_WIDGETS = 8;
@@ -867,6 +899,7 @@ export function setSim(op: Op, patch: { running?: boolean; speed?: number; resta
     op.members.clear();
     op.seen.clear();
     op.sim = { running: true, done: false, speed: op.sim?.speed ?? 1, clock: 0, last: now, next: 0 };
+    op.cleared = undefined; // it belongs to the story before
     return true;
   }
   if (!op.scenario.script.length) return false;
@@ -989,6 +1022,7 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
     zone: op.zone,
     widgets: op.widgets,
     active: !op.inactive,
+    clearedAt: op.cleared?.at ?? null,
     hasScript: op.scenario.script.length > 0,
     name: op.name,
     scenarioId: op.scenario.id,

@@ -98,6 +98,8 @@ answers 400 with `"ok": false`, and nothing changes.
 | `notOver` | `incidentId` | "It is not over yet", when it may have been reported finished |
 | `heardFrom` | `incidentId` | The team answered another way; the silence timer starts again |
 | `merge`, `separate` | `incidentId` | Joins a likely repeat to the first report, or keeps both |
+| `clearAll` | | Removes every task, message and recording. A simulation pauses |
+| `undoClear` | | Brings back what the last `clearAll` removed |
 | `quietAfter` | `seconds` (15 to 3600) | How long a team may be silent before an alert |
 | `broadcast` | `text`, `lang` | A message to everybody |
 | `place`, `removePlace` | `name`, `at` | Puts a place on the map, or removes it |
