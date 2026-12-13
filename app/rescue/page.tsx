@@ -273,10 +273,11 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
 
       {others.length > 0 && (
         <section className="block">
-          <div className="block-head"><h2>Running operations</h2></div>
-          <div className="oplist">
-            {others.map(row)}
-          </div>
+          {/* closed, so the pinned operation is the one people open */}
+          <details className="oldops">
+            <summary>Other operations ({others.length})</summary>
+            <div className="oplist">{others.map(row)}</div>
+          </details>
         </section>
       )}
 

@@ -852,3 +852,5 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
   .ctl-top > .grow { display: none; }
   .card .row { row-gap: 8px; }
 }
+.oldops summary { cursor: pointer; padding: 6px 0; color: var(--mute); font-size: 14px; }
+.oldops[open] summary { margin-bottom: 8px; }
