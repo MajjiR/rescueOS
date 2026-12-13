@@ -8,10 +8,9 @@
 #   width_khz   25 for wide FM (most cheap handsets), 12.5 for narrow (446 MHz licence-free)
 #   squelch_db  how far above the noise a signal must be. Raise it if empty clips appear.
 
-# Names to expect: places, teams, call signs. This helps transcription a lot.
-# Do NOT list emergency words such as "stretcher" or "fire": a listed word can be
-# written down when nobody said it.
-vocabulary: [mic testing, Gate A, Gate B, Room A, Room B, Room C]
+# Optional names to expect, such as places and call signs. Empty is the safe choice: a listed
+# word can be written down when nobody said it. Never list emergency words.
+vocabulary: []
 
 gain_db: 14.4 # lower it if the handset is close, raise it if distant ones are missed
 

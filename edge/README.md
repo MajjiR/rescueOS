@@ -67,7 +67,7 @@ in a terminal, and `python -m edge.radio.scan` finds an unknown handset's freque
 settings. Changes made in the dashboard are kept in `edge/clips/settings.json`;
 delete that file to go back, or pass `--config`.
 
-**Do not put emergency words in `vocabulary`.** A listed word can be written down
+**`vocabulary` is empty by default, and should never hold emergency words.** A listed word can be written down
 when nobody said it: with "stretcher" listed, a real recording of "mic testing
 1 2 3" came back as "stretcher testing 1 2 3". List names only. Each clip is also
 transcribed without the list, and any word that then disappears is marked "Not
@@ -90,8 +90,8 @@ good guess, not proof of who is speaking:
 
 | File | What it is |
 | --- | --- |
-| `13-42-58-120.wav` | As received, 16 kHz mono |
-| `13-42-58-120.clean.wav` | Cleaned, for speech-to-text |
+| `13-42-58-120.wav` | As received, 16 kHz mono. This is what gets transcribed. |
+| `13-42-58-120.clean.wav` | Cleaned, for people to listen to |
 | `13-42-58-120.json` | Channel, handset, time, signal, text and `status` |
 
 `status` goes from `recorded` to `cleaned` to `transcribed`, or to `rejected`

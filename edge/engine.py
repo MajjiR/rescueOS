@@ -255,8 +255,9 @@ class RadioEngine:
 
         def work() -> None:
             try:
-                speech = clean(audio, AUDIO_RATE).audio
-                heard = self.transcriber.transcribe(speech, channel.lang, quick=True) if len(speech) else None
+                spoken = len(clean(audio, AUDIO_RATE).audio) > 0
+                level = 0.85 / max(float(np.abs(audio).max()), 1e-6)  # as loud as the finished clip will be
+                heard = self.transcriber.transcribe(audio * level, channel.lang, quick=True) if spoken else None
                 if heard and heard.text:
                     self._emit("words", {"channel": channel.id, "startedAt": started, "text": heard.text})
             except SttError:
@@ -301,11 +302,15 @@ class RadioEngine:
             self._update(path, meta | {"status": "rejected", "reason": f"could not be processed: {exc}"})
 
     def transcribe(self, path: Path, meta: dict | None = None) -> dict:
-        """Transcribe a cleaned clip. Call it again later if it failed: the audio is kept."""
+        """Transcribe a clip. Call it again later if it failed: the audio is kept.
+
+        This uses the audio as received. The cleaned version is for people: on real clips,
+        noise reduction made the words worse, and once hid that the speaker was using Telugu.
+        """
         meta = dict(meta or read_meta(path))
         meta.pop("sttError", None)
         try:
-            heard = self.transcriber.transcribe(read_wav(path.with_name(meta["cleanAudio"]))[0], meta.get("lang"))
+            heard = self.transcriber.transcribe(read_wav(path.with_name(meta["audio"]))[0], meta.get("lang"))
             if heard:
                 meta |= {"status": "transcribed", "text": heard.text, "textLang": heard.lang, "engine": heard.engine, "sttMs": heard.ms, "unsure": heard.unsure}
         except SttError as exc:
