@@ -396,6 +396,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         <span className="grow" />
         {!sim && snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scenario</button>}
         <span className="join">Join code <span className="code">{snap.code}</span></span>
+        <a className="pbtn soft small" href={`/live?op=${snap.code}`} target="_blank">Live radio</a>
         <a className="pbtn dark small" href={`/m?code=${snap.code}`} target="_blank" title={phoneUrl}>Phone page</a>
       </header>
 
