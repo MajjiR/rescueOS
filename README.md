@@ -1,8 +1,12 @@
-# RescueOS
+# VoiceLinkOS
 
 [![CI](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml)
 
-**Every phone becomes a rescue walkie-talkie with group intelligence.**
+**Group intelligence for every team on a radio.**
+
+VoiceLinkOS listens to walkie-talkies and phones in one zone and turns what
+people say into one live dashboard. Rescue (RescueOS) is one kind of operation
+on it; events, medical, mining and police work the same way.
 
 Responders and trapped residents speak in Telugu, Hindi or English. Each thing
 they say reaches the command centre with their position, already sorted into
@@ -18,6 +22,17 @@ Built for the Scaler × Wispr Flow hackathon.
 - **With a key** (`SARVAM_API_KEY` in `.env`), speech, voice, translation and understanding run on Sarvam AI. See *What it depends on*.
 - **Phone page:** http://localhost:3000/m. Join with the 4-letter code shown on an operation. Every phone screen also has a text box, so no microphone is needed to try it.
 - **Pitch deck:** [docs/RescueOS_pitch_deck.pdf](docs/RescueOS_pitch_deck.pdf)
+
+## Zones, actions and places
+
+Each zone drawn in the command centre is one session with its own code. Radios and phones connected to that code feed one list of actions.
+
+- **Requests and warnings** open an action, at the place that was named: "I need a medical team at Gate A".
+- **Progress** is added to it: "the medical team is on the way to Gate A".
+- **Closing** works by voice: "Gate A is resolved". "Not resolved yet" keeps it open. If several things are open at Gate A, the officer is asked which one was meant. Anything can be reopened.
+- **Places** come from OpenStreetMap when the zone has them. Other names are added as people say them, marked *approximate* until an officer sets the position; an approximate position is never given to a team as coordinates.
+
+The listener hears every radio in range on the channels it is set to. It cannot tell whether a speaker is inside the zone.
 
 ## Screenshots
 
@@ -184,7 +199,8 @@ One Next.js app holds the backend, the command centre and the phone page.
 | `lib/phrases.ts` | Everything the app says, in three languages. |
 | `lib/speech.ts` | Speech in and out on the phone: Sarvam path and built-in path. |
 | `lib/sarvam.ts`, `app/api/voice` | Server side of Sarvam AI: speech-to-text, text-to-speech, translation, understanding. |
-| `lib/store.ts` | In-memory state: operations, reports, incidents, units, channel, simulation. |
+| `lib/db.ts` | Postgres, when `DATABASE_HOST` or `DATABASE_URL` is set. |
+| `lib/store.ts` | State, in Postgres or in memory: operations, reports, incidents, units, channel, simulation. |
 | `app/api/ops`, `app/api/near` | `GET/POST /api/ops`, `GET/POST /api/ops/[code]`, `POST /api/near` (rescues covering a position). |
 | `app/page.tsx`, `components/OpMap.tsx`, `components/ZonePicker.tsx` | Command centre. |
 | `app/m/page.tsx` | Phone page. |
@@ -207,7 +223,8 @@ port 3000.
   and Hindi needs testing on phones.
 - The walkie-talkie relays speech as text that other phones read aloud. It
   does not carry the speaker's own voice.
-- State is in memory and clears when the server restarts.
+- Without a database, state is in memory and clears when the server restarts. Hosts that run several copies of the app, such as Vercel, need the database: set the `DATABASE_` variables in `.env.example`.
+- With a database, zones and the last 30 recordings of each are kept until somebody deletes them.
 - Place names in the scenarios are real localities; coordinates are
   approximate and the events are invented.
 - The phone page must already be open to work without a network.

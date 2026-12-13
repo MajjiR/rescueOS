@@ -30,7 +30,7 @@ const say = (t: number, from: string, role: Role, unit: string | undefined, lang
 const send = (t: number, unit: string, to: string): SimEvent => ({ t, dispatch: unit, to });
 const ack = (t: number, unit: string, status: AckStatus): SimEvent => ({ t, ack: unit, status });
 
-export const SCENARIOS: Scenario[] = [
+const ALL: Scenario[] = [
   {
     id: 'cyclone',
     title: 'Cyclone landfall',
@@ -263,7 +263,99 @@ export const SCENARIOS: Scenario[] = [
       ack(70, 'Ration Van', 'reached'),
     ],
   },
+  {
+    id: 'crowd',
+    title: 'Event and crowd control',
+    where: 'College campus, Bengaluru, Karnataka',
+    brief: 'A large event with volunteers, security and medics on walkie-talkies. Crowding, injuries and faults are reported from every gate at once.',
+    center: [12.8386, 77.6644],
+    zoom: 17,
+    // "Gate A" is understood by the general rule for gates, so these need no aliases
+    places: [
+      { name: 'Gate A', aliases: [], at: [12.8401, 77.6633] },
+      { name: 'Gate B', aliases: [], at: [12.8373, 77.6661] },
+      { name: 'Main Stage', aliases: ['main stage', 'मेन स्टेज'], at: [12.8388, 77.6649] },
+      { name: 'Food Court', aliases: ['food court', 'फूड कोर्ट'], at: [12.838, 77.6636] },
+      { name: 'Medical Tent', aliases: ['medical tent'], at: [12.8394, 77.6655] },
+    ],
+    units: [
+      { name: 'Medical Team', kind: 'team', at: [12.8393, 77.6656] },
+      { name: 'Ambulance 1', kind: 'ambulance', at: [12.8403, 77.665] },
+      { name: 'Security Team', kind: 'team', at: [12.8384, 77.6642] },
+      { name: 'Volunteers', kind: 'team', at: [12.8379, 77.6648] },
+      { name: 'Repair Crew', kind: 'supply', at: [12.8391, 77.6638] },
+    ],
+    script: [
+      say(2, 'Gate A guard', 'responder', undefined, 'en', 'Gate A', 'Gate A, one person has fainted, we need a medical team'),
+      say(8, 'Ravi', 'volunteer', undefined, 'hi', 'Gate B', 'गेट बी पर भीड़ बढ़ रही है, सिक्योरिटी भेजो'),
+      say(14, 'Stage crew', 'responder', undefined, 'en', 'Main Stage', 'Main stage, the left speaker tower is sparking, we need a repair crew'),
+      send(17, 'Medical Team', 'Gate A'),
+      ack(20, 'Medical Team', 'on the way'),
+      say(23, 'Meena', 'volunteer', undefined, 'en', 'Gate B', 'Gate B is overcrowded, people are pushing, send security'),
+      send(26, 'Security Team', 'Gate B'),
+      ack(30, 'Medical Team', 'reached'),
+      say(34, 'Food stall', 'volunteer', undefined, 'en', 'Food Court', 'Food court needs 40 litres of water'),
+      say(40, 'Gate A guard', 'responder', undefined, 'en', 'Gate A', 'Gate A is resolved, the person is fine'),
+      say(47, 'Stage crew', 'responder', undefined, 'en', 'Main Stage', 'Main stage speaker is not fixed yet, keep people away'),
+      ack(52, 'Security Team', 'reached'),
+      say(58, 'Ravi', 'volunteer', undefined, 'hi', 'Gate B', 'गेट बी की भीड़ का मामला हल हो गया है'),
+      say(64, 'Stage crew', 'responder', undefined, 'en', 'Main Stage', 'Main stage is fixed, all clear'),
+    ],
+  },
+  {
+    id: 'medical',
+    title: 'Medical operation',
+    where: 'Bengaluru, Karnataka',
+    brief: 'A hospital, camp or ambulance network. Wards and field teams ask for staff, oxygen and transport by radio.',
+    center: [12.9716, 77.5946],
+    zoom: 14,
+    places: [],
+    units: [
+      { name: 'Doctor on call', kind: 'team', at: [12.973, 77.593] },
+      { name: 'Nursing Team', kind: 'team', at: [12.97, 77.596] },
+      { name: 'Ambulance 1', kind: 'ambulance', at: [12.974, 77.597] },
+      { name: 'Ambulance 2', kind: 'ambulance', at: [12.969, 77.592] },
+      { name: 'Oxygen and Supplies', kind: 'supply', at: [12.9705, 77.593] },
+    ],
+    script: [],
+  },
+  {
+    id: 'mining',
+    title: 'Mining and industrial site',
+    where: 'Singareni, Telangana',
+    brief: 'Crews underground and on the surface. Gas readings, roof movement, machine faults and evacuations are called in by radio.',
+    center: [17.505, 80.34],
+    zoom: 14,
+    places: [],
+    units: [
+      { name: 'Mine Rescue Team', kind: 'team', at: [17.507, 80.339] },
+      { name: 'Gas Safety Crew', kind: 'team', at: [17.504, 80.342] },
+      { name: 'Maintenance Crew', kind: 'supply', at: [17.503, 80.338] },
+      { name: 'Site Ambulance', kind: 'ambulance', at: [17.506, 80.343] },
+      { name: 'Fire Crew', kind: 'fire', at: [17.502, 80.341] },
+    ],
+    script: [],
+  },
+  {
+    id: 'police',
+    title: 'Police and public safety',
+    where: 'Bengaluru, Karnataka',
+    brief: 'Patrols and traffic teams on shared channels. Incidents, road closures and requests for backup in one picture.',
+    center: [12.9763, 77.5929],
+    zoom: 14,
+    places: [],
+    units: [
+      { name: 'Patrol 1', kind: 'team', at: [12.978, 77.591] },
+      { name: 'Patrol 2', kind: 'team', at: [12.974, 77.595] },
+      { name: 'Traffic Team', kind: 'team', at: [12.9755, 77.59] },
+      { name: 'Ambulance 1', kind: 'ambulance', at: [12.979, 77.595] },
+    ],
+    script: [],
+  },
 ];
+
+const FIRST = ['crowd', 'medical', 'mining', 'police'];
+export const SCENARIOS: Scenario[] = [...ALL.filter((s) => FIRST.includes(s.id)), ...ALL.filter((s) => !FIRST.includes(s.id))];
 
 export const scenarioById = (id: string) => SCENARIOS.find((s) => s.id === id);
 

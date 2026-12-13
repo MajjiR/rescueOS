@@ -1,4 +1,4 @@
-// The VoiceOS mark: a single voice wave that swells in the middle and fades out
+// The VoiceLinkOS mark: a single voice wave that swells in the middle and fades out
 // at both ends. Drawn as one SVG stroke so it can animate.
 // variant: "static" (header), "intro" (draws itself, then breathes), "loader" (loops).
 
@@ -18,7 +18,7 @@ function wave(phase = 0) {
 
 export const MARK_PATH = wave();
 
-export default function VoiceMark({ size = 28, variant = 'static', className = '', label = 'VoiceOS' }: { size?: number; variant?: 'static' | 'intro' | 'loader'; className?: string; label?: string }) {
+export default function VoiceMark({ size = 28, variant = 'static', className = '', label = 'VoiceLinkOS' }: { size?: number; variant?: 'static' | 'intro' | 'loader'; className?: string; label?: string }) {
   return (
     <svg className={`vm vm-${variant} ${className}`} width={size * (W / H)} height={size} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
       {variant !== 'static' && <path className="vm-echo" d={MARK_PATH} pathLength={1} />}

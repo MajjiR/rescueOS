@@ -31,7 +31,7 @@ export default function NavBar() {
   return (
     <header className={`nv ${scrolled ? 'nv-s' : ''}`}>
       <div className="nv-in">
-        <a className="nv-logo" href="/"><VoiceMark size={22} />VoiceOS</a>
+        <a className="nv-logo" href="/"><VoiceMark size={22} />VoiceLinkOS</a>
         <nav ref={nav} onMouseLeave={() => setHover('')}>
           {pill && <span className="nv-pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />}
           {LINKS.map(([id, label]) => (

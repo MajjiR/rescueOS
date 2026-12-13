@@ -37,7 +37,7 @@ const say = (r: Rpc | null) => {
 export async function askFo(message: string): Promise<{ status: string; reply: string }> {
   if (!foConfigured()) throw new Error('Fo is not connected. Set FO_MCP_URL (and FO_MCP_TOKEN) to enable calls.');
   const s: { id?: string } = {};
-  await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'voiceos-rescue', version: '0.1' } }, s, 1);
+  await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'voicelinkos-rescue', version: '0.1' } }, s, 1);
   await rpc('notifications/initialized', {}, s);
   let out = say(await rpc('tools/call', { name: 'ask_fo', arguments: { message, newConversation: true } }, s, 2));
   for (let n = 3; n < 6 && /"status"\s*:\s*"working"/.test(out); n++) {

@@ -1,10 +1,11 @@
 'use client';
-// Command centre: start a rescue operation, then watch and direct it.
+// Command centre: start an operation, then watch and direct it.
 import { useEffect, useRef, useState } from 'react';
 import AskBox from '@/components/AskBox';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import RadioFeed from '@/components/RadioFeed';
 import ZonePicker from '@/components/ZonePicker';
+import { briefing, inProgress } from '@/lib/briefing';
 import { useOp, useVoiceStatus } from '@/lib/client';
 import { placeName } from '@/lib/place';
 import { needText } from '@/lib/phrases';
@@ -12,7 +13,7 @@ import { SCENARIOS } from '@/lib/scenarios';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
 import type { Incident, LatLng, Message, Need, OpSummary, Report, ScenarioId, Snapshot, Unit, UnitKind } from '@/lib/types';
 
-const SCENARIO_TAG: Record<ScenarioId, string> = { cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic' };
+const SCENARIO_TAG: Record<ScenarioId, string> = { cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic', crowd: 'Event', medical: 'Medical', mining: 'Mining', police: 'Police' };
 const UNIT_KIND: Record<UnitKind, string> = { team: 'Team', boat: 'Boat', ambulance: 'Ambulance', airlift: 'Helicopter', fire: 'Fire engine', supply: 'Supplies' };
 
 const ago = (t: number, now: number) => {
@@ -77,14 +78,14 @@ export default function CommandCentre() {
     <div className={`shell${code ? ' op' : ''}`}>
       <aside className="sidebar">
         <div className="sb-head">
-          <div className="sb-title"><a href="/" title="All VoiceOS apps" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← VoiceOS</a>Rescue<span>OS</span></div>
+          <div className="sb-title"><a href="/" title="About VoiceLinkOS" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← Home</a>VoiceLink<span>OS</span></div>
           <span className="pill">Prototype</span>
         </div>
         <nav>
           <button title="Operations" className={`sb-item ${!code && view === 'home' ? 'on' : ''}`} onClick={() => go('home')}><Icon name="home" />Operations</button>
 
           <div className="sb-sec">Start</div>
-          <button title="Create a rescue zone" className={`sb-item ${!code && view === 'zone' ? 'on' : ''}`} onClick={() => go('zone')}><Icon name="zone" />Create a rescue zone</button>
+          <button title="Create a zone" className={`sb-item ${!code && view === 'zone' ? 'on' : ''}`} onClick={() => go('zone')}><Icon name="zone" />Create a zone</button>
           <button title="Scenario simulations" className="sb-item" onClick={() => go('home', 'scenarios')}><Icon name="play" />Scenario simulations</button>
 
           <div className="sb-sec">Field</div>
@@ -111,11 +112,11 @@ export default function CommandCentre() {
             <span className="tag sim">Fallback mode</span>
             <h2>No API key found</h2>
             <p>
-              RescueOS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
+              VoiceLinkOS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
               understanding uses built-in keyword rules.
             </p>
             <p>
-              The quickest way to see it work is to <b>play a simulation</b>: a scripted rescue operation with reports in three
+              The quickest way to see it work is to <b>play a simulation</b>: a scripted operation with reports in three
               languages, duplicates, dispatch and a live map.
             </p>
             <p className="modal-small">To switch on Sarvam AI, put SARVAM_API_KEY in a .env file (see .env.example) and restart.</p>
@@ -175,21 +176,21 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
         <span className="tb-title">Operations</span>
         <span className="grow" />
         <a className="pbtn soft" href="/m" target="_blank">Open phone page</a>
-        <button className="pbtn dark" onClick={() => newZone('')}><Icon name="plus" size={15} />Create rescue zone</button>
+        <button className="pbtn dark" onClick={() => newZone('')}><Icon name="plus" size={15} />Create a zone</button>
       </header>
 
       <section className="hero">
-        <h1>Start a rescue operation</h1>
+        <h1>Start an operation</h1>
         <p>
-          Every phone becomes a rescue walkie-talkie with group intelligence. People speak in Telugu, Hindi or English;
-          you see one live picture and dispatch from it.
+          Draw a zone and connect your walkie-talkies to it. What people ask for, warn about and finish becomes one live
+          picture, in any of their languages.
         </p>
         <form className="promptbox" onSubmit={(e) => { e.preventDefault(); newZone(name.trim()); }}>
           <textarea
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); newZone(name.trim()); } }}
-            placeholder="Name the area that needs help, for example “Machilipatnam coast”. Next you draw the rescue zone on the map; phones inside it can join straight away."
+            placeholder="Name the area, for example “College campus”. Next you draw the zone on the map."
             aria-label="Name of the area"
           />
           <button className="send" aria-label="Draw the zone"><Icon name="arrow" size={18} /></button>
@@ -213,7 +214,7 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
               <small>{s.where}</small>
               <p>{s.brief}</p>
               <div className="row">
-                <button className="pbtn dark small" disabled={busy} onClick={() => start(s.id, true)}>Play simulation</button>
+                {s.script.length > 0 && <button className="pbtn dark small" disabled={busy} onClick={() => start(s.id, true)}>Play simulation</button>}
                 <button className="pbtn soft small" disabled={busy} onClick={() => start(s.id, false)}>Start live</button>
               </div>
             </article>
@@ -243,11 +244,11 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
       <section className="block" id="how">
         <div className="block-head"><h2>How it works</h2></div>
         <ol className="steps">
-          <li><b>Create a rescue zone.</b> Draw it on the map, or start from a scenario. You get a 4-character code.</li>
-          <li><b>People join from their phones.</b> Anyone inside the zone sees the active rescue and joins with one tap; others use the code.</li>
-          <li><b>They speak.</b> Hold to talk, hands-free live mode, or tap it in. The phone reads back what it understood before sending.</li>
-          <li><b>You see it here</b> on the map and in the queue, with duplicates grouped, and dispatch a team, boat, ambulance or helicopter.</li>
-          <li><b>The unit hears the task</b> and replies received, on the way, reached, done.</li>
+          <li><b>Create a zone.</b> Draw it on the map and choose the type of operation. Each zone is its own session with a 4-character code.</li>
+          <li><b>Connect the radios.</b> Enter this address and the code in the radio listener. Phones can join with the same code.</li>
+          <li><b>People just talk.</b> Requests and warnings become actions, placed at the gate or building that was named.</li>
+          <li><b>You coordinate.</b> See what is open, who is on it and what was warned about, and send a unit.</li>
+          <li><b>It closes by voice.</b> &ldquo;Gate A is resolved&rdquo; resolves it here. If it is not clear which action was meant, you are asked.</li>
         </ol>
       </section>
     </>
@@ -258,7 +259,7 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
 
 function NewZone({ initialName, open, back }: { initialName: string; open: (code: string) => void; back: () => void }) {
   const [name, setName] = useState(initialName);
-  const [scenarioId, setScenarioId] = useState<ScenarioId>('flood');
+  const [scenarioId, setScenarioId] = useState<ScenarioId>('crowd');
   const [center, setCenter] = useState<LatLng | null>(null);
   const [radius, setRadius] = useState(2000);
   const [shape, setShape] = useState<'circle' | 'polygon'>('circle');
@@ -279,7 +280,7 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
     if (shape === 'circle' && !center) return setError('Click the map to place the centre of the zone.');
     if (shape === 'polygon' && points.length < 3) return setError('Click at least three points on the map to outline the zone.');
     setBusy(true);
-    const zone = shape === 'polygon' ? { name: name.trim() || 'Rescue zone', polygon: points } : { name: name.trim() || 'Rescue zone', center, radius };
+    const zone = shape === 'polygon' ? { name: name.trim() || 'Zone', polygon: points } : { name: name.trim() || 'Zone', center, radius };
     const code = await startOp({ scenarioId, simulate: false, zone }).catch(() => null);
     setBusy(false);
     if (code) open(code);
@@ -289,18 +290,18 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
   return (
     <>
       <header className="topbar">
-        <span className="tb-title">Create a rescue zone</span>
+        <span className="tb-title">Create a zone</span>
         <span className="grow" />
         <button className="pbtn soft" onClick={back}>Cancel</button>
         <button className="pbtn dark" disabled={busy} onClick={create}>Create zone and start</button>
       </header>
       <div className="zonegrid">
         <div className="zoneform">
-          <p className="lead">Draw the area the rescue covers. Phones inside it see this rescue and can join without a code. Everyone else joins with the code.</p>
+          <p className="lead">Draw the area this operation covers. Each zone is one live session with its own code. Gates and buildings are taken from the map when it has them; others appear when people say them.</p>
           <label>Area name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="for example, Machilipatnam coast" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="for example, College campus" />
           </label>
-          <label>Type of disaster
+          <label>Type of operation
             <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value as ScenarioId)}>
               {SCENARIOS.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
             </select>
@@ -348,7 +349,9 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   const [now, setNow] = useState(0);
   const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
-  const [tab, setTab] = useState<'radio' | 'channel' | 'units' | 'ask' | 'radar'>('radio');
+  const [tab, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar'>('radio');
+  const [placing, setPlacing] = useState<string | null>(null); // the place whose position is being set
+  const [list, setList] = useState<'open' | 'resolved'>('open');
   useEffect(() => setNow(Date.now()), [snap]);
 
   if (status === 'missing')
@@ -362,7 +365,8 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   if (!snap) return <p className="empty">Connecting…</p>;
 
   const queue = snap.incidents.filter((i) => i.status === 'open' && !i.dupOf);
-  const resolved = snap.incidents.filter((i) => i.status === 'resolved');
+  const resolved = snap.incidents.filter((i) => i.status === 'resolved' && !i.dupOf).sort((a, b) => (b.updates.at(-1)?.at ?? 0) - (a.updates.at(-1)?.at ?? 0));
+  const approximate = new Set(snap.places.filter((p) => p.source === 'heard').map((p) => p.name));
   const c = snap.counters;
   const totals = Object.entries(snap.totals) as [Need, { qty: number; places: number }][];
   const sim = snap.sim;
@@ -400,29 +404,40 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
       </header>
 
       <div className="ctl-stats">
-        <Stat n={c.critical} label="Critical" tone="p1" />
-        <Stat n={c.people} label="People" />
-        <Stat n={c.medical} label="Medical" />
-        <Stat n={c.blocked} label="Blocked routes" tone="p2" />
-        <Stat n={c.unchecked} label="Unchecked" />
-        <Stat n={c.resolved} label="Resolved" tone="ok" />
+        <Stat n={queue.length} label="Open actions" />
+        <Stat n={queue.filter((i) => inProgress(i, snap)).length} label="In progress" />
+        <Stat n={queue.filter((i) => i.priority === 1).length} label="Critical" tone="p1" />
+        <Stat n={queue.filter((i) => i.warning).length} label="Warnings" tone="p2" />
+        <Stat n={c.people} label="People affected" />
+        <Stat n={resolved.length} label="Resolved" tone="ok" />
       </div>
 
       <div className="ctl-body">
         <section className="ctl-card ctl-queue">
-          <div className="ctl-h"><h2>Incidents</h2><small>{queue.length} open · {snap.reports.length} reports</small></div>
+          <div className="ctl-h">
+            <h2>Actions</h2>
+            <div className="tabs">
+              <button className={list === 'open' ? 'on' : ''} aria-pressed={list === 'open'} onClick={() => setList('open')}>Open {queue.length}</button>
+              <button className={list === 'resolved' ? 'on' : ''} aria-pressed={list === 'resolved'} onClick={() => setList('resolved')}>Resolved {resolved.length}</button>
+            </div>
+          </div>
+          <p className="ctl-brief" role="status">{briefing(snap)}</p>
           <div className="ctl-scroll" id="incidents">
-            {queue.length === 0 && (
-              <div className="ctl-empty"><b>No open incidents</b><p>Reports from the radio and from phones appear here, ranked by priority.</p></div>
-            )}
-            {queue.map((inc) => <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act} />)}
-            {resolved.length > 0 && (
-              <details className="resolved">
-                <summary>Resolved ({resolved.length})</summary>
-                {resolved.map((inc) => (
-                  <div key={inc.id} className="res-row">{placeName(inc)} <small>{inc.reportIds.length} reports kept</small></div>
+            {list === 'open' ? (
+              <>
+                {queue.length === 0 && (
+                  <div className="ctl-empty"><b>No open actions</b><p>What people ask for or warn about on the radio appears here, most urgent first.</p></div>
+                )}
+                {queue.map((inc) => (
+                  <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act}
+                    onPlace={inc.fields.landmark && approximate.has(inc.fields.landmark) ? () => { setDraft(null); setMoving(false); setPlacing(inc.fields.landmark); } : undefined} />
                 ))}
-              </details>
+              </>
+            ) : (
+              <>
+                {resolved.length === 0 && <div className="ctl-empty"><b>Nothing resolved yet</b><p>When someone says &ldquo;Gate A is resolved&rdquo;, it moves here.</p></div>}
+                {resolved.map((inc) => <ResolvedCard key={inc.id} inc={inc} now={now} act={act} />)}
+              </>
             )}
           </div>
           {totals.length > 0 && (
@@ -439,7 +454,8 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
               snap={snap}
               draft={draft ?? undefined}
               onPick={
-                draft ? (p) => setDraft((cur) => [...(cur ?? []), p])
+                placing ? (p) => { act({ type: 'place', name: placing, at: p }); setPlacing(null); }
+                : draft ? (p) => setDraft((cur) => [...(cur ?? []), p])
                 : moving ? (p) => { act({ type: 'zone', center: p, radius: snap.zone.radius }); setMoving(false); }
                 : undefined
               }
@@ -453,8 +469,13 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
             </details>
           </div>
           <div className="ctl-zone zonebar">
-            <b>Zone</b>
-            {draft ? (
+            <b>{placing ? placing : 'Zone'}</b>
+            {placing ? (
+              <>
+                <span className="grow">Click its position on the map</span>
+                <button className="pbtn ghost small" onClick={() => setPlacing(null)}>Cancel</button>
+              </>
+            ) : draft ? (
               <>
                 <span className="grow">Click each corner · {draft.length} point{draft.length === 1 ? '' : 's'}</span>
                 <button className="pbtn ghost small" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo</button>
@@ -473,7 +494,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
                   onChange={(e) => act({ type: 'zone', center: snap.zone.center, radius: Number(e.target.value) })} />
                 <span className="ctl-km">{km(snap.zone.radius)}</span>
                 <span className="grow" />
-                <button className={`pbtn ${moving ? 'dark' : 'soft'} small`} onClick={() => setMoving(!moving)}>{moving ? 'Click the map…' : 'Move'}</button>
+                <button className={`pbtn ${moving ? 'dark' : 'soft'} small`} onClick={() => { setPlacing(null); setMoving(!moving); }}>{moving ? 'Click the map…' : 'Move'}</button>
                 <button className="pbtn soft small" onClick={() => { setMoving(false); setDraft([]); }}>Draw polygon</button>
               </>
             )}
@@ -482,13 +503,14 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
 
         <section className="ctl-card ctl-side">
           <div className="ctl-tabs" role="tablist" aria-label="Operation panels">
-            {([['radio', 'Radio'], ['channel', 'Channel'], ['units', 'Units'], ['ask', 'Ask'], ['radar', 'Radar']] as const).map(([k, label]) => (
+            {([['radio', 'Radio'], ['channel', 'Channel'], ['units', 'Units'], ['places', 'Places'], ['ask', 'Ask'], ['radar', 'Radar']] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
           <div className="ctl-scroll">
             {tab === 'radio' && <RadioFeed code={snap.code} />}
             {tab === 'channel' && <Channel snap={snap} now={now} act={act} />}
+            {tab === 'places' && <Places snap={snap} act={act} onPlace={(name) => { setDraft(null); setMoving(false); setPlacing(name); }} />}
             {tab === 'ask' && <AskBox snap={snap} />}
             {tab === 'radar' && <Radar snap={snap} />}
             {tab === 'units' && (
@@ -593,20 +615,76 @@ const SUITS: Record<UnitKind, Need[]> = {
   boat: ['boat', 'rescue'],
   airlift: ['airlift'],
   fire: ['fire'],
-  supply: ['food', 'water', 'blankets', 'medicine', 'oxygen', 'shelter', 'wheelchair'],
-  team: ['rescue', 'wheelchair', 'stretcher', 'medical', 'medicine'],
+  supply: ['repair', 'food', 'water', 'blankets', 'medicine', 'oxygen', 'shelter', 'wheelchair'],
+  team: ['security', 'crowd', 'rescue', 'wheelchair', 'stretcher', 'medical', 'medicine'],
 };
 const dist = (a: Unit, i: Incident) => Math.hypot(a.pos.lat - i.loc.lat, a.pos.lng - i.loc.lng);
 
-function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; now: number; act: (a: Record<string, unknown>) => void }) {
+type Act = (a: Record<string, unknown>) => void;
+
+// ---------- places ----------
+
+const SOURCE: Record<Snapshot['places'][number]['source'], string> = { scenario: 'Set up with the operation', map: 'From the map', officer: 'Set by you', heard: 'Heard on the radio, position approximate' };
+const LOOKING: Record<Snapshot['mapPlaces'], string> = {
+  none: '', looking: 'Looking on the map…', found: '', empty: 'The map has no named places in this zone. Places are added as people say them.',
+  failed: 'The map service did not answer. Places are added as people say them; try again later.',
+};
+
+function Places({ snap, act, onPlace }: { snap: Snapshot; act: Act; onPlace: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const order = { heard: 0, officer: 1, scenario: 2, map: 3 };
+  return (
+    <>
+      <form className="say" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onPlace(name.trim()); setName(''); }}>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Gate A, Main stage, Pump 3…" aria-label="Name of a place" />
+        <button className="pbtn dark small" disabled={!name.trim()}>Add on map</button>
+      </form>
+      <div className="row pl-find">
+        <button className="pbtn soft small" disabled={snap.mapPlaces === 'looking'} onClick={() => act({ type: 'findPlaces' })}>Find places on the map</button>
+        <small role="status">{LOOKING[snap.mapPlaces]}</small>
+      </div>
+      {snap.places.length === 0 && <p className="empty">No places yet. Say &ldquo;Gate A&rdquo; on the radio and it appears here.</p>}
+      {[...snap.places].sort((a, b) => order[a.source] - order[b.source] || a.name.localeCompare(b.name)).map((p) => (
+        <div key={p.name} className="unit">
+          <span className="u-name"><b>{p.name}</b><small>{SOURCE[p.source]}</small></span>
+          <button className={`pbtn ${p.source === 'heard' ? 'dark' : 'ghost'} small`} onClick={() => onPlace(p.name)}>{p.source === 'heard' ? 'Set position' : 'Move'}</button>
+          <button className="pbtn ghost small" aria-label={`Remove ${p.name}`} onClick={() => act({ type: 'removePlace', name: p.name })}>Remove</button>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function ResolvedCard({ inc, now, act }: { inc: Incident; now: number; act: Act }) {
+  const end = inc.updates.findLast((u) => u.kind === 'resolved');
+  return (
+    <article className="card done">
+      <div className="row">
+        <span className="badge ok">Resolved</span>
+        <h3>{inc.title}</h3>
+        <span className="grow" />
+        {end && <small>{ago(end.at, now)}</small>}
+      </div>
+      <p className="c-place">{placeName(inc)}</p>
+      {end && <p className="c-last"><b>{end.from}</b> {end.english ?? end.text}</p>}
+      <div className="row dispatch">
+        <span className="grow" />
+        <button className="pbtn soft small" onClick={() => act({ type: 'reopen', incidentId: inc.id })}>Reopen</button>
+      </div>
+    </article>
+  );
+}
+
+function IncidentCard({ inc, snap, now, act, onPlace }: { inc: Incident; snap: Snapshot; now: number; act: Act; onPlace?: () => void }) {
   const f = inc.fields;
   const reports = snap.reports.filter((r) => r.incidentId === inc.id);
   const dups = snap.incidents.filter((i) => i.dupOf === inc.id);
+  const last = inc.updates.at(-1);
   const here = snap.dispatches.filter((d) => d.incidentId === inc.id);
   const unitName = (id: string) => snap.units.find((u) => u.id === id)?.name ?? id;
 
   // free units, best match for the needs first, then nearest
-  const fits = (u: Unit) => (SUITS[u.kind].some((n) => f.needs.includes(n)) ? 0 : 1);
+  const fits = (u: Unit) => (f.needs.some((n) => u.name.toLowerCase().includes(n)) ? -1 : SUITS[u.kind].some((n) => f.needs.includes(n)) ? 0 : 1);
   const free = snap.units.filter((u) => u.status === 'idle').sort((a, b) => fits(a) - fits(b) || dist(a, inc) - dist(b, inc));
   const [unitId, setUnitId] = useState('');
   const pick = free.some((u) => u.id === unitId) ? unitId : free[0]?.id ?? '';
@@ -615,11 +693,24 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
     <article className={`card p${inc.priority}`}>
       <div className="row">
         <span className={`badge p${inc.priority}`}>P{inc.priority}</span>
-        <h3>{placeName(inc)}</h3>
-        {inc.located && <small>{inc.loc.lat.toFixed(4)}, {inc.loc.lng.toFixed(4)}</small>}
+        <h3>{inc.title}</h3>
         <span className="grow" />
         <small>{ago(inc.createdAt, now)}</small>
       </div>
+      <p className="c-place">
+        {placeName(inc)}
+        {inc.warning && <span className="chip c-warn">Warning</span>}
+        {inProgress(inc, snap) && <span className="chip c-active">In progress</span>}
+        {onPlace && <button className="c-set" onClick={onPlace}>Approximate, set position</button>}
+      </p>
+      {last && <p className="c-last"><b>{last.from}</b> {last.english ?? last.text} <small>{ago(last.at, now)}</small></p>}
+      {inc.maybe && (
+        <div className="c-maybe">
+          <p><b>Is this one over?</b> {inc.maybe.from}: &ldquo;{inc.maybe.text}&rdquo;</p>
+          <button className="pbtn dark small" onClick={() => act({ type: 'resolve', incidentId: inc.id })}>Yes, resolved</button>
+          <button className="pbtn soft small" onClick={() => act({ type: 'notOver', incidentId: inc.id })}>No</button>
+        </div>
+      )}
       <div className="chips">
         {f.people != null && <span className="chip">{f.people} people</span>}
         {f.families != null && <span className="chip">{f.families} families</span>}
@@ -636,7 +727,7 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
 
       {dups.length > 0 && (
         <div className="dups">
-          <div className="dups-h">Likely duplicates ({dups.length}) — confirm each merge</div>
+          <div className="dups-h">Also reported by {dups.length} more. Same thing?</div>
           {dups.map((d) => (
             <div key={d.id} className="dup">
               <ul>{snap.reports.filter((r) => r.incidentId === d.id).map((r) => <ReportLine key={r.id} r={r} now={now} />)}</ul>
@@ -657,7 +748,7 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
         {free.length > 0 ? (
           <>
             <select value={pick} onChange={(e) => setUnitId(e.target.value)} aria-label="Unit to dispatch">
-              {free.map((u) => <option key={u.id} value={u.id}>{u.name}{fits(u) === 0 ? ' (best match)' : ''}</option>)}
+              {free.map((u) => <option key={u.id} value={u.id}>{u.name}{fits(u) < 1 ? ' (good match)' : ''}</option>)}
             </select>
             <button className="pbtn dark small" onClick={() => act({ type: 'dispatch', incidentId: inc.id, unitId: pick })}>Dispatch</button>
           </>

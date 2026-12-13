@@ -11,8 +11,8 @@ export default function Test() {
     <div className="lp">
       <section className="lp-hero" style={{ paddingBottom: 80 }}>
         <p className="lp-eyebrow">Test page · hero animation</p>
-        <h1 className="lp-h1"><span>Your teams talk.</span> <em>VoiceOS listens.</em></h1>
-        <p className="lp-sub">Anyone on the ground speaks in their own language. VoiceOS turns it into a task, the organiser approves, and the agent makes the call and confirms it on the dashboard.</p>
+        <h1 className="lp-h1"><span>Your teams talk.</span> <em>VoiceLinkOS listens.</em></h1>
+        <p className="lp-sub">Anyone on the ground speaks in their own language. VoiceLinkOS turns it into a task, the organiser approves, and the agent makes the call and confirms it on the dashboard.</p>
         <RadioScene />
         <Ribbon />
       </section>

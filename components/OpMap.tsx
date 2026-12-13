@@ -21,7 +21,7 @@ function incidentTip(i: Incident, snap: Snapshot) {
   // who asked, and their own words
   const said = snap.reports.filter((r) => i.reportIds.includes(r.id)).slice(-3)
     .map((r) => `<br><i>${esc(r.from)}:</i> “${esc(r.transcript.length > 90 ? r.transcript.slice(0, 90) + '…' : r.transcript)}”`).join('');
-  return `<b>P${i.priority} · ${esc(placeName(i))}</b>${counts ? `<br>${counts}` : ''}${needs ? `<br><b>Needs:</b> ${esc(needs)}` : ''}${said}<br><small>${i.located ? `${i.loc.lat.toFixed(4)}, ${i.loc.lng.toFixed(4)} · ` : ''}${i.reportIds.length} report${i.reportIds.length > 1 ? 's' : ''}</small>`;
+  return `<b>${esc(i.title)}</b><br>P${i.priority} · ${esc(placeName(i))}${counts ? `<br>${counts}` : ''}${needs ? `<br><b>Needs:</b> ${esc(needs)}` : ''}${said}<br><small>${i.located ? `${i.loc.lat.toFixed(4)}, ${i.loc.lng.toFixed(4)} · ` : ''}${i.reportIds.length} report${i.reportIds.length > 1 ? 's' : ''}</small>`;
 }
 
 /** `onPick`: when set, the next click on the map reports its position (used to move the zone). */
@@ -103,9 +103,16 @@ export default function OpMap({ snap, onPick, draft }: { snap: Snapshot; onPick?
     const icon = (html: string, cls: string, size: number) =>
       L.divIcon({ html, className: `mk ${cls}`, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
 
+    // places with something open stand out; a name without a position is drawn as a guess
+    const busy = new Map<string, number>();
+    for (const i of snap.incidents)
+      if (i.status === 'open' && !i.dupOf && i.fields.landmark) busy.set(i.fields.landmark, Math.min(i.priority, busy.get(i.fields.landmark) ?? 4));
+
     for (const p of snap.places) {
-      L.marker([p.at.lat, p.at.lng], { icon: icon(p.state === 'blocked' ? '✕' : '', `place ${p.state}`, p.state === 'blocked' ? 20 : 10), interactive: true, zIndexOffset: -500 })
-        .bindTooltip(esc(p.name), { permanent: true, direction: 'bottom', className: `place-label ${p.state}`, offset: [0, 4] })
+      const guess = p.source === 'heard';
+      const open = busy.get(p.name);
+      L.marker([p.at.lat, p.at.lng], { icon: icon(p.state === 'blocked' ? '✕' : '', `place ${p.state}${guess ? ' guess' : ''}${open ? ` busy p${open}` : ''}`, p.state === 'blocked' ? 20 : guess || open ? 16 : 10), interactive: true, zIndexOffset: -500 })
+        .bindTooltip(esc(p.name) + (guess ? ' <i>approximate</i>' : ''), { permanent: p.source !== 'map' || !!open, direction: 'bottom', className: `place-label ${p.state}`, offset: [0, 4] })
         .addTo(g);
     }
 

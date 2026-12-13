@@ -1,4 +1,4 @@
-/* VoiceOS app dashboards: sidebar + flat cards on a pale page (after Sarvam Creative). */
+/* VoiceLinkOS app dashboards: sidebar + flat cards on a pale page (after Sarvam Creative). */
 .os { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; background: #f7f7f8; color: var(--text); --ac: #1d4ed8; }
 .os h1, .os h2, .os h3 { text-transform: none; margin: 0; color: var(--text); }
 .os a:hover { text-decoration: none; }

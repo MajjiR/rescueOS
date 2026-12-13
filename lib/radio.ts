@@ -4,7 +4,7 @@
 // and a stage that cannot run says so instead of pretending it did.
 import { createHash, randomBytes } from 'node:crypto';
 import { dbOn, pool, ready } from './db';
-import { hasOp, say, withOp } from './store';
+import { contextOf, hasOp, say, withOp } from './store';
 import { sarvamOn, speechToText, toEnglish, understand } from './sarvam';
 import type { Fields, Lang } from './types';
 
@@ -39,6 +39,7 @@ export type Transmission = {
   isReport: boolean | null;
   understoodBy: 'sarvam' | 'rules' | null;
   incidentId: string | null;
+  outcome: 'resolved' | 'update' | null; // what it did to something already open
   error: string | null;
   /** the words the radio listener sent with it, if any */
   heard?: Heard;
@@ -142,7 +143,7 @@ export async function receive(code: string, raw: Buffer, rawType: string, source
   const tx: Transmission = {
     id, code, at: Date.now(), source, bytes: raw.length, stage: 'cleaning',
     clean: { status: 'pending' }, transcript: null, transcriptBy: null, english: null, lang,
-    fields: null, isReport: null, understoodBy: null, incidentId: null, error: null,
+    fields: null, isReport: null, understoodBy: null, incidentId: null, outcome: null, error: null,
   };
   if (heard) {
     tx.clean = { status: 'unavailable', error: 'Not needed: the radio listener transcribed the original recording.' };
@@ -223,7 +224,8 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   tx.transcript = text;
   tx.lang = lang;
   await save(tx);
-  const u = await understand(text);
+  const before = await withOp(tx.code, contextOf);
+  const u = await understand(text, before?.result);
   tx.fields = u.fields;
   tx.isReport = u.isReport;
   tx.understoodBy = u.source;
@@ -231,15 +233,20 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   if (/[^\u0000-\u024F\u2000-\u206F]/.test(text)) tx.english = await toEnglish(text).catch(() => null);
 
   const clientId = `radio-${tx.id}`;
-  const done = await withOp(tx.code, (op) => {
+  const at = Date.now();
+  const done = await withOp(tx.code, (op): Pick<Transmission, 'incidentId' | 'outcome'> => {
     say(op, {
       clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
-      kind: u.isReport ? 'report' : 'talk', fields: u.isReport ? u.fields : undefined,
+      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english,
     });
-    return op.reports.find((r) => r.clientId === clientId)?.incidentId ?? null;
+    const filed = op.reports.find((r) => r.clientId === clientId)?.incidentId;
+    if (filed) return { incidentId: filed, outcome: null };
+    const i = op.incidents.find((x) => x.updates.some((y) => y.from === `Radio (${tx.source})` && y.text === text && y.at >= at));
+    const last = i?.updates.at(-1);
+    return i && last && last.kind !== 'reopened' ? { incidentId: i.id, outcome: last.kind } : { incidentId: null, outcome: null };
   });
   if (!done) return fail(tx, 'The operation no longer exists.');
-  tx.incidentId = done.result;
+  Object.assign(tx, done.result);
   tx.stage = 'done';
   await save(tx);
 }

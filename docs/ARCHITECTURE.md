@@ -489,6 +489,10 @@ and 12 seconds for understanding (`call()` in `lib/sarvam.ts`).
 
 ### The server restarts
 
+With `DATABASE_HOST` or `DATABASE_URL` set, operations are kept in Postgres
+(`lib/db.ts`) and survive a restart. The rest of this section is about running
+without a database.
+
 All operations are in a `Map` on `globalThis` in `lib/store.ts`. A restart
 clears every operation, report and message. The command centre then shows
 "No rescue operation with code ... The server may have restarted", and phones

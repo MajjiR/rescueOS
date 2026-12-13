@@ -58,7 +58,7 @@ export default function Dongle3D() {
   const s = STAGES[stage];
 
   return (
-    <section ref={ref} className="d3" id="module" aria-label="The VoiceOS radio module">
+    <section ref={ref} className="d3" id="module" aria-label="The VoiceLinkOS radio module">
       <div className="d3-stick">
         <div className="d3-copy">
           <div key={stage} className="d3-txt">
@@ -79,7 +79,7 @@ export default function Dongle3D() {
             <Box cls="d3-chip" w={62} h={10} d={62} at={`translate3d(16px, ${-8 - e * 30}px, 0)`} top={<span>SDR</span>} />
             <Box cls="d3-chip d3-chip2" w={34} h={8} d={28} at={`translate3d(-74px, ${-7 - e * 20}px, 18px)`} />
             <Box cls="d3-shell d3-lid" w={300} h={16} d={104} at={`translate3d(0, ${-12 - e * 120}px, 0)`}
-              top={<div className="d3-brand"><b>VoiceOS</b><small>SDR · 16 CH</small><i /></div>} />
+              top={<div className="d3-brand"><b>VoiceLinkOS</b><small>SDR · 16 CH</small><i /></div>} />
             <Box cls="d3-usb" w={56} h={20} d={50} at={`translate3d(${-178 - e * 44}px, 0, 0)`} />
             <Box cls="d3-sma" w={22} h={22} d={22} at={`translate3d(${161 + e * 40}px, 0, 0)`} />
             <Box cls="d3-ant" w={12} h={150} d={12} at={`translate3d(${176 + e * 64}px, ${-80 - e * 30}px, 0) rotateZ(10deg)`} />

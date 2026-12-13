@@ -32,9 +32,9 @@ export default function CreateAgent({ onSave, apiKey, origin }: { onSave: (a: My
   const units = a.units.split(',').map((u) => u.trim()).filter(Boolean);
 
   const config = useMemo(() => JSON.stringify({ slug, name: a.name, who: a.who, channels: a.channels, languages: a.langs, units, approver: a.approver, actions: a.actions, approval: 'required' }, null, 2), [a, slug, units]);
-  const sdk = `import { VoiceOS } from '@voiceos/sdk';
+  const sdk = `import { VoiceLinkOS } from '@voicelinkos/sdk';
 
-const vos = new VoiceOS({ apiKey: '${apiKey.slice(0, 10)}…', baseUrl: '${origin}' });
+const vos = new VoiceLinkOS({ apiKey: '${apiKey.slice(0, 10)}…', baseUrl: '${origin}' });
 
 // a ${a.channels[0]?.toLowerCase() ?? 'voice'} report comes in
 await vos.report('${slug.toUpperCase().slice(0, 6)}', ${JSON.stringify(tpl.sample)}, '${units[0] ?? 'Team'}');

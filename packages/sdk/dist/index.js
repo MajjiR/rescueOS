@@ -1,13 +1,13 @@
-// @voiceos/sdk: a tiny client for VoiceOS. It speaks the same MCP tools that
+// @voicelinkos/sdk: a tiny client for VoiceLinkOS. It speaks the same MCP tools that
 // Claude, ChatGPT, Gemini and Grok use, so an app and an agent see the same data.
-export class VoiceOS {
+export class VoiceLinkOS {
     url;
     key;
     f;
     n = 0;
     constructor(o) {
         if (!o?.apiKey)
-            throw new Error('VoiceOS: apiKey is required (sign in to the console to get one)');
+            throw new Error('VoiceLinkOS: apiKey is required (sign in to the console to get one)');
         this.key = o.apiKey;
         this.url = (o.baseUrl ?? 'https://voiceos.trulx.in').replace(/\/$/, '') + '/api/mcp';
         this.f = o.fetch ?? ((input, init) => fetch(input, init)); // unbound fetch throws "Illegal invocation" in browsers
@@ -20,14 +20,14 @@ export class VoiceOS {
         });
         const j = await res.json();
         if (j.error)
-            throw new Error(`VoiceOS: ${j.error.message}`);
+            throw new Error(`VoiceLinkOS: ${j.error.message}`);
         return j.result;
     }
     async tool(name, args = {}) {
         const r = await this.rpc('tools/call', { name, arguments: args });
         const t = r.content.map((c) => c.text).join('\n');
         if (r.isError)
-            throw new Error(`VoiceOS: ${t}`);
+            throw new Error(`VoiceLinkOS: ${t}`);
         try {
             return JSON.parse(t);
         }
@@ -35,7 +35,7 @@ export class VoiceOS {
             return t;
         }
     }
-    /** The agent apps available on VoiceOS. */
+    /** The agent apps available on VoiceLinkOS. */
     apps() { return this.tool('list_apps'); }
     /** Live operations and their join codes. */
     operations() { return this.tool('list_operations'); }
@@ -46,4 +46,4 @@ export class VoiceOS {
     /** The raw MCP tool list, for building your own agent. */
     tools() { return this.rpc('tools/list', {}); }
 }
-export default VoiceOS;
+export default VoiceLinkOS;

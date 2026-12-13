@@ -1,4 +1,4 @@
-// The VoiceOS app registry. Each "OS" is an agent that turns spoken reports
+// The VoiceLinkOS app registry. Each "OS" is an agent that turns spoken reports
 // into structured, reviewable work for one kind of operation. RescueOS is the
 // live one (it has its own full dashboard at /rescue); the others are
 // prototype dashboards that play a scripted, clearly labelled simulation.

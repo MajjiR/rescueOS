@@ -4,14 +4,15 @@ import type { AckStatus, FieldKey, Fields, Lang, Need, Urgency } from './types';
 export const LANG_NAME: Record<Lang, string> = { te: 'తెలుగు', hi: 'हिंदी', en: 'English' };
 
 export const NEED_LABEL: Record<Lang, Record<Need, string>> = {
-  en: { rescue: 'rescue', medical: 'medical help', ambulance: 'ambulance', stretcher: 'stretcher', wheelchair: 'wheelchair', medicine: 'medicine', oxygen: 'oxygen', food: 'food', water: 'water', boat: 'boat', shelter: 'shelter', blankets: 'blankets', fire: 'fire crew', airlift: 'airlift' },
-  hi: { rescue: 'बचाव', medical: 'मेडिकल मदद', ambulance: 'एम्बुलेंस', stretcher: 'स्ट्रेचर', wheelchair: 'व्हीलचेयर', medicine: 'दवा', oxygen: 'ऑक्सीजन', food: 'खाना', water: 'पानी', boat: 'नाव', shelter: 'आश्रय', blankets: 'कंबल', fire: 'दमकल', airlift: 'हेलीकॉप्टर' },
-  te: { rescue: 'రక్షణ', medical: 'వైద్యం', ambulance: 'అంబులెన్స్', stretcher: 'స్ట్రెచర్', wheelchair: 'వీల్ చైర్', medicine: 'మందులు', oxygen: 'ఆక్సిజన్', food: 'ఆహారం', water: 'నీళ్లు', boat: 'పడవ', shelter: 'ఆశ్రయం', blankets: 'దుప్పట్లు', fire: 'అగ్నిమాపక దళం', airlift: 'హెలికాప్టర్' },
+  en: { rescue: 'rescue', medical: 'medical help', ambulance: 'ambulance', stretcher: 'stretcher', wheelchair: 'wheelchair', medicine: 'medicine', oxygen: 'oxygen', food: 'food', water: 'water', boat: 'boat', shelter: 'shelter', blankets: 'blankets', fire: 'fire crew', airlift: 'airlift', security: 'security', crowd: 'crowd control', repair: 'repair' },
+  hi: { rescue: 'बचाव', medical: 'मेडिकल मदद', ambulance: 'एम्बुलेंस', stretcher: 'स्ट्रेचर', wheelchair: 'व्हीलचेयर', medicine: 'दवा', oxygen: 'ऑक्सीजन', food: 'खाना', water: 'पानी', boat: 'नाव', shelter: 'आश्रय', blankets: 'कंबल', fire: 'दमकल', airlift: 'हेलीकॉप्टर', security: 'सुरक्षा', crowd: 'भीड़ नियंत्रण', repair: 'मरम्मत' },
+  te: { rescue: 'రక్షణ', medical: 'వైద్యం', ambulance: 'అంబులెన్స్', stretcher: 'స్ట్రెచర్', wheelchair: 'వీల్ చైర్', medicine: 'మందులు', oxygen: 'ఆక్సిజన్', food: 'ఆహారం', water: 'నీళ్లు', boat: 'పడవ', shelter: 'ఆశ్రయం', blankets: 'దుప్పట్లు', fire: 'అగ్నిమాపక దళం', airlift: 'హెలికాప్టర్', security: 'భద్రత', crowd: 'రద్దీ నియంత్రణ', repair: 'మరమ్మతు' },
 };
 
 export const NEED_ICON: Record<Need, string> = {
   rescue: '🆘', medical: '🩺', ambulance: '🚑', stretcher: '🛏', wheelchair: '♿', medicine: '💊', oxygen: '🫁',
   food: '🍱', water: '💧', boat: '🚤', shelter: '⛺', blankets: '🧣', fire: '🔥', airlift: '🚁',
+  security: '🛡', crowd: '👥', repair: '🔧',
 };
 
 const UNIT: Partial<Record<Need, Record<Lang, string>>> = {

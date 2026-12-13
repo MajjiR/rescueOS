@@ -6,7 +6,7 @@ import { COOKIE, readSession } from '@/lib/auth';
 import LoginForm from './LoginForm';
 import '../auth.css';
 
-export const metadata: Metadata = { title: 'Sign in · VoiceOS' };
+export const metadata: Metadata = { title: 'Sign in · VoiceLinkOS' };
 
 const AGENTS = [
   ['Claude', '#d97757'], ['ChatGPT', '#10a37f'], ['Gemini', '#4c7bf4'], ['Grok', '#111111'], ['Cursor', '#6b6b6b'], ['Your agent', '#7c3aed'],
@@ -18,7 +18,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="au">
       <section className="au-art">
-        <a className="au-logo" href="/"><VoiceMark size={22} />VoiceOS</a>
+        <a className="au-logo" href="/"><VoiceMark size={22} />VoiceLinkOS</a>
         <div className="au-stage">
           <div className="au-core"><VoiceMark size={34} variant="intro" /><small>MCP</small></div>
           {AGENTS.map(([n, c], i) => (

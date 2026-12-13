@@ -3,6 +3,7 @@ export type Lang = 'en' | 'hi' | 'te';
 export const NEEDS = [
   'rescue', 'medical', 'ambulance', 'stretcher', 'wheelchair', 'medicine', 'oxygen',
   'food', 'water', 'boat', 'shelter', 'blankets', 'fire', 'airlift',
+  'security', 'crowd', 'repair',
 ] as const;
 export type Need = (typeof NEEDS)[number];
 
@@ -18,13 +19,24 @@ export type Fields = {
   qty: Partial<Record<Need, number>>; // "10 litres of water", "two stretchers"
   blocked: string[];
   urgency: Urgency;
+  task?: string | null; // a short headline, when the model gave one: "Send a medical team"
+  warning?: boolean; // a danger to know about, not only a request
 };
+
+/** What a message does: opens something, reports progress, closes it, or none of these. */
+export type Intent = 'report' | 'update' | 'resolved' | 'talk';
+
+/** Something that happened to an incident after it was reported. */
+export type Update = { at: number; from: string; text: string; english?: string | null; kind: 'update' | 'resolved' | 'reopened' };
+
+/** Where a name is on the map. "heard": somebody said it, nobody has said where it is yet. */
+export type PlaceSource = 'scenario' | 'map' | 'officer' | 'heard';
 
 export type LatLng = { lat: number; lng: number };
 export type Role = 'responder' | 'volunteer' | 'victim' | 'officer' | 'system';
 export type AckStatus = 'dispatched' | 'received' | 'on the way' | 'reached' | 'done';
 export type UnitKind = 'team' | 'boat' | 'ambulance' | 'airlift' | 'fire' | 'supply';
-export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic';
+export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic' | 'crowd' | 'medical' | 'mining' | 'police';
 
 /** Everything said in an operation lands in the channel. */
 export type Message = {
@@ -69,6 +81,10 @@ export type Incident = {
   dupOf: string | null; // likely duplicate of this incident, waiting for the officer
   status: 'open' | 'resolved';
   createdAt: number;
+  title: string;
+  warning: boolean;
+  updates: Update[];
+  maybe: { from: string; text: string } | null; // may have been reported over; the officer decides
 };
 
 export type Unit = {
@@ -111,7 +127,8 @@ export type Snapshot = {
   units: Unit[];
   messages: Message[];
   members: Member[];
-  places: { name: string; at: LatLng; state: 'blocked' | 'reported' | 'unchecked' }[];
+  places: { name: string; at: LatLng; state: 'blocked' | 'reported' | 'unchecked'; source: PlaceSource }[];
+  mapPlaces: 'none' | 'looking' | 'found' | 'empty' | 'failed'; // looking for places on OpenStreetMap
   counters: {
     critical: number;
     people: number;
@@ -143,4 +160,7 @@ export type SayInput = {
   kind: 'report' | 'talk';
   fields?: Fields; // present for a confirmed report
   corrections?: string[];
+  intent?: Intent; // how the server read it; phones leave it out
+  itemId?: string | null; // the open incident it is about
+  english?: string | null;
 };

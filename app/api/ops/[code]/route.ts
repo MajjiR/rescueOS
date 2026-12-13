@@ -1,32 +1,39 @@
-import { ack, broadcast, dispatch, keepSeparate, merge, presence, resolve, say, setSim, setZone, snapshot, withOp } from '@/lib/store';
-import { translateMissing } from '@/lib/sarvam';
-import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
+import { after } from 'next/server';
+import { placesOnMap } from '@/lib/osm';
+import { ack, addMapPlaces, broadcast, contextOf, dispatch, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot, withOp } from '@/lib/store';
+import { translateMissing, understand, type Understood } from '@/lib/sarvam';
+import type { AckStatus, LatLng, Role, SayInput, Zone } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120; // translation and the map lookup run after the answer
 
 type Ctx = { params: Promise<{ code: string }> };
 
 type Action =
   | ({ type: 'say' } & SayInput)
   | { type: 'presence'; name: string; role: Role; unitId: string | null; pos: LatLng | null }
-  | { type: 'merge' | 'separate' | 'resolve'; incidentId: string }
+  | { type: 'merge' | 'separate' | 'resolve' | 'reopen' | 'notOver'; incidentId: string }
   | { type: 'dispatch'; incidentId: string; unitId: string }
   | { type: 'ack'; unitId: string; status: AckStatus; by: string }
   | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
+  | { type: 'place'; name: string; at: LatLng }
+  | { type: 'removePlace'; name: string }
+  | { type: 'findPlaces' }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
   | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
 const ACKS = ['received', 'on the way', 'reached', 'done'];
 const proto = (req: Request) => req.headers.get('x-forwarded-proto') ?? new URL(req.url).protocol.replace(':', '');
-const notFound = () => Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
+const notFound = () => Response.json({ error: 'No operation with this code' }, { status: 404 });
 
 /** The live picture of one operation. */
 export async function GET(req: Request, { params }: Ctx) {
   // the snapshot advances any running simulation, so it is saved like a change
   const done = await withOp((await params).code, (op) => snapshot(op, req.headers.get('host'), proto(req)));
   if (!done) return notFound();
-  translateMissing(done.result.code, done.result.messages, done.result.reports, saveEnglish);
-  return Response.json(done.result);
+  const snap = done.result;
+  after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
+  return Response.json(snap);
 }
 
 /** Background translations land after the response, so they are saved separately. */
@@ -41,12 +48,25 @@ const saveEnglish = (code: string, messageId: string, reportId: string | null, e
 /** Everything that changes an operation. Replies with the new picture. */
 export async function POST(req: Request, { params }: Ctx) {
   const a = (await req.json().catch(() => null)) as Action | null;
-  const done = await withOp((await params).code, (op) => {
+  const code = (await params).code;
+
+  // How a message is read is decided here, not by the phone. It may follow up something open
+  // without naming the place, which only makes sense next to the open actions. The model is
+  // asked before the operation is locked, so a slow answer holds nobody up.
+  let follows: Understood | null = null;
+  if (a?.type === 'say' && a.kind === 'talk' && typeof a.text === 'string') {
+    const context = (await withOp(code, contextOf))?.result;
+    const u = context?.open.length ? await understand(a.text, context) : null;
+    if (u?.intent === 'resolved' || u?.intent === 'update') follows = u;
+  }
+
+  let lookup: Zone | null = null;
+  const done = await withOp(code, (op) => {
   let ok = true;
   switch (a?.type) {
     case 'say':
       if (!a.clientId || typeof a.text !== 'string' || !a.from) ok = false;
-      else say(op, a);
+      else say(op, { ...a, intent: follows?.intent, itemId: follows?.itemId, ...(follows ? { fields: follows.fields } : {}), english: undefined });
       break;
     case 'presence':
       presence(op, a);
@@ -59,6 +79,23 @@ export async function POST(req: Request, { params }: Ctx) {
       break;
     case 'resolve':
       ok = resolve(op, a.incidentId);
+      break;
+    case 'reopen':
+      ok = reopen(op, a.incidentId);
+      break;
+    case 'notOver':
+      ok = notOver(op, a.incidentId);
+      break;
+    case 'place':
+      ok = setPlace(op, a.name, a.at);
+      break;
+    case 'removePlace':
+      ok = removePlace(op, a.name);
+      break;
+    case 'findPlaces':
+      if (op.mapPlaces === 'looking') break;
+      op.mapPlaces = 'looking';
+      lookup = op.zone;
       break;
     case 'dispatch':
       ok = dispatch(op, a.incidentId, a.unitId);
@@ -82,6 +119,11 @@ export async function POST(req: Request, { params }: Ctx) {
   });
   if (!done) return notFound();
   const { ok, snap } = done.result;
-  translateMissing(snap.code, snap.messages, snap.reports, saveEnglish);
+  after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
+  const zone = lookup as Zone | null;
+  if (zone) after(async () => {
+    const found = await placesOnMap(zone);
+    await withOp(code, (op) => addMapPlaces(op, found));
+  });
   return Response.json({ ok, snap }, { status: ok ? 200 : 400 });
 }

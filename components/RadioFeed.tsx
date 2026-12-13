@@ -95,8 +95,7 @@ export default function RadioFeed({ code }: { code: string }) {
         <div className="rf-empty">
           <div className="rf-pulse" />
           <b>Listening for the radio</b>
-          <p>Recordings from the walkie-talkie gateway appear here as they arrive.</p>
-          <code>POST /api/radio/{code}</code>
+          <p>To connect the walkie-talkies, open the listener&apos;s Radio setup and enter this page&apos;s address and the code <b className="rf-code">{code}</b>.</p>
         </div>
       ) : (
         list.map((t) => <Tx key={t.id} t={t} code={code} reload={load} />)
@@ -124,8 +123,10 @@ function Tx({ t, code, reload }: { t: Transmission; code: string; reload: () => 
     t.stage === 'failed' ? { cls: 'bad', label: 'Failed' }
     : t.stage === 'awaiting-text' ? { cls: 'warn', label: 'Needs words' }
     : working ? { cls: 'live', label: STEPS[p.done] ?? 'Working' }
-    : t.incidentId ? { cls: 'good', label: 'Filed as incident' }
-    : { cls: 'mute', label: 'Heard · not a report' };
+    : t.outcome === 'resolved' ? { cls: 'good', label: 'Resolved it' }
+    : t.outcome === 'update' ? { cls: 'mute', label: 'Update' }
+    : t.incidentId ? { cls: 'live', label: 'New action' }
+    : { cls: 'mute', label: 'Heard · no action' };
 
   return (
     <article className={`rx ${status.cls}`}>

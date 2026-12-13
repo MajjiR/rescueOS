@@ -1,5 +1,5 @@
-// VoiceOS MCP server (streamable HTTP, JSON responses). Any MCP-capable agent
-// (Claude, ChatGPT, Gemini, Grok, Cursor...) connects here with its VoiceOS key.
+// VoiceLinkOS MCP server (streamable HTTP, JSON responses). Any MCP-capable agent
+// (Claude, ChatGPT, Gemini, Grok, Cursor...) connects here with its VoiceLinkOS key.
 // Reports filed here go through the same understanding step as the radio and still
 // wait for an officer: nothing is dispatched by an agent.
 import { origin } from '@/lib/oauth';
@@ -11,7 +11,7 @@ import { understand } from '@/lib/sarvam';
 export const dynamic = 'force-dynamic';
 
 const TOOLS = [
-  { name: 'list_apps', description: 'List the VoiceOS agent apps (RescueOS, PoliceOS, FireOS, EventOS, IndustryOS, MineOS).', inputSchema: { type: 'object', properties: {} } },
+  { name: 'list_apps', description: 'List the VoiceLinkOS agent apps (RescueOS, PoliceOS, FireOS, EventOS, IndustryOS, MineOS).', inputSchema: { type: 'object', properties: {} } },
   { name: 'list_operations', description: 'List live RescueOS operations with their join codes and counts.', inputSchema: { type: 'object', properties: {} } },
   { name: 'get_incidents', description: 'Get the open incidents of a RescueOS operation, highest priority first.', inputSchema: { type: 'object', properties: { code: { type: 'string', description: 'Operation join code' } }, required: ['code'] } },
   { name: 'file_report', description: 'File a spoken or written field report into an operation. It is understood and queued for an officer to review; nothing is dispatched automatically.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, text: { type: 'string', description: 'What was said, in Telugu, Hindi or English' }, from: { type: 'string', description: 'Who reported it' } }, required: ['code', 'text'] } },
@@ -44,12 +44,12 @@ export async function POST(req: Request) {
   // header for most clients; ?key= for clients that only take a URL (ChatGPT connectors, xAI)
   const who = readKey(req.headers.get('authorization')) ?? readKey(new URL(req.url).searchParams.get('key'));
   const msg = await req.json().catch(() => null);
-  if (!who) return err(msg?.id ?? null, -32001, 'Sign in to VoiceOS to connect.', 401, { 'www-authenticate': `Bearer resource_metadata="${origin(req)}/.well-known/oauth-protected-resource"` });
+  if (!who) return err(msg?.id ?? null, -32001, 'Sign in to VoiceLinkOS to connect.', 401, { 'www-authenticate': `Bearer resource_metadata="${origin(req)}/.well-known/oauth-protected-resource"` });
   if (!msg || msg.jsonrpc !== '2.0') return err(null, -32600, 'Invalid request', 400);
   if (msg.id === undefined) return new Response(null, { status: 202 }); // notification
   switch (msg.method) {
     case 'initialize':
-      return ok(msg.id, { protocolVersion: msg.params?.protocolVersion ?? '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'voiceos', version: '0.1.0' } });
+      return ok(msg.id, { protocolVersion: msg.params?.protocolVersion ?? '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'voicelinkos', version: '0.1.0' } });
     case 'ping': return ok(msg.id, {});
     case 'tools/list': return ok(msg.id, { tools: TOOLS });
     case 'tools/call': return ok(msg.id, await call(msg.params?.name, msg.params?.arguments ?? {}, who));
@@ -57,4 +57,4 @@ export async function POST(req: Request) {
   }
 }
 
-export const GET = () => new Response('VoiceOS MCP endpoint. POST JSON-RPC with Authorization: Bearer <VoiceOS key>.', { status: 405 });
+export const GET = () => new Response('VoiceLinkOS MCP endpoint. POST JSON-RPC with Authorization: Bearer <VoiceLinkOS key>.', { status: 405 });

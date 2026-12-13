@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { COOKIE, readSession } from '@/lib/auth';
 import { issueCode, readClient } from '@/lib/oauth';
 
-// The consent form posts here (same-origin, needs the VoiceOS session cookie).
+// The consent form posts here (same-origin, needs the VoiceLinkOS session cookie).
 export async function POST(req: Request) {
   const f = await req.formData();
   const g = (k: string) => String(f.get(k) ?? '');
