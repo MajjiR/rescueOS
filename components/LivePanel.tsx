@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Tags, Words } from '@/components/Heard';
 import RadioScope from '@/components/RadioScope';
+import { SimScope, useSimVoice } from '@/components/SimRadio';
 import { understandText } from '@/lib/client';
 import { placeName } from '@/lib/place';
 import type { Listener, Transmission } from '@/lib/radio';
@@ -71,18 +72,33 @@ export default function LivePanel({ snap, feed, act }: { snap: Snapshot; feed: R
 
   const talking = feed?.listener?.channels.filter((c) => c.talking) ?? [];
   const recent = feed?.transmissions.slice(0, 8) ?? [];
+  // a simulation has voices of its own, until somebody asks for the real radio
+  const [real, setReal] = useState(false);
+  const voice = useSimVoice(snap);
+  const acted = !!snap.sim && !real;
 
   return (
     <section className="lp" id="live-radio" aria-label="Live radio">
       <div className="lp-said">
-        {talking.map((c) => (
+        {acted && voice.now && (
+          <div className="lp-now" role="status"><small>Channel {voice.channel(voice.now)} · {voice.now.from} · talking now</small><p>{voice.now.text}</p></div>
+        )}
+        {acted && voice.said.filter((m) => m !== voice.now).slice(-8).reverse().map((m) => (
+          <article key={m.id}>
+            <header><span>Channel {voice.channel(m)} · {m.from}</span><time>{time(m.at)}</time></header>
+            <p>{m.text}</p>
+            {m.english && <p className="lp-en">{m.english}</p>}
+          </article>
+        ))}
+        {acted && !voice.said.length && <p className="lp-quiet">Press Play and the radio conversation appears here.</p>}
+        {!acted && talking.map((c) => (
           <div key={c.freqMhz} className="lp-now" role="status">
             <small>{c.name}{c.radio ? ` · ${c.radio}` : ''} · talking now</small>
             <p>{c.words ?? '…'}</p>
           </div>
         ))}
-        {!talking.length && !recent.length && <p className="lp-quiet">{feed?.listener ? 'Quiet. Press talk on a walkie-talkie and the words appear here.' : 'No radio is connected to this operation yet.'}</p>}
-        {recent.map((t) => {
+        {!acted && !talking.length && !recent.length && <p className="lp-quiet">{feed?.listener ? 'Quiet. Press talk on a walkie-talkie and the words appear here.' : 'No radio is connected to this operation yet.'}</p>}
+        {!acted && recent.map((t) => {
           const e = effect(t, snap);
           return (
             <article key={t.id}>
@@ -100,7 +116,9 @@ export default function LivePanel({ snap, feed, act }: { snap: Snapshot; feed: R
         })}
       </div>
 
-      <RadioScope code={code} used={[...new Set(feed?.transmissions.map((t) => t.source.split(',')[0]) ?? [])]} />
+      {acted
+        ? <SimScope used={[...new Set(voice.said.map(voice.channel))]} on={voice.now ? voice.channel(voice.now) : null} real={() => setReal(true)} />
+        : <RadioScope code={code} used={[...new Set(feed?.transmissions.map((t) => t.source.split(',')[0]) ?? [])]} />}
 
       <form className="lp-add" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void add(); }}>
         <label htmlFor="lp-text">Add an action</label>

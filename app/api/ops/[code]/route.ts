@@ -24,6 +24,7 @@ type Action =
   | { type: 'findPlaces' }
   | { type: 'clearAll' }
   | { type: 'quietAfter'; seconds: number }
+  | { type: 'pin'; on: boolean }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
   | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
@@ -102,6 +103,10 @@ export async function POST(req: Request, { params }: Ctx) {
       break;
     case 'quietAfter':
       ok = setQuietAfter(op, a.seconds);
+      break;
+    case 'pin':
+      ok = typeof a.on === 'boolean';
+      if (ok) op.pinned = a.on;
       break;
     case 'place':
       ok = setPlace(op, a.name, a.at);

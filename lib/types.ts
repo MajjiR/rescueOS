@@ -72,7 +72,7 @@ export type LatLng = { lat: number; lng: number };
 export type Role = 'responder' | 'volunteer' | 'victim' | 'officer' | 'system';
 export type AckStatus = 'dispatched' | 'received' | 'on the way' | 'reached' | 'done';
 export type UnitKind = 'team' | 'boat' | 'ambulance' | 'airlift' | 'fire' | 'supply';
-export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic' | 'crowd' | 'medical' | 'mining' | 'police';
+export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic' | 'crowd' | 'medical' | 'mining' | 'police' | 'aviation' | 'oilrig' | 'industry';
 
 /** Everything said in an operation lands in the channel. */
 export type Message = {
@@ -186,7 +186,7 @@ export type Snapshot = {
   phoneUrls: string[];
 };
 
-export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone };
+export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone; pinned: boolean };
 
 /** What a phone posts when someone speaks. */
 export type SayInput = {

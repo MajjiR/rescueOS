@@ -15,7 +15,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
 // lines addressed to "Command" are channel talk, and "resolved" or "not fixed yet" follow up an earlier report.
 for (const s of SCENARIOS) {
   for (const e of s.script) {
-    if (!('say' in e)) continue;
+    if (!('say' in e) || e.means) continue; // a template line says what it means
     if (s.id === 'crowd' && (saysClosed(e.say) || leavesDoubt(e.say))) continue;
     const f = extract(e.say);
     const talk = e.say.startsWith('Command');

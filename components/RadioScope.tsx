@@ -14,15 +14,12 @@ const SHADES = Array.from({ length: 256 }, (_, i) => {
   return stops[k].map((v, j) => Math.round(v + (stops[k + 1][j] - v) * (x - k)));
 });
 
-/** `used`: names of the channels this operation has heard. The others are not marked. */
-export default function RadioScope({ code, used }: { code: string; used: string[] }) {
+/** Draws one reading of the band at a time: the line, and the picture flowing down under it. */
+export function useScope() {
   const line = useRef<HTMLCanvasElement>(null);
   const fall = useRef<HTMLCanvasElement>(null);
   const floor = useRef<number | null>(null); // the band's usual background
-  const [editing, setEditing] = useState(false);
-  const [err, setErr] = useState('');
-
-  const { ear, talking, renameChannel, renameRadio, connect } = useEar((bins) => {
+  const paint = (bins: Uint8Array) => {
     const middle = Uint8Array.from(bins).sort()[bins.length >> 1];
     floor.current = floor.current === null ? middle : floor.current * 0.95 + middle * 0.05;
     const level = (b: number) => Math.min(1, Math.max(0, (b - floor.current! + 8) / RANGE));
@@ -47,7 +44,16 @@ export default function RadioScope({ code, used }: { code: string; used: string[
       l.lineWidth = 1.5 * dpr;
       l.stroke();
     }
-  });
+  };
+  return { line, fall, paint };
+}
+
+/** `used`: names of the channels this operation has heard. The others are not marked. */
+export default function RadioScope({ code, used }: { code: string; used: string[] }) {
+  const { line, fall, paint } = useScope();
+  const [editing, setEditing] = useState(false);
+  const [err, setErr] = useState('');
+  const { ear, talking, renameChannel, renameRadio, connect } = useEar(paint);
 
   if (!ear) return <p className="rs-off">The live signal shows on the computer with the USB dongle, while its listener is running.</p>;
 

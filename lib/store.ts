@@ -36,6 +36,7 @@ export type Op = {
   places: Place[];
   mapPlaces: Snapshot['mapPlaces'];
   quietAfterSec: number;
+  pinned?: boolean; // kept at the top of the list of operations
   board: Board | null;
   planAt: number; // when the AI was last asked to plan the dashboard
 };
@@ -206,7 +207,7 @@ export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom
     code,
     name: `${scenario.title} · ${scenario.where.split(',')[0]}`,
     scenario,
-    zone: drawn ?? { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? (base.id === 'fire' ? 800 : base.id === 'crowd' ? 500 : 2500)) },
+    zone: drawn ?? { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? base.radius ?? (base.id === 'fire' ? 800 : base.id === 'crowd' ? 500 : 2500)) },
     createdAt: now,
     reports: [],
     incidents: [],
@@ -345,7 +346,7 @@ export async function listOps(): Promise<OpSummary[]> {
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((o) => ({
       code: o.code, name: o.name, scenarioId: o.scenario.id, createdAt: o.createdAt,
-      incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim, zone: o.zone,
+      incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim, zone: o.zone, pinned: !!o.pinned,
     }));
 }
 
@@ -428,7 +429,7 @@ function addReport(op: Op, who: Speaker, clientId: string, text: string, fields:
   const differs = (i: Incident) => !!fields.task && !!fields.needs.length && !!i.fields.needs.length && !fields.needs.some((n) => i.fields.needs.includes(n));
   // When the AI compared the meaning with every open item, its word decides. It cannot have seen
   // one that was filed while it was reading, so the rules still look at those.
-  const unseen = (i: Incident) => !byMeaning || Date.now() - i.createdAt < 6000;
+  const unseen = (i: Incident) => !byMeaning || (!who.simulated && Date.now() - i.createdAt < 6000);
   const match = op.incidents.find(
     (i) => unseen(i) && i.status === 'open' && !i.dupOf && !differs(i) && ((key && i.fields.landmark?.toLowerCase() === key) || (known && i.located && metres(i.loc, loc) < 150)),
   );
@@ -440,11 +441,11 @@ function addReport(op: Op, who: Speaker, clientId: string, text: string, fields:
     && involved(op, i, who.from) && (!fields.needs.length || fields.needs.some((n) => i.fields.needs.includes(n)))));
   if (again) {
     const id = nextId(op, 'R');
-    op.reports.push({ id, clientId, at: Date.now(), from: who.from, role: who.role, transcript: text, corrections, lang: who.lang, fields, gps: who.gps, loc, incidentId: again.id, simulated: false });
+    op.reports.push({ id, clientId, at: Date.now(), from: who.from, role: who.role, transcript: text, corrections, lang: who.lang, fields, gps: who.gps, loc, incidentId: again.id, simulated: who.simulated });
     again.reportIds.push(id);
     again.maybe = null; // still asking, so it is not over
     combine(op, again);
-    if (!quiet) post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: id, loc, simulated: false });
+    if (!quiet) post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: id, loc, simulated: who.simulated });
     return;
   }
 
@@ -814,8 +815,20 @@ function play(op: Op, e: SimEvent) {
     const gps = { lat: at.lat + j(1), lng: at.lng + j(2) };
     const who: Speaker = { from: e.from, role: e.role, unitId: unit?.id ?? null, lang: e.lang, gps, simulated: true };
     op.members.set(e.from, { name: e.from, role: e.role, unitId: unit?.id ?? null, pos: gps, lastSeen: Date.now() });
-    // simulated speech goes through the same rules as a real phone
     const names = op.places.map((p) => p.name);
+    if (e.means) {
+      // a template line: what it means is written in the script
+      const m = e.means;
+      const here = op.incidents.find((i) => i.status === 'open' && !i.dupOf && i.fields.landmark === e.at);
+      if ('task' in m) {
+        const { task, needs, urgency = 'medium', people = null, critical = null, qty = {}, warning, again } = m;
+        const fields: Fields = { landmark: e.at, people, families: null, critical, needs, qty, blocked: [], urgency, task, ...(warning ? { warning } : {}) };
+        return void addReport(op, who, `sim-${op.seq}`, e.say, fields, [], false, again ? here?.id : null, true);
+      }
+      if ('over' in m && here) close(op, here, { at: Date.now(), from: e.from, text: e.say });
+      return void post(op, { ...who, text: e.say, kind: 'talk', reportId: null, loc: gps });
+    }
+    // the other scripts go through the same rules as a real phone
     const intent = intentOf(e.say, names);
     if (intent !== 'report' && follow(op, who, { text: e.say })) return;
     if (intent === 'report') addReport(op, who, `sim-${op.seq}`, e.say, { ...extract(e.say, names), ...(saysWarning(e.say) ? { warning: true } : {}) }, []);

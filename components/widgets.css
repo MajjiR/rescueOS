@@ -1,0 +1,38 @@
+.tw { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tw article { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.tw header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.tw h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); text-transform: none; letter-spacing: 0; }
+.tw small { font-size: 12px; color: #666; }
+.tw ul { list-style: none; margin: 0; padding: 0; }
+.tw-name { min-width: 0; overflow-wrap: anywhere; }
+.tw-levels { display: grid; gap: 9px; }
+.tw-levels li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; font-size: 13px; }
+.tw-n { color: var(--text2); font-variant-numeric: tabular-nums; }
+.tw-n b { font-weight: 600; color: var(--text); }
+.tw-n em { margin-right: 8px; font-style: normal; font-weight: 600; color: var(--p1); }
+.tw-bar { grid-column: 1 / -1; position: relative; height: 8px; border-radius: 4px; background: #ededec; }
+.tw-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent); transition: width .6s; }
+.tw-bar.bad i { background: var(--p1); }
+.tw-bar s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #171717; }
+.tw-board li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; font-size: 13px; font-weight: 500; }
+.tw-board li:first-child { padding-top: 2px; }
+.tw-board li + li { border-top: 1px solid var(--line); }
+.tw-name small { display: block; font-weight: 400; }
+.tw-state { flex: none; padding: 3px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; background: var(--surface2); color: var(--text2); }
+.tw-state.ok { background: var(--ok-weak); color: var(--ok); }
+.tw-state.warn { background: var(--warn-weak); color: var(--warn); }
+.tw-state.bad { background: var(--p1-weak); color: #b42318; }
+.tw-trend p { margin: 0 0 8px; font-size: 13px; color: var(--text2); }
+.tw-trend p b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.tw-plot { position: relative; height: 84px; border-bottom: 1px solid var(--line2); cursor: crosshair; }
+.tw-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tw-plot polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.tw-plot line { vector-effect: non-scaling-stroke; }
+.tw-limit { stroke: #171717; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.tw-cross { stroke: #98a2b3; stroke-width: 1; }
+.tw-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+.tw .tw-key { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
+.tw-key i { width: 16px; border-top: 2px dashed #171717; }
+@media (min-width: 1061px) { .ctl:has(.tw), .ctl.live:has(.tw) { height: auto; min-height: 100dvh; } .ctl:has(.tw) .ctl-body { flex: none; height: 600px; } }
+@media (max-width: 900px) { .tw { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .tw-bar i { transition: none; } }

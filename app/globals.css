@@ -818,3 +818,37 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
 .next h3.risk:first-child { margin-top: 0; }
 .next div.risk p { color: var(--text); }
 .next div.risk .c-where { flex: none; max-width: 40%; font-size: 12.5px; color: var(--text2); }
+
+/* ---------- pinned operations, and phones when they are added ---------- */
+.oprow { cursor: default; padding: 0 12px 0 0; }
+.op-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 13px 0 13px 16px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.op-pin { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; color: #666; cursor: pointer; }
+.op-pin:hover { background: rgba(0, 0, 0, .07); }
+.op-pin[aria-pressed='true'] { color: var(--accent); }
+.op-pin[aria-pressed='true'] path { fill: currentColor; }
+.oprow.pinned, .oprow.pinned:hover { background: var(--accent-weak); font-weight: 600; }
+.ctl-phone { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; }
+.ctl-phone p { flex: 1 1 260px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .op-open { flex-wrap: wrap; gap: 4px 10px; } .op-open small { flex-basis: 100%; } }
+
+/* ---------- templates ---------- */
+.stag.aviation { background: #ecfdff; border-color: #a5f0fc; color: #0e7090; }
+.stag.oilrig { background: #fef3f2; border-color: #fecdca; color: #93370d; }
+.stag.industry { background: #f2f4f7; border-color: #d0d5dd; color: #344054; }
+.tile.aviation { background: #0e7090; } .tile.oilrig { background: #93370d; } .tile.industry { background: #475467; }
+#scenarios .tabs { flex-wrap: wrap; }
+.scenario .sc-has { margin: -8px 0 16px; color: #666; }
+
+/* phones: the dashboard's headers and rows of buttons */
+@media (max-width: 640px) {
+  .topbar { gap: 6px; min-height: 56px; padding: 8px 0; }
+  .topbar .pbtn { padding-inline: 12px; font-size: 13px; white-space: nowrap; }
+  .topbar:has(.pbtn.soft + .pbtn.dark) .tb-title { flex-basis: 100%; }
+  .topbar:has(.pbtn.soft + .pbtn.dark) .grow { display: none; }
+  .topbar .pbtn.soft + .pbtn.dark { flex: 1; justify-content: center; }
+  .block.pins { margin-top: 12px; }
+  .ctl { gap: 12px; padding: 12px; }
+  .ctl-top { row-gap: 8px; }
+  .ctl-top > .grow { display: none; }
+  .card .row { row-gap: 8px; }
+}
