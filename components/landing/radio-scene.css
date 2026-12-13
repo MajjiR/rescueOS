@@ -149,3 +149,22 @@
 .rs2-radio { position: absolute; right: 0; top: 40%; width: 40px; height: 100px; transform: rotate(6deg); }
 .rs2-radio .walkie { width: 40px; height: 100px; display: block; }
 .walkie-on .walkie-led { animation: rs2-led 1s ease-in-out infinite; }
+
+/* field crew: round avatar, walkie-talkie with signal waves, names */
+.rs2-who { opacity: 1; }
+.rs2-who:not(.on) .rs2-avatar { opacity: .6; }
+.rs2-person { position: relative; display: grid; justify-items: center; }
+.rs2-avatar { width: 150px; height: 150px; border-radius: 50%; overflow: hidden; background: #fff; border: 1px solid #e7e5e0; box-shadow: 0 8px 24px rgba(20, 20, 40, .08); transition: box-shadow .4s, border-color .4s, transform .4s; }
+.rs2-avatar .peep { width: 100%; height: auto; transform: translateY(-4px) scale(1.25); transform-origin: 50% 0; }
+.rs2-avatar-on { border-color: #1b1b1f; box-shadow: 0 0 0 4px rgba(34, 197, 94, .18), 0 12px 28px rgba(20, 20, 40, .14); }
+.rs2-kit { position: absolute; right: -10px; top: 74px; width: 40px; height: 100px; }
+.rs2-kit .walkie { width: 40px; height: 100px; display: block; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .18)); }
+.rs2-signal { position: absolute; left: 50%; top: -6px; width: 0; height: 0; opacity: 0; }
+.rs2-signal i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; border: 2px solid #22c55e; opacity: 0; }
+.rs2-signal-on { opacity: 1; }
+.rs2-signal-on i { animation: rs2-arc 1.6s ease-out infinite; }
+.rs2-signal-on i:nth-child(2) { animation-delay: .5s; }
+.rs2-signal-on i:nth-child(3) { animation-delay: 1s; }
+@keyframes rs2-arc { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
+.rs2-name { margin-top: 12px; }
+.rs2-name b { font-size: 15px; }
