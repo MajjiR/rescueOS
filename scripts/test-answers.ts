@@ -20,7 +20,7 @@ const has = (q: string, parts: string[], not: string[] = [], s = snap) => {
 const at = { lat: 16.5, lng: 80.6 };
 const fields = (f: Partial<Fields>): Fields => ({ landmark: null, people: null, families: null, critical: null, needs: [], qty: {}, blocked: [], urgency: 'medium', ...f });
 const inc = (id: string, priority: Incident['priority'], f: Partial<Fields>, more: Partial<Incident> = {}): Incident => ({
-  id, reportIds: [`r-${id}`], fields: fields(f), priority, loc: at, located: true, dupOf: null, status: 'open', createdAt: 1000, ...more,
+  id, reportIds: [`r-${id}`], fields: fields(f), priority, loc: at, located: true, dupOf: null, status: 'open', createdAt: 1000, title: '', warning: false, updates: [], maybe: null, ...more,
 });
 const unit = (id: string, name: string, kind: Unit['kind'], status: Unit['status']): Unit => ({ id, name, kind, base: at, pos: at, status });
 const member = (name: string, role: 'responder' | 'volunteer' | 'victim') => ({ name, role, unitId: null, pos: at, lastSeen: 0 });
@@ -42,11 +42,12 @@ const snap: Snapshot = {
   ],
   members: [member('Ravi', 'responder'), member('Sita', 'responder'), member('Anil', 'volunteer'), member('Lakshmi', 'victim'), member('Gopal', 'victim'), member('Devi', 'victim')],
   places: [
-    { name: 'Singh Nagar', at, state: 'reported' },
-    { name: 'Canal Road', at, state: 'blocked' },
-    { name: 'Payakapuram', at, state: 'unchecked' },
-    { name: 'Kedareswarapet', at, state: 'unchecked' },
+    { name: 'Singh Nagar', at, state: 'reported', source: 'scenario' },
+    { name: 'Canal Road', at, state: 'blocked', source: 'scenario' },
+    { name: 'Payakapuram', at, state: 'unchecked', source: 'scenario' },
+    { name: 'Kedareswarapet', at, state: 'unchecked', source: 'scenario' },
   ],
+  mapPlaces: 'none',
   // As the server computes them: open, non-duplicate incidents only (i1 and i2).
   counters: { critical: 2, people: 12, families: 5, medical: 0, food: 1, water: 1, blocked: 1, unchecked: 2, resolved: 1 },
   totals: { rescue: { qty: 0, places: 1 }, stretcher: { qty: 2, places: 1 }, boat: { qty: 0, places: 1 }, water: { qty: 40, places: 1 }, food: { qty: 0, places: 1 } },

@@ -2,7 +2,7 @@
 // the Python audio service, transcribed, understood, and filed as a report in the
 // operation. Every stage is recorded so the command centre can show what happened,
 // and a stage that cannot run says so instead of pretending it did.
-import { getOp, say } from './store';
+import { contextOf, getOp, say } from './store';
 import { sarvamOn, speechToText, toEnglish, understand } from './sarvam';
 import type { Fields, Lang } from './types';
 
@@ -37,6 +37,7 @@ export type Transmission = {
   isReport: boolean | null;
   understoodBy: 'sarvam' | 'rules' | null;
   incidentId: string | null;
+  outcome: 'resolved' | 'update' | null; // what it did to something already open
   error: string | null;
 };
 
@@ -102,7 +103,7 @@ export function receive(code: string, raw: Buffer, rawType: string, source: stri
   const tx: Transmission = {
     id, code, at: Date.now(), source, bytes: raw.length, stage: 'cleaning',
     clean: { status: 'pending' }, transcript: null, transcriptBy: null, english: null, lang,
-    fields: null, isReport: null, understoodBy: null, incidentId: null, error: null,
+    fields: null, isReport: null, understoodBy: null, incidentId: null, outcome: null, error: null,
   };
   const list = db.tx.get(code) ?? [];
   list.push(tx);
@@ -163,7 +164,8 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   tx.stage = 'understanding';
   tx.transcript = text;
   tx.lang = lang;
-  const u = await understand(text);
+  const before = getOp(tx.code);
+  const u = await understand(text, before ? contextOf(before) : undefined);
   tx.fields = u.fields;
   tx.isReport = u.isReport;
   tx.understoodBy = u.source;
@@ -173,11 +175,17 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   const op = getOp(tx.code);
   if (!op) return fail(tx, 'The operation no longer exists.');
   const clientId = `radio-${tx.id}`;
+  const at = Date.now();
   say(op, {
     clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
-    kind: u.isReport ? 'report' : 'talk', fields: u.isReport ? u.fields : undefined,
+    kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english,
   });
   tx.incidentId = op.reports.find((r) => r.clientId === clientId)?.incidentId ?? null;
+  if (!tx.incidentId) {
+    const i = op.incidents.find((x) => x.updates.some((y) => y.from === `Radio (${tx.source})` && y.text === text && y.at >= at));
+    const last = i?.updates.at(-1);
+    if (i && last && last.kind !== 'reopened') Object.assign(tx, { incidentId: i.id, outcome: last.kind });
+  }
   tx.stage = 'done';
 }
 
