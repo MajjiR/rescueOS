@@ -173,3 +173,6 @@
 .rs2-avatar-desk { margin-bottom: 8px; }
 .rs2-path.go i { background: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, .2); width: 10px; height: 10px; top: -4px; }
 .rs2-path.go { background: repeating-linear-gradient(90deg, #bbf7d0 0 6px, transparent 6px 12px); }
+
+/* step pills live inside the scene frame, on their own row */
+.rs2-stage > .rs2-steps { grid-column: 1 / -1; justify-self: center; margin: 0 0 8px; }

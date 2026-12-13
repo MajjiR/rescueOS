@@ -92,14 +92,14 @@ export default function RadioScene() {
 
   return (
     <div className="rs2">
-      <ol className="rs2-steps">
-        {STEPS.map((s, i) => <li key={s} className={i === Math.min(step, 3) ? 'on' : i < step ? 'done' : ''}><b>{i + 1}</b>{s}</li>)}
-      </ol>
 
       <div className="rs2-stage">
         <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
           <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
         </button>
+        <ol className="rs2-steps">
+          {STEPS.map((s, i) => <li key={s} className={i === Math.min(step, 3) ? 'on' : i < step ? 'done' : ''}><b>{i + 1}</b>{s}</li>)}
+        </ol>
         {/* field crew */}
         <div className="rs2-crew">
           {CALLS.map((p, i) => {
