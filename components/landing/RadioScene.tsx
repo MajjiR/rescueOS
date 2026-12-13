@@ -11,7 +11,7 @@ type Call = { channel: string; peep: 'peep-4' | 'peep-6' | 'peep-9'; name: strin
 
 const CALLS: Call[] = [
   { peep: 'peep-4', name: 'Aman', channel: 'CH 2', role: 'Event staff', skin: '#c68a5e', shirt: '#ef6820', hat: '#2b1d14', lang: 'Hindi', said: 'हॉल B में कोई बेहोश हो गया है, जल्दी मदद चाहिए!', title: 'Hall B · participant fainted', tags: ['P1', 'Medical', 'Ambulance'], act: 'Call Apollo Clinic for an ambulance', callee: 'Apollo Clinic', ask: 'Hi, this is VoiceOS for the Scaler hackathon. We need an ambulance at Hall B, one person fainted.', reply: 'Ambulance on the way, about 8 minutes.', done: 'Ambulance confirmed · ETA 8 min' },
-  { peep: 'peep-6', name: 'Imran', channel: 'CH 4', role: 'Police patrol', skin: '#a8714c', shirt: '#7c3aed', hat: '#f5b400', lang: 'Telugu', said: 'సింగ్ నగర్‌లో ఆరుగురు చిక్కుకున్నారు, ఓవర్!', title: 'Singh Nagar · 6 people trapped', tags: ['P1', 'Flood', 'Needs boat'], act: 'Call Boat Crew 4 to Singh Nagar', callee: 'Boat Crew 4', ask: 'Boat Crew 4, six people are trapped on a roof in Singh Nagar. Can you go now?', reply: 'Yes, leaving now. 15 minutes.', done: 'Boat dispatched · ETA 15 min' },
+  { peep: 'peep-8', name: 'Imran', channel: 'CH 4', role: 'Police patrol', skin: '#a8714c', shirt: '#7c3aed', hat: '#f5b400', lang: 'Telugu', said: 'సింగ్ నగర్‌లో ఆరుగురు చిక్కుకున్నారు, ఓవర్!', title: 'Singh Nagar · 6 people trapped', tags: ['P1', 'Flood', 'Needs boat'], act: 'Call Boat Crew 4 to Singh Nagar', callee: 'Boat Crew 4', ask: 'Boat Crew 4, six people are trapped on a roof in Singh Nagar. Can you go now?', reply: 'Yes, leaving now. 15 minutes.', done: 'Boat dispatched · ETA 15 min' },
   { peep: 'peep-9', name: 'Dr. Priya', channel: 'CH 7', role: 'Medic', skin: '#8d5a3b', shirt: '#1d4ed8', hat: '#ffffff', lang: 'English', said: 'Two patients here are critical, I need a hospital bed and two stretchers.', title: 'Camp B · 2 critical patients', tags: ['P1', 'Medical', '2 beds'], act: 'Call City Hospital for beds', callee: 'City Hospital', ask: 'Hi, this is VoiceOS. Two critical patients at Camp B need beds and stretchers. Can you take them?', reply: 'Yes, two ICU beds held. Stretchers leaving now.', done: '2 ICU beds held · stretchers sent' },
 ];
 
@@ -151,7 +151,7 @@ export default function RadioScene() {
             <button tabIndex={-1} className={step === 2 ? 'press' : step === 3 ? 'calling' : ''}>{step === 4 ? `✓ ${c.done}` : step === 3 ? `Calling ${c.callee}…` : step === 2 ? `Approve: ${c.act}` : `Approve: ${c.act}`}</button>
           </div>
           <div className={`rs2-avatar rs2-avatar-desk ${step === 2 ? 'rs2-avatar-on' : ''}`}>
-            <Peep file="peep-8" />
+            <Peep file="peep-6" />
           </div>
           <span className="rs2-name"><b>Neha</b>Organiser</span>
         </div>
