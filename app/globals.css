@@ -167,7 +167,7 @@ h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-lef
 
 /* map */
 .map { height: 440px; border-radius: 10px; border: 1px solid var(--line); background: #e9edf2; z-index: 0; box-shadow: var(--shadow); }
-.mk { display: flex; align-items: center; justify-content: center; border-radius: 50%; font: 700 11px 'Inter Variable', system-ui, sans-serif; }
+.leaflet-marker-icon.mk { display: flex; padding: 0; align-items: center; justify-content: center; border-radius: 50%; font: 700 11px 'Inter Variable', system-ui, sans-serif; }
 .mk.inc { color: #fff; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(16, 24, 40, .4); background: var(--p4); }
 .mk.inc.p1 { background: var(--p1); animation: ping 1.6s infinite; }
 .mk.inc.p2 { background: var(--p2); }
