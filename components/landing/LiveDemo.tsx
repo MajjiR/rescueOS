@@ -1,5 +1,5 @@
 'use client';
-// A looping, self-playing demo: a radio call is heard word by word, VoiceLinkOS pulls
+// A looping, self-playing demo: a radio call is heard word by word, VoiceLink OS pulls
 // out the fields one by one, ranks it, and an officer approves. Illustrative only.
 import { useEffect, useState } from 'react';
 

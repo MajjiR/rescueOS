@@ -1,10 +1,10 @@
-# VoiceLinkOS
+# VoiceLink OS
 
 [![CI](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml)
 
 **Group intelligence for every team on a radio.**
 
-VoiceLinkOS listens to walkie-talkies and phones in one zone and turns what
+VoiceLink OS listens to walkie-talkies and phones in one zone and turns what
 people say into one live dashboard. Rescue (RescueOS) is one kind of operation
 on it; events, medical, mining and police work the same way.
 

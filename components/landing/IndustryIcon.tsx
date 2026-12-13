@@ -1,4 +1,4 @@
-// Line icons for the industries section (24px grid, drawn for VoiceLinkOS, currentColor).
+// Line icons for the industries section (24px grid, drawn for VoiceLink OS, currentColor).
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
 const PATHS: Record<string, string[]> = {

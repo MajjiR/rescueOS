@@ -1,5 +1,5 @@
 'use client';
-// One dashboard shell for every VoiceLinkOS app. It plays that app's scripted
+// One dashboard shell for every VoiceLink OS app. It plays that app's scripted
 // scenario: a voice report arrives, is turned into a structured card, and a
 // person approves the action. Nothing is sent anywhere; it is a labelled
 // simulation, so no call, message or dispatch is ever faked as real.
@@ -65,7 +65,7 @@ export default function AppDashboard({ app }: { app: OsApp }) {
   return (
     <div className="os" style={{ ['--ac' as string]: app.accent }}>
       <aside className="os-nav">
-        <a className="os-logo" href="/"><VoiceMark size={20} />VoiceLinkOS</a>
+        <a className="os-logo" href="/"><VoiceMark size={20} />VoiceLink OS</a>
         <p className="os-nav-h">Apps</p>
         <nav>
           {APPS.map((a) => (

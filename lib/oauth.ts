@@ -3,9 +3,9 @@
 // and refresh tokens are HMAC-signed, so no database is needed.
 //   discovery  /.well-known/oauth-protected-resource, /.well-known/oauth-authorization-server
 //   register   POST /api/oauth/register   (dynamic client registration, RFC 7591)
-//   authorize  GET  /oauth/authorize      (consent page; uses the normal VoiceLinkOS sign-in)
+//   authorize  GET  /oauth/authorize      (consent page; uses the normal VoiceLink OS sign-in)
 //   token      POST /api/oauth/token      (authorization_code with PKCE S256, refresh_token)
-// The access token is the account's VoiceLinkOS key, which /api/mcp already accepts.
+// The access token is the account's VoiceLink OS key, which /api/mcp already accepts.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { apiKey } from './auth';
 

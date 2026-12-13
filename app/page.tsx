@@ -1,4 +1,4 @@
-// VoiceLinkOS portal: the front door to every voice-powered app (RescueOS, PoliceOS, FireOS, ...).
+// VoiceLink OS portal: the front door to every voice-powered app (RescueOS, PoliceOS, FireOS, ...).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Metadata } from 'next';
@@ -22,7 +22,7 @@ import './landing.css';
 export const dynamic = 'force-dynamic'; // so a demo video dropped into /public shows without a rebuild
 
 export const metadata: Metadata = {
-  title: 'VoiceLinkOS · group intelligence for teams on the radio',
+  title: 'VoiceLink OS · group intelligence for teams on the radio',
   description: 'Walkie-talkie and radio in, structured operations out, for rescue, police, fire, events, warehouses, hospitals, mines, ports, farms and more.',
 };
 
@@ -94,7 +94,7 @@ function Logo({ name, icon }: { name: string; icon: string | null }) {
 function DemoVideo() {
   const embed = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL?.trim();
   const hasFile = existsSync(path.join(process.cwd(), 'public', 'demo.mp4'));
-  if (embed) return <iframe className="lp-video" src={embed} title="VoiceLinkOS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
+  if (embed) return <iframe className="lp-video" src={embed} title="VoiceLink OS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
   if (hasFile) return <video className="lp-video" src="/demo.mp4" poster="/demo-poster.jpg" controls playsInline preload="metadata" />;
   return (
     <div className="lp-video lp-video-empty">
@@ -114,7 +114,7 @@ export default function Landing() {
         <section className="lp-hero mh">
           <div className="mh-grid">
             <div className="mh-copy">
-              <p className="lp-eyebrow">The VoiceLinkOS radio module</p>
+              <p className="lp-eyebrow">The VoiceLink OS radio module</p>
               <h1 className="lp-h1"><span>Plug in one dongle.</span> <em>Hear every radio.</em></h1>
               <p className="lp-sub">
                 A small radio module with its own antenna. It listens to the walkie-talkies your teams already use, up to
@@ -180,7 +180,7 @@ export default function Landing() {
 
         <section className="lp-sec" id="apps" data-rv>
           <p className="lp-kicker">Six apps, one voice platform</p>
-          <h2>Apps on VoiceLinkOS</h2>
+          <h2>Apps on VoiceLink OS</h2>
           <div className="lp-apps">
             {APPS.map((a) => (
               <a key={a.slug} href={a.href} data-rv className="lp-app" style={{ ['--ac' as string]: a.accent }}>
@@ -215,7 +215,7 @@ export default function Landing() {
               </div>
             ))}
           </div>
-          <p className="lp-note">Everything shown is a simulation. VoiceLinkOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
+          <p className="lp-note">Everything shown is a simulation. VoiceLink OS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
         </section>
 
         <section className="lp-sec" id="build" data-rv>
@@ -225,7 +225,7 @@ export default function Landing() {
               <h2>Build your own OS</h2>
               <p className="lp-build-sub">
                 Six apps are only the start. A warehouse, a hospital ward, a port, a farm: any team that talks on radios or phones
-                can have its own voice-powered OS. Describe your units and your reports, and VoiceLinkOS handles the hearing, the
+                can have its own voice-powered OS. Describe your units and your reports, and VoiceLink OS handles the hearing, the
                 understanding and the approvals.
               </p>
               <ol className="lp-build-steps">
@@ -258,7 +258,7 @@ const [top] = await vos.incidents('WH01');
           <div className="lp-plans">
             <div className="lp-plan">
               <p className="lp-plan-k">Open source</p>
-              <h3>VoiceLinkOS SDK</h3>
+              <h3>VoiceLink OS SDK</h3>
               <p className="lp-price">Free <small>MIT licence</small></p>
               <ul>
                 <li>@voicelinkos/sdk for TypeScript and JavaScript</li>
@@ -272,7 +272,7 @@ const [top] = await vos.incidents('WH01');
             <div className="lp-plan pro">
               <span className="lx-badge">Most popular</span>
               <p className="lp-plan-k">Managed</p>
-              <h3>VoiceLinkOS Cloud</h3>
+              <h3>VoiceLink OS Cloud</h3>
               <p className="lp-price">$50 <small>per month, hosted for you</small></p>
               <ul>
                 <li>All six agent OS apps, hosted and kept up to date</li>
@@ -304,14 +304,14 @@ const [top] = await vos.incidents('WH01');
       <footer className="lx-foot">
         <div className="lx-foot-in">
           <div className="lx-foot-brand">
-            <span className="lp-foot-brand"><VoiceMark size={18} />VoiceLinkOS</span>
+            <span className="lp-foot-brand"><VoiceMark size={18} />VoiceLink OS</span>
             <p>Voice in, operations out. Radio and walkie-talkie calls turned into tasks a person approves.</p>
           </div>
           <div><h4>Product</h4><a href="#apps">Apps</a><a href="#industries">Industries</a><a href="#pricing">Pricing</a></div>
           <div><h4>Build</h4><a href="#build">SDK</a><a href="#how">How it works</a><a href="/login">Console</a></div>
           <div><h4>Try it</h4><a href="/rescue">RescueOS</a><a href="#demo">Demo</a><a href="/login">Sign in</a></div>
         </div>
-        <div className="lx-foot-base"><span>© 2026 VoiceLinkOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></div>
+        <div className="lx-foot-base"><span>© 2026 VoiceLink OS</span><span>Built for the Scaler × Wispr Flow hackathon</span></div>
       </footer>
     </div>
   );

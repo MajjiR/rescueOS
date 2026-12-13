@@ -1,5 +1,5 @@
 'use client';
-// The signed-in VoiceLinkOS console: the agent OS apps, connecting an outside AI
+// The signed-in VoiceLink OS console: the agent OS apps, connecting an outside AI
 // agent over MCP, and the SDK. The "test run" is real: it calls this server's
 // MCP endpoint through @voicelinkos/sdk, exactly as an agent would.
 import VoiceMark from '@/components/VoiceMark';
@@ -15,16 +15,16 @@ type Provider = { id: string; name: string; color: string; logo?: string; where:
 
 const PROVIDERS: Provider[] = [
   { id: 'claude', logo: 'claude', name: 'Claude', color: '#d97757', where: 'Claude Code, Claude Desktop, claude.ai',
-    steps: ['Run this in a terminal to add VoiceLinkOS to Claude Code.', 'In Claude Desktop or claude.ai, add a custom connector with the same URL and header.', 'Ask Claude: "What are the open incidents in my VoiceLinkOS operation?"'],
+    steps: ['Run this in a terminal to add VoiceLink OS to Claude Code.', 'In Claude Desktop or claude.ai, add a custom connector with the same URL and header.', 'Ask Claude: "What are the open incidents in my VoiceLink OS operation?"'],
     code: (u, k) => `claude mcp add --transport http voicelinkos ${u} \\\n  --header "Authorization: Bearer ${k}"` },
   { id: 'chatgpt', name: 'ChatGPT', color: '#10a37f', where: 'ChatGPT connectors (developer mode)', urlKey: true,
     steps: ['Settings → Apps & Connectors → Advanced → turn on Developer mode.', 'Create a connector and paste this URL. It must be public HTTPS, so deploy first or use a tunnel.', 'Choose No authentication: the key is in the URL.'],
     code: (u, k) => `${u}?key=${k}` },
   { id: 'gemini', logo: 'googlegemini', name: 'Gemini', color: '#4c7bf4', where: 'Gemini CLI',
-    steps: ['Add this to ~/.gemini/settings.json.', 'Restart the Gemini CLI and run /mcp to see the VoiceLinkOS tools.'],
+    steps: ['Add this to ~/.gemini/settings.json.', 'Restart the Gemini CLI and run /mcp to see the VoiceLink OS tools.'],
     code: (u, k) => JSON.stringify({ mcpServers: { voicelinkos: { httpUrl: u, headers: { Authorization: `Bearer ${k}` } } } }, null, 2) },
   { id: 'grok', logo: 'x', name: 'Grok', color: '#111111', where: 'xAI API, remote MCP tools', urlKey: true,
-    steps: ['Pass VoiceLinkOS as a remote MCP tool in your xAI request.', 'The server must be reachable over public HTTPS. Check the xAI docs for the current field names.'],
+    steps: ['Pass VoiceLink OS as a remote MCP tool in your xAI request.', 'The server must be reachable over public HTTPS. Check the xAI docs for the current field names.'],
     code: (u, k) => JSON.stringify({ tools: [{ type: 'mcp', server_label: 'voicelinkos', server_url: `${u}?key=${k}` }] }, null, 2) },
   { id: 'cursor', logo: 'cursor', name: 'Cursor', color: '#6b6b6b', where: 'Cursor and other IDE agents',
     steps: ['Add this to .cursor/mcp.json in your project.', 'Open Cursor settings → MCP and enable voicelinkos.'],
@@ -57,15 +57,15 @@ export default function Console({ email, apiKey, origin }: { email: string; apiK
     overview: ['Overview', 'Your key, your apps and your agents at a glance.'],
     apps: ['Agent OS apps', 'Ready-made voice operating systems. Open one to see it run.'],
     create: ['Create your own agent', 'Describe the team, how they talk and what the agent may do. A person approves every action.'],
-    connect: ['Connect an agent', 'Plug Claude, ChatGPT, Gemini, Grok or any MCP client into VoiceLinkOS.'],
-    sdk: ['SDK', 'Build your own app on VoiceLinkOS with the open-source SDK.'],
+    connect: ['Connect an agent', 'Plug Claude, ChatGPT, Gemini, Grok or any MCP client into VoiceLink OS.'],
+    sdk: ['SDK', 'Build your own app on VoiceLink OS with the open-source SDK.'],
   };
   const signOut = async () => { await fetch('/api/auth/logout', { method: 'POST' }); window.location.href = '/login'; };
 
   return (
     <div className="cs">
       <aside className="cs-nav">
-        <a className="cs-logo" href="/"><VoiceMark size={20} />VoiceLinkOS</a>
+        <a className="cs-logo" href="/"><VoiceMark size={20} />VoiceLink OS</a>
         <p className="cs-nav-h">Workspace</p>
         <nav>
           {[['overview', 'Overview'], ['apps', 'Agent OS apps'], ['create', 'Create your agent'], ['connect', 'Connect an agent'], ['sdk', 'SDK']].map(([id, l]) => (
@@ -97,7 +97,7 @@ export default function Console({ email, apiKey, origin }: { email: string; apiK
             <p>Connect an AI agent to your operations. It can read incidents and file reports; a person approves every action.</p>
           </div>
           <div className="cs-key">
-            <small>Your VoiceLinkOS key</small>
+            <small>Your VoiceLink OS key</small>
             <code>{showKey ? apiKey : apiKey.slice(0, 8) + '•'.repeat(18) + apiKey.slice(-4)}</code>
             <div><button className="cs-copy" onClick={() => setShowKey(!showKey)}>{showKey ? 'Hide' : 'Show'}</button><Copy text={apiKey} /></div>
           </div>

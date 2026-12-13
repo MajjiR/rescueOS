@@ -6,12 +6,12 @@ import { COOKIE, readSession } from '@/lib/auth';
 import { readClient } from '@/lib/oauth';
 import '../../auth.css';
 
-export const metadata: Metadata = { title: 'Connect · VoiceLinkOS' };
+export const metadata: Metadata = { title: 'Connect · VoiceLink OS' };
 export const dynamic = 'force-dynamic';
 const LOGOS: [RegExp, string][] = [[/claude|anthropic/i, 'claude'], [/gemini|google/i, 'googlegemini'], [/grok|xai/i, 'x'], [/cursor/i, 'cursor'], [/mistral/i, 'mistralai'], [/perplexity/i, 'perplexity']];
 type SP = Promise<Record<string, string | undefined>>;
 
-// The one-click consent screen an AI tool opens when it connects to VoiceLinkOS.
+// The one-click consent screen an AI tool opens when it connects to VoiceLink OS.
 export default async function Authorize({ searchParams }: { searchParams: SP }) {
   const q = await searchParams;
   const client = readClient(q.client_id);
@@ -32,7 +32,7 @@ export default async function Authorize({ searchParams }: { searchParams: SP }) 
           <><h1>This link is not valid</h1><p className="oa-sub">Start connecting again from your AI tool.</p></>
         ) : (
           <>
-            <h1>Connect {client!.n} to VoiceLinkOS</h1>
+            <h1>Connect {client!.n} to VoiceLink OS</h1>
             <p className="oa-sub">Signed in as <b>{email}</b></p>
             <ul className="oa-list">
               <li>See your agent OS apps and live operations</li>

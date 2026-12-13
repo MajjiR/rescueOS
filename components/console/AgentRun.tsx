@@ -1,5 +1,5 @@
 'use client';
-// An agentic run, shown step by step. Every step is a real call to the VoiceLinkOS
+// An agentic run, shown step by step. Every step is a real call to the VoiceLink OS
 // MCP endpoint through @voicelinkos/sdk; nothing is mocked.
 import { useState } from 'react';
 import { VoiceLinkOS } from '@voicelinkos/sdk';

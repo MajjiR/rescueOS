@@ -682,7 +682,7 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
 .ctl .card .dispatch .status { flex: none; }
 .ctl .card .dispatch > button, .ctl .card .dispatch > small { flex: none; white-space: nowrap; }
 
-/* ---------- VoiceLinkOS mark ---------- */
+/* ---------- VoiceLink OS mark ---------- */
 .vm { display: block; overflow: visible; color: #1b1b1f; }
 .vm path { fill: none; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
 .vm-echo { stroke: currentColor; opacity: 0; }

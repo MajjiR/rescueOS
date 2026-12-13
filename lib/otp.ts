@@ -40,7 +40,7 @@ export async function sendCode(to: string, code: string) {
   const html = `<!doctype html><html><body style="margin:0;background:#f6f6f5;font-family:-apple-system,Segoe UI,Inter,Arial,sans-serif;color:#1b1b1f">
   <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:40px 16px">
   <table width="440" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #ececea;border-radius:20px">
-  <tr><td style="padding:32px 32px 8px;font-size:20px;font-weight:650;letter-spacing:-.02em">VoiceLinkOS</td></tr>
+  <tr><td style="padding:32px 32px 8px;font-size:20px;font-weight:650;letter-spacing:-.02em">VoiceLink OS</td></tr>
   <tr><td style="padding:8px 32px;font-size:15px;color:#4a4a52;line-height:1.6">Your sign-in code:</td></tr>
   <tr><td style="padding:8px 32px 16px"><div style="font-size:36px;font-weight:600;letter-spacing:.32em;background:#f6f6f5;border-radius:14px;padding:18px 0;text-align:center">${code}</div></td></tr>
   <tr><td style="padding:0 32px 32px;font-size:13px;color:#8a8a92;line-height:1.6">It expires in 10 minutes. If you did not try to sign in, you can ignore this email.</td></tr>
@@ -49,8 +49,8 @@ export async function sendCode(to: string, code: string) {
     FromEmailAddress: process.env.SES_FROM,
     Destination: { ToAddresses: [to] },
     Content: { Simple: {
-      Subject: { Data: `${code} is your VoiceLinkOS code` },
-      Body: { Text: { Data: `Your VoiceLinkOS sign-in code is ${code}. It expires in 10 minutes.` }, Html: { Data: html } },
+      Subject: { Data: `${code} is your VoiceLink OS code` },
+      Body: { Text: { Data: `Your VoiceLink OS sign-in code is ${code}. It expires in 10 minutes.` }, Html: { Data: html } },
     } },
   }));
 }

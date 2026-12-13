@@ -1,4 +1,4 @@
-// Email sign-in for the VoiceLinkOS console. Hackathon mode: any well-formed email
+// Email sign-in for the VoiceLink OS console. Hackathon mode: any well-formed email
 // signs in directly (no password, no code). The session is an HMAC-signed cookie,
 // and each account gets a derived API key for the MCP endpoint and the SDK.
 import { createHmac, timingSafeEqual } from 'node:crypto';

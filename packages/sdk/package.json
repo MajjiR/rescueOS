@@ -1,7 +1,7 @@
 {
   "name": "@voicelinkos/sdk",
   "version": "0.1.0",
-  "description": "Send voice reports into VoiceLinkOS and read structured operations back. Open source (MIT).",
+  "description": "Send voice reports into VoiceLink OS and read structured operations back. Open source (MIT).",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.js",

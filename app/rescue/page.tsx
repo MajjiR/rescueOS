@@ -78,7 +78,7 @@ export default function CommandCentre() {
     <div className={`shell${code ? ' op' : ''}`}>
       <aside className="sidebar">
         <div className="sb-head">
-          <div className="sb-title"><a href="/" title="About VoiceLinkOS" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← Home</a>VoiceLink<span>OS</span></div>
+          <div className="sb-title"><a href="/" title="About VoiceLink OS" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← Home</a>VoiceLink<span>OS</span></div>
           <span className="pill">Prototype</span>
         </div>
         <nav>
@@ -112,7 +112,7 @@ export default function CommandCentre() {
             <span className="tag sim">Fallback mode</span>
             <h2>No API key found</h2>
             <p>
-              VoiceLinkOS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
+              VoiceLink OS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
               understanding uses built-in keyword rules.
             </p>
             <p>

@@ -62,7 +62,7 @@ export default function LoginForm() {
 
   return (
     <form className="au-box" onSubmit={send}>
-      <h1>Sign in to VoiceLinkOS</h1>
+      <h1>Sign in to VoiceLink OS</h1>
       <p className="au-sub">Enter your work email and we will send you a sign-in code.</p>
       <label htmlFor="email">Email</label>
       <input id="email" type="email" autoComplete="email" autoFocus required placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />

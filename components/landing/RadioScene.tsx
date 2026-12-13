@@ -1,7 +1,7 @@
 'use client';
 // Hero scene told in three clear steps, with animated people:
 // 1) a field worker raises a walkie-talkie and speaks (in their own language),
-// 2) the call travels to VoiceLinkOS, which turns it into a structured incident,
+// 2) the call travels to VoiceLink OS, which turns it into a structured incident,
 // 3) an officer at a desk reads it and taps Approve. Illustrative, loops.
 import { useEffect, useRef, useState } from 'react';
 import VoiceMark from '@/components/VoiceMark';
@@ -10,9 +10,9 @@ import { Peep, Walkie } from './Peeps';
 type Call = { channel: string; peep: 'peep-4' | 'peep-5' | 'peep-6' | 'peep-8' | 'peep-9'; name: string; role: string; skin: string; shirt: string; hat: string; lang: string; said: string; title: string; tags: string[]; act: string; callee: string; ask: string; reply: string; done: string };
 
 const CALLS: Call[] = [
-  { peep: 'peep-4', name: 'Aman', channel: 'CH 2', role: 'Event staff', skin: '#c68a5e', shirt: '#ef6820', hat: '#2b1d14', lang: 'Hindi', said: 'हॉल B में कोई बेहोश हो गया है, जल्दी मदद चाहिए!', title: 'Hall B · participant fainted', tags: ['P1', 'Medical', 'Ambulance'], act: 'Call Apollo Clinic for an ambulance', callee: 'Apollo Clinic', ask: 'Hi, this is VoiceLinkOS for the Scaler hackathon. We need an ambulance at Hall B, one person fainted.', reply: 'Ambulance on the way, about 8 minutes.', done: 'Ambulance confirmed · ETA 8 min' },
+  { peep: 'peep-4', name: 'Aman', channel: 'CH 2', role: 'Event staff', skin: '#c68a5e', shirt: '#ef6820', hat: '#2b1d14', lang: 'Hindi', said: 'हॉल B में कोई बेहोश हो गया है, जल्दी मदद चाहिए!', title: 'Hall B · participant fainted', tags: ['P1', 'Medical', 'Ambulance'], act: 'Call Apollo Clinic for an ambulance', callee: 'Apollo Clinic', ask: 'Hi, this is VoiceLink OS for the Scaler hackathon. We need an ambulance at Hall B, one person fainted.', reply: 'Ambulance on the way, about 8 minutes.', done: 'Ambulance confirmed · ETA 8 min' },
   { peep: 'peep-8', name: 'Imran', channel: 'CH 4', role: 'Police patrol', skin: '#a8714c', shirt: '#7c3aed', hat: '#f5b400', lang: 'Telugu', said: 'సింగ్ నగర్‌లో ఆరుగురు చిక్కుకున్నారు, ఓవర్!', title: 'Singh Nagar · 6 people trapped', tags: ['P1', 'Flood', 'Needs boat'], act: 'Call Boat Crew 4 to Singh Nagar', callee: 'Boat Crew 4', ask: 'Boat Crew 4, six people are trapped on a roof in Singh Nagar. Can you go now?', reply: 'Yes, leaving now. 15 minutes.', done: 'Boat dispatched · ETA 15 min' },
-  { peep: 'peep-9', name: 'Dr. Priya', channel: 'CH 7', role: 'Medic', skin: '#8d5a3b', shirt: '#1d4ed8', hat: '#ffffff', lang: 'English', said: 'Two patients here are critical, I need a hospital bed and two stretchers.', title: 'Camp B · 2 critical patients', tags: ['P1', 'Medical', '2 beds'], act: 'Call City Hospital for beds', callee: 'City Hospital', ask: 'Hi, this is VoiceLinkOS. Two critical patients at Camp B need beds and stretchers. Can you take them?', reply: 'Yes, two ICU beds held. Stretchers leaving now.', done: '2 ICU beds held · stretchers sent' },
+  { peep: 'peep-9', name: 'Dr. Priya', channel: 'CH 7', role: 'Medic', skin: '#8d5a3b', shirt: '#1d4ed8', hat: '#ffffff', lang: 'English', said: 'Two patients here are critical, I need a hospital bed and two stretchers.', title: 'Camp B · 2 critical patients', tags: ['P1', 'Medical', '2 beds'], act: 'Call City Hospital for beds', callee: 'City Hospital', ask: 'Hi, this is VoiceLink OS. Two critical patients at Camp B need beds and stretchers. Can you take them?', reply: 'Yes, two ICU beds held. Stretchers leaving now.', done: '2 ICU beds held · stretchers sent' },
 ];
 
 const AGENTS: [string, string][] = [['Claude', 'claude'], ['Gemini', 'googlegemini'], ['Grok', 'x'], ['Cursor', 'cursor'], ['Mistral', 'mistralai'], ['Llama', 'meta']];
@@ -125,7 +125,7 @@ export default function RadioScene() {
         {/* signal path */}
         <div className={`rs2-path a ${step === 0 ? 'go' : ''}`}><i /><i /><i /></div>
 
-        {/* VoiceLinkOS: the MCP core, with the agents that plug into it */}
+        {/* VoiceLink OS: the MCP core, with the agents that plug into it */}
         <div className={`rs2-hub ${step === 1 || step === 3 ? 'busy' : ''}`}>
           <div className="rs2-orbit">
             {AGENTS.map(([name, icon], i) => (
@@ -133,9 +133,9 @@ export default function RadioScene() {
                 <img src={`/logos/${icon}.svg`} alt={name} width={16} height={16} />
               </span>
             ))}
-            <div className="rs2-core"><VoiceMark size={34} variant="loader" label="VoiceLinkOS" /><small>MCP</small></div>
+            <div className="rs2-core"><VoiceMark size={34} variant="loader" label="VoiceLink OS" /><small>MCP</small></div>
           </div>
-          <span className="rs2-hub-l">VoiceLinkOS agent</span>
+          <span className="rs2-hub-l">VoiceLink OS agent</span>
           <span className="rs2-hub-s">{['Listening on channel 4', 'Translating · extracting · ranking', 'Waiting for approval', 'Placing the call', 'Logged to dashboard'][step]}</span>
         </div>
 
@@ -164,7 +164,7 @@ export default function RadioScene() {
             <div className="rs2-call" key={n}>
               <div className="rs2-call-top">
                 <span className="rs2-call-av">{c.callee[0]}</span>
-                <div><b>{c.callee}</b><small>{step === 3 ? <><span className="rs2-dot" /> On call · VoiceLinkOS agent</> : <>✓ Call ended · logged</>}</small></div>
+                <div><b>{c.callee}</b><small>{step === 3 ? <><span className="rs2-dot" /> On call · VoiceLink OS agent</> : <>✓ Call ended · logged</>}</small></div>
                 <span className="rs2-eq">{Array.from({ length: 5 }, (_, k) => <i key={k} />)}</span>
               </div>
               <p className="me"><small>Agent</small>{c.ask}</p>
