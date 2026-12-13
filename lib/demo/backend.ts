@@ -3,6 +3,7 @@
 // login, no database, no AI key, and nothing a visitor types leaves their computer.
 // What the radios say is a script, and so is how the AI reads it (lib/demo/story.ts).
 import { answer } from '../answers';
+import { operationSheet, sheetName, XLSX } from '../excel';
 import { understand } from '../mind';
 import { plainWords, reportFacts } from '../report';
 import type { Transmission } from '../radio';
@@ -177,6 +178,8 @@ async function api(path: string, method: string, body: any): Promise<Response> {
   if (!op) return json({ error: 'Not part of the demo' }, 404);
   if (area === 'ops') {
     if (third === 'ai') return json(command(op, String(body?.text ?? ''), picture(op)));
+    if (third === 'excel') { const facts = reportFacts(op); return new Response(operationSheet(facts), { headers: { 'content-type': XLSX, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(sheetName(facts))}` } }); }
+    if (third === 'telegram') return json({ error: 'The demo sends nothing.' }, 400);
     if (third === 'report') { const facts = reportFacts(op); return json({ facts, words: plainWords(facts) }); }
     if (method !== 'POST') return json(picture(op));
     const ok = change(op, body);

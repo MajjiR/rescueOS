@@ -119,6 +119,23 @@ npm run dev:https
 
 Open the address on the phone and accept the certificate warning. This needs `openssl`.
 
+## Telegram and Excel (optional)
+
+Open an operation and press **Connectors**.
+
+**Excel** needs no setup. **Download Excel** gives one row for each task, with the times and an evaluation.
+
+**Telegram:** anyone who types `/start` in your bot gets a message when something urgent is said, a team
+goes quiet, or a task is closed.
+
+1. In Telegram, open [BotFather](https://t.me/BotFather), send `/newbot` and choose a name. It gives you a token.
+2. Put it in `.env` as `TELEGRAM_BOT_TOKEN=` and restart the app. Keep the token secret.
+3. Press **Connectors**, switch Telegram on, and share the link shown there.
+
+Keep the app running and the operation's dashboard open: that is what watches for news. The bot answers
+while one copy of the app uses its token. **Anyone who has the link can follow**, and messages quote what
+was said on the radio, so switch it off when you are done.
+
 ## 5. Run it for real
 
 - **Protect it.** The operation, radio and voice routes do not ask who is calling. Keep the app on a
@@ -150,6 +167,7 @@ Open the address on the phone and accept the certificate warning. This needs `op
 | `OPENAI_MODEL_QUICK`, `OPENAI_MODEL_DEEP` | Other models for messages, and for commands, plan and report |
 | `AUTH_SECRET` | Signs sessions and agent keys |
 | `DATABASE_URL`, or `DATABASE_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_NAME` | Postgres |
+| `TELEGRAM_BOT_TOKEN` | The bot that sends alerts. See Telegram and Excel |
 | `VOICELINK_DEMO` | `0` opens the whole app on Vercel; `1` shows only the website and demo anywhere |
 | `NEXT_PUBLIC_CONTACT_URL` | Where "Contact us" goes |
 | `NEXT_PUBLIC_DEMO_VIDEO_URL` | A video to embed on the website |
@@ -159,7 +177,7 @@ Open the address on the phone and accept the certificate warning. This needs `op
 | `ELEVENLABS_API_KEY` | The voices on the website |
 | `DODO_API_KEY`, `DODO_PRODUCT_ID`, `DODO_ENV` | Payments. The website does not use them now |
 
-Docker Compose passes on only `SARVAM_API_KEY` and `OPENAI_API_KEY`. Add any other setting you need,
+Docker Compose passes on only `SARVAM_API_KEY`, `OPENAI_API_KEY` and `TELEGRAM_BOT_TOKEN`. Add any other setting you need,
 such as `AUTH_SECRET` or the database, under `environment` in `docker-compose.yml`.
 
 ## If something is wrong
