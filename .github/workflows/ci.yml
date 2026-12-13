@@ -93,7 +93,7 @@ jobs:
       - name: RescueOS start screen, VoiceOS portal and an app dashboard render
         run: |
           curl -fsS http://localhost:3000/rescue -o home.html
-          grep -q "Start a rescue operation" home.html
+          grep -q "Start an operation" home.html
           curl -fsS http://localhost:3000/ | grep -q "Apps on VoiceOS"
           curl -fsS http://localhost:3000/police | grep -q "PoliceOS"
 
