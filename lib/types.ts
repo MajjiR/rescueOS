@@ -65,6 +65,7 @@ export type Incident = {
   fields: Fields; // combined from its reports
   priority: 1 | 2 | 3 | 4;
   loc: LatLng;
+  located: boolean; // false: nobody said where, so it is shown at the centre of the zone
   dupOf: string | null; // likely duplicate of this incident, waiting for the officer
   status: 'open' | 'resolved';
   createdAt: number;

@@ -6,6 +6,7 @@ import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import RadioFeed from '@/components/RadioFeed';
 import ZonePicker from '@/components/ZonePicker';
 import { useOp, useVoiceStatus } from '@/lib/client';
+import { placeName } from '@/lib/place';
 import { needText } from '@/lib/phrases';
 import { SCENARIOS } from '@/lib/scenarios';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
@@ -419,7 +420,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
               <details className="resolved">
                 <summary>Resolved ({resolved.length})</summary>
                 {resolved.map((inc) => (
-                  <div key={inc.id} className="res-row">{inc.fields.landmark ?? 'GPS position'} <small>{inc.reportIds.length} reports kept</small></div>
+                  <div key={inc.id} className="res-row">{placeName(inc)} <small>{inc.reportIds.length} reports kept</small></div>
                 ))}
               </details>
             )}
@@ -498,7 +499,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
                   return (
                     <div key={u.id} className="unit">
                       <span className="u-icon">{UNIT_ICON[u.kind]}</span>
-                      <span className="u-name"><b>{u.name}</b><small>{inc ? `to ${inc.fields.landmark ?? 'GPS position'}` : UNIT_KIND[u.kind]}</small></span>
+                      <span className="u-name"><b>{u.name}</b><small>{inc ? `to ${placeName(inc)}` : UNIT_KIND[u.kind]}</small></span>
                       <span className={`status s-${u.status.replace(/ /g, '-')}`}>{u.status}</span>
                     </div>
                   );
@@ -544,7 +545,7 @@ function Radar({ snap }: { snap: Snapshot }) {
             const p = plot(i.loc);
             return (
               <circle key={i.id} className={`r-inc p${i.priority}`} cx={p.x} cy={p.y} r={6}>
-                <title>{`P${i.priority} ${i.fields.landmark ?? 'GPS position'} — ${i.fields.needs.map((n) => needText(n, i.fields.qty[n], 'en')).join(', ') || 'no needs stated'}`}</title>
+                <title>{`P${i.priority} ${placeName(i)} — ${i.fields.needs.map((n) => needText(n, i.fields.qty[n], 'en')).join(', ') || 'no needs stated'}`}</title>
               </circle>
             );
           })}
@@ -614,8 +615,8 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
     <article className={`card p${inc.priority}`}>
       <div className="row">
         <span className={`badge p${inc.priority}`}>P{inc.priority}</span>
-        <h3>{f.landmark ?? 'GPS position'}</h3>
-        <small>{inc.loc.lat.toFixed(4)}, {inc.loc.lng.toFixed(4)}</small>
+        <h3>{placeName(inc)}</h3>
+        {inc.located && <small>{inc.loc.lat.toFixed(4)}, {inc.loc.lng.toFixed(4)}</small>}
         <span className="grow" />
         <small>{ago(inc.createdAt, now)}</small>
       </div>
