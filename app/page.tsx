@@ -4,6 +4,9 @@ import path from 'node:path';
 import type { Metadata } from 'next';
 import { APPS } from '@/lib/os/apps';
 import VoiceMark from '@/components/VoiceMark';
+import LiveDemo from '@/components/landing/LiveDemo';
+import Reveal from '@/components/landing/Reveal';
+import Ribbon from '@/components/landing/Ribbon';
 import BuyButton from './BuyButton';
 import './landing.css';
 
@@ -85,9 +88,9 @@ export default function Landing() {
 
       <main>
         <section className="lp-hero">
-          <VoiceMark size={120} variant="intro" className="lp-hero-mark" />
+          <VoiceMark size={100} variant="intro" className="lp-hero-mark" />
           <p className="lp-eyebrow">The voice operating system</p>
-          <h1>Voice in. Operations out.</h1>
+          <h1 className="lp-h1"><span>Voice in.</span> <em>Operations out.</em></h1>
           <p className="lp-sub">
             VoiceOS turns spoken reports into structured work a person can approve. One platform, with a dashboard
             for every kind of operation.
@@ -96,19 +99,26 @@ export default function Landing() {
             <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
             <a className="lp-pill lg" href="#demo">Watch the demo</a>
           </div>
+          <Ribbon />
         </section>
 
-        <section className="lp-logos" aria-label="Works with">
+        <section className="lp-logos lp-dark" aria-label="Works with">
           <p>Works with the agents and channels you already use</p>
           <div className="lp-marquee"><div>{[...AGENT_LOGOS, ...AGENT_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
           <div className="lp-marquee rev"><div>{[...CHANNEL_LOGOS, ...CHANNEL_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
         </section>
 
-        <section className="lp-sec" id="apps">
+        <section className="lp-sec lp-live" id="live" data-rv>
+          <p className="lp-kicker">Live, as it happens</p>
+          <h2 className="lp-h2">From a crackling radio <em>to a decision</em></h2>
+          <LiveDemo />
+        </section>
+
+        <section className="lp-sec" id="apps" data-rv>
           <h2>Apps on VoiceOS</h2>
           <div className="lp-apps">
             {APPS.map((a) => (
-              <a key={a.slug} href={a.href} className="lp-app" style={{ ['--ac' as string]: a.accent }}>
+              <a key={a.slug} href={a.href} data-rv className="lp-app" style={{ ['--ac' as string]: a.accent }}>
                 <span className="lp-tile">{a.name[0]}</span>
                 <h3>{a.name}<em>{a.status === 'live' ? 'Live' : 'Prototype'}</em></h3>
                 <p>{a.blurb}</p>
@@ -117,12 +127,12 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="lp-sec" id="demo">
+        <section className="lp-sec" id="demo" data-rv>
           <h2>See it in action</h2>
           <DemoVideo />
         </section>
 
-        <section className="lp-sec" id="how">
+        <section className="lp-sec" id="how" data-rv>
           <h2>How it works</h2>
           <ol className="lp-steps">
             {STEPS.map(([t, d], i) => (
@@ -131,7 +141,7 @@ export default function Landing() {
           </ol>
         </section>
 
-        <section className="lp-sec" id="platform">
+        <section className="lp-sec" id="platform" data-rv>
           <h2>The platform underneath</h2>
           <div className="lp-points">
             {POINTS.map(([t, d]) => (
@@ -141,7 +151,7 @@ export default function Landing() {
           <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
         </section>
 
-        <section className="lp-sec" id="build">
+        <section className="lp-sec" id="build" data-rv>
           <div className="lp-build">
             <div>
               <p className="lp-plan-k">Voice AI for any operation</p>
@@ -175,7 +185,7 @@ const [top] = await vos.incidents('WH01');
           </div>
         </section>
 
-        <section className="lp-sec" id="pricing">
+        <section className="lp-sec" id="pricing" data-rv>
           <h2>Build it yourself, or let us run it</h2>
           <div className="lp-plans">
             <div className="lp-plan">
@@ -207,13 +217,14 @@ const [top] = await vos.incidents('WH01');
           </div>
         </section>
 
-        <section className="lp-final">
+        <section className="lp-final" data-rv>
           <h2>See it run in two minutes.</h2>
           <p>No keys needed. Every dashboard plays a scripted scenario.</p>
           <a className="lp-pill dark lg" href="/login">Get started free</a>
         </section>
       </main>
 
+      <Reveal />
       <footer className="lp-foot"><span className="lp-foot-brand"><VoiceMark size={16} />VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
     </div>
   );
