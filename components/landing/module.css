@@ -126,8 +126,8 @@
 .d3-shell .bt { background: #0c0c0f; border-radius: 14px; }
 .d3-lid .tp { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
 .d3-brand { position: absolute; inset: 0; display: flex; align-items: center; gap: 12px; padding: 0 28px; color: #ececf1; }
-.d3-brand b { font-size: 22px; font-weight: 600; letter-spacing: .02em; }
-.d3-brand small { font-family: var(--mono); font-size: 10px; letter-spacing: .16em; color: #8b8b96; }
+.d3-brand b { font-size: 20px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
+.d3-brand small { font-family: var(--mono); font-size: 9px; letter-spacing: .14em; color: #8b8b96; white-space: nowrap; }
 .d3-brand i { margin-left: auto; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 12px #22c55e; animation: dg-blink 1.4s infinite; }
 .d3-pcb .tp { background: linear-gradient(135deg, #0f7a46, #0a5a33); border-radius: 6px; }
 .d3-pcb .fr, .d3-pcb .bk, .d3-pcb .sd, .d3-pcb .bt { background: #08442a; }
