@@ -14,7 +14,7 @@ export default function BuyButton() {
   };
   return (
     <>
-      <button className="lp-pill dark lg lp-buy" onClick={buy} disabled={busy}>{busy ? 'Opening checkout…' : 'Buy VoiceOS Cloud'}</button>
+      <button className="lp-pill dark lg lp-buy" onClick={buy} disabled={busy}>{busy ? 'Opening checkout…' : 'Buy VoiceLinkOS Cloud'}</button>
       {msg && <p className="lp-buy-msg">{msg}</p>}
     </>
   );

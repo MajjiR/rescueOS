@@ -1,10 +1,10 @@
 'use client';
-// Phone client. Join a rescue operation with its code, then:
+// Phone client. Join an operation with its code, then:
 //  - responder: speak (hold / live / manual), hear the channel and dispatches, reply
 //  - resident:  say where you are and what you need, see help coming
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { understandText, useOp, useVoiceStatus } from '@/lib/client';
-import { EMPTY_FIELDS, ackFromSpeech, correction, detectField, extract, isReport, yesNo } from '@/lib/extract';
+import { ackFromSpeech, correction, detectField, EMPTY_FIELDS, extract, intentOf, yesNo } from '@/lib/extract';
 import { ACK_LABEL, FIELD_LABEL, LANG_NAME, NEED_LABEL, SAY, changed, dispatchText, fieldText, readback, sayCorrect } from '@/lib/phrases';
 import { isSpeaking, listen, setAnyLanguage, speak, stopSpeaking, sttSupported, type Listening } from '@/lib/speech';
 import { NEEDS, type AckStatus, type FieldKey, type Fields, type Lang, type LatLng, type Need, type OpSummary, type Role, type SayInput, type Snapshot, type Urgency } from '@/lib/types';
@@ -233,7 +233,7 @@ export default function Mobile() {
   return (
     <main className="m">
       <header className="m-top">
-        <div className="brand">Rescue<span>OS</span></div>
+        <div className="brand">VoiceLink<span>OS</span></div>
         <div className="seg">
           {LANGS.map((l) => (
             <button key={l} className={l === lang && !anyLang ? 'on' : ''} onClick={() => pickLang(l)}>{LANG_NAME[l]}</button>
@@ -293,7 +293,7 @@ function Join({ lang, onJoin }: { lang: Lang; onJoin: (s: Session) => void }) {
     if (!c) return setError(T(lang, 'Enter the operation code.', 'ऑपरेशन कोड डालिए.', 'ఆపరేషన్ కోడ్ నమోదు చేయండి.'));
     try {
       const res = await fetch(`/api/ops/${c}`, { cache: 'no-store' });
-      if (!res.ok) return setError(T(lang, 'No rescue operation with this code.', 'इस कोड का कोई ऑपरेशन नहीं है.', 'ఈ కోడ్‌తో ఆపరేషన్ లేదు.'));
+      if (!res.ok) return setError(T(lang, 'No operation with this code.', 'इस कोड का कोई ऑपरेशन नहीं है.', 'ఈ కోడ్‌తో ఆపరేషన్ లేదు.'));
     } catch {
       return setError(T(lang, 'Cannot reach the command centre.', 'कमांड सेंटर से संपर्क नहीं हो रहा.', 'కమాండ్ సెంటర్‌ను చేరుకోలేకపోతున్నాం.'));
     }
@@ -303,8 +303,8 @@ function Join({ lang, onJoin }: { lang: Lang; onJoin: (s: Session) => void }) {
 
   return (
     <div className="joinbox">
-      <h1>{T(lang, 'Join a rescue operation', 'रेस्क्यू ऑपरेशन से जुड़िए', 'రెస్క్యూ ఆపరేషన్‌లో చేరండి')}</h1>
-      <p className="heard">{T(lang, 'Your phone becomes a rescue walkie-talkie. Speak, and the command centre sees it.', 'आपका फ़ोन रेस्क्यू वॉकी-टॉकी बन जाता है. बोलिए, कमांड सेंटर तक पहुंच जाएगा.', 'మీ ఫోన్ రెస్క్యూ వాకీ-టాకీ అవుతుంది. మాట్లాడండి, కమాండ్ సెంటర్‌కు చేరుతుంది.')}</p>
+      <h1>{T(lang, 'Join your team', 'अपनी टीम से जुड़िए', 'మీ బృందంలో చేరండి')}</h1>
+      <p className="heard">{T(lang, 'Your phone works as a walkie-talkie, alongside the real ones. Speak, and the command centre sees it.', 'आपका फ़ोन असली वॉकी-टॉकी के साथ वॉकी-टॉकी की तरह काम करता है. बोलिए, कमांड सेंटर तक पहुंच जाएगा.', 'మీ ఫోన్ అసలు వాకీ-టాకీలతో పాటు వాకీ-టాకీలా పనిచేస్తుంది. మాట్లాడండి, కమాండ్ సెంటర్‌కు చేరుతుంది.')}</p>
       <div className="seg wide">
         <button className={role === 'responder' ? 'on' : ''} onClick={() => setRole('responder')}>{T(lang, 'Responder', 'बचाव दल', 'రెస్క్యూ బృందం')}</button>
         <button className={role === 'volunteer' ? 'on' : ''} onClick={() => setRole('volunteer')}>{T(lang, 'Volunteer', 'स्वयंसेवक', 'వాలంటీర్')}</button>
@@ -777,11 +777,19 @@ function LiveMode({ lang, hasGps, send, onAck }: { lang: Lang; hasGps: boolean; 
   const heard = (text: string) => {
     const id = ++seq.current;
     const push = (item: Omit<LiveItem, 'id' | 'text'>) => setItems((list) => [{ id, text, ...item }, ...list].slice(0, 12));
-    if (!isReport(text)) {
+    const intent = intentOf(text);
+    if (intent !== 'report') {
       const status = onAck ? ackFromSpeech(text) : null;
       if (status) {
         onAck!(status);
         push({ fields: null, state: 'sent', note: ACK_LABEL[lang][status] });
+      } else if (intent !== 'talk') {
+        // "Gate A is resolved", "the team has reached": follows up something already reported
+        push({ fields: null, state: 'waiting' });
+        timers.current.set(id, setTimeout(() => {
+          timers.current.delete(id);
+          send('talk', text).then((left) => update(id, { state: 'sent', note: left ? SAY.savedOffline[lang] : SAY.talkSent[lang] }));
+        }, LIVE_DELAY * 1000));
       } else push({ fields: null, state: 'ignored' }); // chatter or noise: shown, not sent
       return;
     }

@@ -1,4 +1,4 @@
-// VoiceOS portal: the front door to every voice-powered app (RescueOS, PoliceOS, FireOS, ...).
+// VoiceLinkOS portal: the front door to every voice-powered app (RescueOS, PoliceOS, FireOS, ...).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Metadata } from 'next';
@@ -13,7 +13,7 @@ import './landing.css';
 export const dynamic = 'force-dynamic'; // so a demo video dropped into /public shows without a rebuild
 
 export const metadata: Metadata = {
-  title: 'VoiceOS · voice in, operations out',
+  title: 'VoiceLinkOS · group intelligence for teams on the radio',
   description: 'One voice platform, a dashboard for every kind of operation: rescue, police, fire, events, industry and mining.',
 };
 
@@ -55,7 +55,7 @@ function Logo({ name, icon }: { name: string; icon: string | null }) {
 function DemoVideo() {
   const embed = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL?.trim();
   const hasFile = existsSync(path.join(process.cwd(), 'public', 'demo.mp4'));
-  if (embed) return <iframe className="lp-video" src={embed} title="VoiceOS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
+  if (embed) return <iframe className="lp-video" src={embed} title="VoiceLinkOS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
   if (hasFile) return <video className="lp-video" src="/demo.mp4" poster="/demo-poster.jpg" controls playsInline preload="metadata" />;
   return (
     <div className="lp-video lp-video-empty">
@@ -71,7 +71,7 @@ export default function Landing() {
     <div className="lp">
       <header className="lp-head">
         <div className="lp-head-in">
-          <a className="lp-logo" href="/"><VoiceMark size={22} />VoiceOS</a>
+          <a className="lp-logo" href="/"><VoiceMark size={22} />VoiceLinkOS</a>
           <nav>
             <a href="#apps">Apps</a>
             <a href="#demo">Demo</a>
@@ -89,15 +89,15 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <VoiceMark size={100} variant="intro" className="lp-hero-mark" />
-          <p className="lp-eyebrow">The voice operating system</p>
+          <p className="lp-eyebrow">Group intelligence for every team on a radio</p>
           <h1 className="lp-h1"><span>Voice in.</span> <em>Operations out.</em></h1>
           <p className="lp-sub">
-            VoiceOS turns spoken reports into structured work a person can approve. One platform, with a dashboard
-            for every kind of operation.
+            VoiceLinkOS listens to the walkie-talkies and phones your team already uses, and turns what people say into one
+            live dashboard of what needs doing, what is in hand and what is resolved.
           </p>
           <div className="lp-cta">
-            <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
-            <a className="lp-pill lg" href="#demo">Watch the demo</a>
+            <a className="lp-pill dark lg" href="/rescue">Open the command centre</a>
+            <a className="lp-pill lg" href="/m">Join by phone</a>
           </div>
           <Ribbon />
         </section>
@@ -115,7 +115,7 @@ export default function Landing() {
         </section>
 
         <section className="lp-sec" id="apps" data-rv>
-          <h2>Apps on VoiceOS</h2>
+          <h2>Apps on VoiceLinkOS</h2>
           <div className="lp-apps">
             {APPS.map((a) => (
               <a key={a.slug} href={a.href} data-rv className="lp-app" style={{ ['--ac' as string]: a.accent }}>
@@ -148,7 +148,7 @@ export default function Landing() {
               <div key={t}><h3>{t}</h3><p>{d}</p></div>
             ))}
           </div>
-          <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
+          <p className="lp-note">Everything shown is a simulation. VoiceLinkOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
         </section>
 
         <section className="lp-sec" id="build" data-rv>
@@ -158,7 +158,7 @@ export default function Landing() {
               <h2>Build your own OS</h2>
               <p className="lp-build-sub">
                 Six apps are only the start. A warehouse, a hospital ward, a port, a farm: any team that talks on radios or phones
-                can have its own voice-powered OS. Describe your units and your reports, and VoiceOS handles the hearing, the
+                can have its own voice-powered OS. Describe your units and your reports, and VoiceLinkOS handles the hearing, the
                 understanding and the approvals.
               </p>
               <ol className="lp-build-steps">
@@ -170,9 +170,9 @@ export default function Landing() {
             </div>
             <div className="lp-build-code">
               <div className="lp-build-bar"><i /><i /><i /><span>warehouse-os.ts</span></div>
-              <pre>{`import { VoiceOS } from '@voiceos/sdk';
+              <pre>{`import { VoiceLinkOS } from '@voicelinkos/sdk';
 
-const vos = new VoiceOS({ apiKey: process.env.VOICEOS_KEY });
+const vos = new VoiceLinkOS({ apiKey: process.env.VOICELINKOS_KEY });
 
 // a forklift driver's radio call, from any channel
 await vos.report('WH01',
@@ -190,20 +190,20 @@ const [top] = await vos.incidents('WH01');
           <div className="lp-plans">
             <div className="lp-plan">
               <p className="lp-plan-k">Open source</p>
-              <h3>VoiceOS SDK</h3>
+              <h3>VoiceLinkOS SDK</h3>
               <p className="lp-price">Free <small>MIT licence</small></p>
               <ul>
-                <li>@voiceos/sdk for TypeScript and JavaScript</li>
+                <li>@voicelinkos/sdk for TypeScript and JavaScript</li>
                 <li>The MCP server: list_apps, list_operations, get_incidents, file_report</li>
                 <li>Self-host the pipeline and the dashboards</li>
                 <li>Bring your own speech keys</li>
               </ul>
-              <div className="lp-npm"><code>npm install @voiceos/sdk</code></div>
+              <div className="lp-npm"><code>npm install @voicelinkos/sdk</code></div>
               <a className="lp-pill lg" href="/login">Get an API key</a>
             </div>
             <div className="lp-plan pro">
               <p className="lp-plan-k">Managed</p>
-              <h3>VoiceOS Cloud</h3>
+              <h3>VoiceLinkOS Cloud</h3>
               <p className="lp-price">Buy once <small>hosted for you</small></p>
               <ul>
                 <li>All six agent OS apps, hosted and kept up to date</li>
@@ -225,7 +225,7 @@ const [top] = await vos.incidents('WH01');
       </main>
 
       <Reveal />
-      <footer className="lp-foot"><span className="lp-foot-brand"><VoiceMark size={16} />VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
+      <footer className="lp-foot"><span className="lp-foot-brand"><VoiceMark size={16} />VoiceLinkOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
     </div>
   );
 }

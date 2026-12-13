@@ -1,8 +1,8 @@
 'use client';
-// An agentic run, shown step by step. Every step is a real call to the VoiceOS
-// MCP endpoint through @voiceos/sdk; nothing is mocked.
+// An agentic run, shown step by step. Every step is a real call to the VoiceLinkOS
+// MCP endpoint through @voicelinkos/sdk; nothing is mocked.
 import { useState } from 'react';
-import { VoiceOS } from '@voiceos/sdk';
+import { VoiceLinkOS } from '@voicelinkos/sdk';
 
 type Step = { title: string; tool: string; state: 'wait' | 'run' | 'ok' | 'bad'; out?: string; ms?: number };
 
@@ -14,7 +14,7 @@ export default function AgentRun({ apiKey, origin, agent }: { apiKey: string; or
   const [answer, setAnswer] = useState('');
 
   const run = async () => {
-    const vos = new VoiceOS({ apiKey, baseUrl: origin });
+    const vos = new VoiceLinkOS({ apiKey, baseUrl: origin });
     const plan: Step[] = [
       { title: 'Connect and discover tools', tool: 'tools/list', state: 'wait' },
       { title: 'See which agent apps exist', tool: 'list_apps', state: 'wait' },

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import Console from '@/components/console/Console';
 import { apiKey, COOKIE, readSession } from '@/lib/auth';
 
-export const metadata: Metadata = { title: 'Console · VoiceOS' };
+export const metadata: Metadata = { title: 'Console · VoiceLinkOS' };
 export const dynamic = 'force-dynamic';
 
 export default async function Page() {

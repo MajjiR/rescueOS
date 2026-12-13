@@ -137,7 +137,7 @@ Rules:
 - "fire" means a fire crew is needed. "rescue" means people are trapped, stuck or buried. "medical" means a doctor or first aid.
 - urgency is critical for unconscious, not breathing, heavy bleeding, buried or drowning; high for trapped, injured, elderly, children, pregnant or fire; medium when there are other needs; low otherwise.
 - "security" means guards or police are needed. "crowd" means crowding or crowd control. "repair" means something is broken or leaking.
-- "not resolved", "almost done", "under control" and "will be fixed" are update, never resolved. "Water is finished" or "पानी खत्म हो गया" means it ran out: that is a request.
+- "not resolved", "almost done", "under control" and "will be fixed" are update, never resolved. Progress that also says the problem is over ("water reached, problem solved") is resolved. "Water is finished" or "पानी खत्म हो गया" means it ran out: that is a request.
 - Never invent a number. Use null when it was not said.
 - Write places like "Gate A" or "Pump 3" in that form.
 - If a place matches one of these known places, use that exact spelling: ${(c?.places.length ? c.places : PLACES.map((p) => p.name)).join('; ')}.${

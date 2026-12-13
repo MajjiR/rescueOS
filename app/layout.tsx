@@ -7,7 +7,7 @@ import '@fontsource/noto-sans-devanagari/600.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'RescueOS',
+  title: 'VoiceLinkOS',
   description: 'Voice-first coordination for disaster rescue',
 };
 

@@ -1,17 +1,17 @@
-// @voiceos/sdk: a tiny client for VoiceOS. It speaks the same MCP tools that
+// @voicelinkos/sdk: a tiny client for VoiceLinkOS. It speaks the same MCP tools that
 // Claude, ChatGPT, Gemini and Grok use, so an app and an agent see the same data.
 
-export type VoiceOSOptions = { apiKey: string; baseUrl?: string; fetch?: typeof fetch };
+export type VoiceLinkOSOptions = { apiKey: string; baseUrl?: string; fetch?: typeof fetch };
 export type Incident = { id: string; priority: string; place: string | null; people: number | null; critical: number | null; needs: string[]; blocked: string[] };
 
-export class VoiceOS {
+export class VoiceLinkOS {
   private url: string;
   private key: string;
   private f: typeof fetch;
   private n = 0;
 
-  constructor(o: VoiceOSOptions) {
-    if (!o?.apiKey) throw new Error('VoiceOS: apiKey is required (sign in to the console to get one)');
+  constructor(o: VoiceLinkOSOptions) {
+    if (!o?.apiKey) throw new Error('VoiceLinkOS: apiKey is required (sign in to the console to get one)');
     this.key = o.apiKey;
     this.url = (o.baseUrl ?? 'https://voiceos.trulx.in').replace(/\/$/, '') + '/api/mcp';
     this.f = o.fetch ?? ((input, init) => fetch(input, init)); // unbound fetch throws "Illegal invocation" in browsers
@@ -24,18 +24,18 @@ export class VoiceOS {
       body: JSON.stringify({ jsonrpc: '2.0', id: ++this.n, method, params }),
     });
     const j = await res.json();
-    if (j.error) throw new Error(`VoiceOS: ${j.error.message}`);
+    if (j.error) throw new Error(`VoiceLinkOS: ${j.error.message}`);
     return j.result as T;
   }
 
   private async tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
     const r = await this.rpc<{ content: { text: string }[]; isError?: boolean }>('tools/call', { name, arguments: args });
     const t = r.content.map((c) => c.text).join('\n');
-    if (r.isError) throw new Error(`VoiceOS: ${t}`);
+    if (r.isError) throw new Error(`VoiceLinkOS: ${t}`);
     try { return JSON.parse(t) as T; } catch { return t as T; }
   }
 
-  /** The agent apps available on VoiceOS. */
+  /** The agent apps available on VoiceLinkOS. */
   apps() { return this.tool<{ slug: string; name: string; tagline: string; status: string }[]>('list_apps'); }
   /** Live operations and their join codes. */
   operations() { return this.tool<{ code: string; name: string; incidents: number; reports: number }[]>('list_operations'); }
@@ -47,4 +47,4 @@ export class VoiceOS {
   tools() { return this.rpc<{ tools: { name: string; description: string }[] }>('tools/list', {}); }
 }
 
-export default VoiceOS;
+export default VoiceLinkOS;

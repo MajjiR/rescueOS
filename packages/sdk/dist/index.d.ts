@@ -1,4 +1,4 @@
-export type VoiceOSOptions = {
+export type VoiceLinkOSOptions = {
     apiKey: string;
     baseUrl?: string;
     fetch?: typeof fetch;
@@ -12,15 +12,15 @@ export type Incident = {
     needs: string[];
     blocked: string[];
 };
-export declare class VoiceOS {
+export declare class VoiceLinkOS {
     private url;
     private key;
     private f;
     private n;
-    constructor(o: VoiceOSOptions);
+    constructor(o: VoiceLinkOSOptions);
     private rpc;
     private tool;
-    /** The agent apps available on VoiceOS. */
+    /** The agent apps available on VoiceLinkOS. */
     apps(): Promise<{
         slug: string;
         name: string;
@@ -49,4 +49,4 @@ export declare class VoiceOS {
         }[];
     }>;
 }
-export default VoiceOS;
+export default VoiceLinkOS;
