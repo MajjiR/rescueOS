@@ -115,13 +115,13 @@ export default function Landing() {
           <div className="mh-grid">
             <div className="mh-copy">
               <p className="lp-eyebrow">The VoiceLink OS radio module</p>
-              <h1 className="lp-h1"><span>Plug in one dongle.</span> <em>Hear every radio.</em></h1>
+              <h1 className="lp-h1"><span>Voice intelligence</span> <em>where phones can&rsquo;t be used.</em></h1>
               <a className="mh-judge" href="/demo">
                 <span className="mh-play"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></span>
                 <span><small>Hackathon judges, start here</small><b>Click to see the demo</b><small>2 minutes. No login.</small></span>
               </a>
               <p className="lp-sub">
-                A small radio module with its own antenna. It listens to the walkie-talkies your teams already use, up to
+                Plug in one dongle and hear every radio. It listens to the walkie-talkies your teams already use, up to
                 100 radios across 16 channels at once, and turns the talk into one live dashboard for the whole operation.
               </p>
               <div className="lp-cta mh-cta">
@@ -130,10 +130,13 @@ export default function Landing() {
               <ul className="mh-facts">
                 <li><b>100</b><span>radios at once</span></li>
                 <li><b>16</b><span>channels together</span></li>
-                <li><b>0</b><span>extra hardware</span></li>
+                <li><b>0</b><span>phones needed</span></li>
               </ul>
             </div>
-            <ModuleScene />
+            <figure className="mh-photo">
+              <img src="/dongle.jpg" alt="A walkie-talkie held next to the radio dongle, with the antenna stand behind it and a USB cable" />
+              <figcaption>Our working module: a walkie-talkie, the antenna stand and the USB dongle</figcaption>
+            </figure>
           </div>
         </section>
 
@@ -142,6 +145,7 @@ export default function Landing() {
         <section className="lp-sec" id="how" data-rv>
           <p className="lp-kicker">From the field to a decision</p>
           <h2>How it works</h2>
+          <div className="mh-scene"><ModuleScene /></div>
           <ol className="lx-flow">
             {SETUP.map(([t, d], i) => (
               <li key={t}>

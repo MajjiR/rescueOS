@@ -19,6 +19,10 @@
 .mh-play { flex: none; display: grid; place-items: center; width: 64px; height: 64px; padding-left: 3px; border-radius: 50%; background: #fff; color: #1d4ed8; }
 @media (max-width: 480px) { .mh-judge { gap: 14px; padding: 16px; } .mh-play { width: 54px; height: 54px; } .mh-judge b { font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { .mh-judge { transition: none; } .mh-judge:hover { transform: none; } }
+.mh-photo { margin: 0; }
+.mh-photo img { display: block; width: 100%; height: auto; border-radius: 32px; box-shadow: 0 24px 60px rgba(20, 20, 40, .18); }
+.mh-photo figcaption { margin-top: 14px; text-align: center; font-size: 14px; color: var(--text2); }
+.mh-scene { max-width: 680px; margin: 0 auto 48px; text-align: left; }
 .mh-facts { list-style: none; padding: 0; margin: 36px 0 0; display: flex; gap: 32px; }
 .mh-facts li { display: grid; }
 .mh-facts b { font-size: 34px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
