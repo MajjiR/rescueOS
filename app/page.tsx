@@ -8,6 +8,7 @@ import LiveDemo from '@/components/landing/LiveDemo';
 import Reveal from '@/components/landing/Reveal';
 import Ribbon from '@/components/landing/Ribbon';
 import RadioScene from '@/components/landing/RadioScene';
+import NavBar from '@/components/landing/NavBar';
 import IndustryCarousel from '@/components/landing/IndustryCarousel';
 import { IndustryIcon } from '@/components/landing/IndustryIcon';
 import { Icon } from '@/components/console/Icons';
@@ -94,22 +95,7 @@ function DemoVideo() {
 export default function Landing() {
   return (
     <div className="lp">
-      <header className="lp-head">
-        <div className="lp-head-in">
-          <a className="lp-logo" href="/"><VoiceMark size={22} />VoiceOS</a>
-          <nav>
-            <a href="#apps">Apps</a>
-            <a href="#demo">Demo</a>
-            <a href="#how">How it works</a>
-            <a href="#build">Build</a>
-            <a href="#pricing">Pricing</a>
-          </nav>
-          <div className="lp-head-cta">
-            <a className="lp-pill" href="/login">Sign in</a>
-            <a className="lp-pill dark" href="/login">Get started</a>
-          </div>
-        </div>
-      </header>
+      <NavBar />
 
       <main>
         <section className="lp-hero">
