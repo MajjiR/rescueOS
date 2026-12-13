@@ -97,6 +97,7 @@ function DemoVideo() {
   const clips = [
     ['/pitch.mp4', '/pitch-poster.jpg', 'Kannada · Scaler staff scene'],
     ['/english.mp4', '/english-poster.jpg', 'English · Scaler crew scene'],
+    ['/demo.mp4', '/demo-poster.jpg', 'Marathi · Scaler campus amphitheatre scene'],
   ].filter(([src]) => existsSync(path.join(process.cwd(), 'public', src)));
   if (clips.length) return (
     <div className="lp-videos">
