@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 RATE = 16_000
+SARVAM_MAX_SEC = 28  # it refuses anything over 30
 MODES = ("auto", "cloud", "local", "off")
 LOCALES = {"en": "en-IN", "hi": "hi-IN", "te": "te-IN", "kn": "kn-IN", "ta": "ta-IN", "ml": "ml-IN", "mr": "mr-IN", "bn": "bn-IN"}
 
@@ -56,6 +57,18 @@ def wav_bytes(audio: np.ndarray) -> bytes:
         w.setframerate(RATE)
         w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
     return out.getvalue()
+
+
+def split(audio: np.ndarray, max_sec: float = SARVAM_MAX_SEC) -> list[np.ndarray]:
+    """Cut long audio into parts, each at the quietest moment near the limit."""
+    parts, longest, window = [], int(max_sec * RATE), RATE // 5
+    while len(audio) > longest:
+        start = longest * 2 // 3
+        power = np.convolve(audio[start:longest] ** 2, np.ones(window), mode="valid")
+        cut = start + int(np.argmin(power)) + window // 2
+        parts.append(audio[:cut])
+        audio = audio[cut:]
+    return [*parts, audio]
 
 
 class Transcriber:
@@ -117,6 +130,12 @@ class Transcriber:
         return result
 
     def _sarvam(self, audio: np.ndarray, lang: str | None, vocabulary: list[str], timeout: float) -> Transcript:
+        heard = [self._ask_sarvam(part, lang, vocabulary, timeout) for part in split(audio)]
+        return Transcript(
+            " ".join(h.text for h in heard if h.text), next((h.lang for h in heard if h.lang), None), "sarvam", sum(h.ms for h in heard),
+        )
+
+    def _ask_sarvam(self, audio: np.ndarray, lang: str | None, vocabulary: list[str], timeout: float) -> Transcript:
         started = time.perf_counter()
         fields = {"model": "saaras:v4", "language_code": LOCALES.get(lang or "", "unknown")}
         if vocabulary:

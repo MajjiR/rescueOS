@@ -8,7 +8,7 @@ from edge.clips import read_meta, read_wav, write_meta, write_wav
 from edge.pipeline import clean_waiting
 from edge.radio.dsp import CHUNK_SEC, chunk_samples
 from edge.radio.simulate import chunks, transmit
-from edge.stt import SttError
+from edge.stt import RATE, SttError, split
 
 from .test_capture import Samples
 from .test_clean import words
@@ -119,3 +119,13 @@ def test_hinted_words_that_may_not_have_been_said_are_marked(monkeypatch):
     monkeypatch.setattr(stt, "_sarvam", lambda audio, lang, vocabulary, timeout: Transcript(
         "This is Room B. Stretcher testing 123." if vocabulary else "This is Room B. Self-testing 123.", "en", "sarvam", 200))
     assert stt.transcribe(np.zeros(16_000)).unsure == ["stretcher"]
+
+
+def test_long_messages_are_split_in_a_pause():
+    """Sarvam refuses clips over 30 seconds."""
+    audio = np.random.default_rng(0).standard_normal(70 * RATE)
+    audio[22 * RATE : 23 * RATE] = 0
+    parts = split(audio)
+    assert 22 * RATE <= len(parts[0]) <= 23 * RATE
+    assert all(len(p) <= 28 * RATE for p in parts)
+    assert np.array_equal(np.concatenate(parts), audio)
