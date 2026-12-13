@@ -33,7 +33,7 @@ export type OsApp = {
 
 export const APPS: OsApp[] = [
   {
-    slug: 'rescue', name: 'RescueOS', status: 'live', href: '/rescue', accent: '#d92d20',
+    slug: 'rescue', name: 'DisasterOS', status: 'live', href: '/rescue', accent: '#d92d20',
     tagline: 'Disaster response by voice',
     blurb: 'Radio calls from the field become incidents on a live map. An officer approves and dispatches.',
     who: 'Disaster response officers', noun: 'incident', approve: 'Dispatch', units: [], events: [],
