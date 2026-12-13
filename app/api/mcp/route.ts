@@ -2,6 +2,7 @@
 // (Claude, ChatGPT, Gemini, Grok, Cursor...) connects here with its VoiceOS key.
 // Reports filed here go through the same understanding step as the radio and still
 // wait for an officer: nothing is dispatched by an agent.
+import { origin } from '@/lib/oauth';
 import { readKey } from '@/lib/auth';
 import { APPS } from '@/lib/os/apps';
 import { getOp, listOps, say, snapshot } from '@/lib/store';
@@ -17,7 +18,7 @@ const TOOLS = [
 ];
 
 const ok = (id: unknown, result: unknown) => Response.json({ jsonrpc: '2.0', id, result });
-const err = (id: unknown, code: number, message: string, status = 200) => Response.json({ jsonrpc: '2.0', id, error: { code, message } }, { status });
+const err = (id: unknown, code: number, message: string, status = 200, headers?: HeadersInit) => Response.json({ jsonrpc: '2.0', id, error: { code, message } }, { status, headers });
 const text = (v: unknown) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }] });
 
 async function call(name: string, a: Record<string, unknown>, who: string) {
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
   // header for most clients; ?key= for clients that only take a URL (ChatGPT connectors, xAI)
   const who = readKey(req.headers.get('authorization')) ?? readKey(new URL(req.url).searchParams.get('key'));
   const msg = await req.json().catch(() => null);
-  if (!who) return err(msg?.id ?? null, -32001, 'Missing or invalid VoiceOS key. Sign in at /login to get one.', 401);
+  if (!who) return err(msg?.id ?? null, -32001, 'Sign in to VoiceOS to connect.', 401, { 'www-authenticate': `Bearer resource_metadata="${origin(req)}/.well-known/oauth-protected-resource"` });
   if (!msg || msg.jsonrpc !== '2.0') return err(null, -32600, 'Invalid request', 400);
   if (msg.id === undefined) return new Response(null, { status: 202 }); // notification
   switch (msg.method) {

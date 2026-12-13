@@ -37,3 +37,23 @@
 .au-otp input:focus { outline: none; border-color: #1b1b1f; box-shadow: 0 0 0 4px rgba(27, 27, 31, .08); }
 .au-back { border: 0; background: none; padding: 0; margin-bottom: 18px; font: inherit; font-size: 13.5px; color: var(--mute); cursor: pointer; width: auto !important; height: auto !important; }
 .au-link { border: 0; background: none; padding: 0; font: inherit; color: var(--text); text-decoration: underline; cursor: pointer; width: auto !important; height: auto !important; display: inline !important; }
+
+/* OAuth consent */
+.oa { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: radial-gradient(60% 50% at 20% 0%, rgba(244, 160, 100, .22), transparent 70%), radial-gradient(50% 50% at 100% 100%, rgba(120, 140, 245, .18), transparent 70%), #f6f6f5; }
+.oa-box { width: 100%; max-width: 440px; background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 32px; box-shadow: 0 24px 60px rgba(20, 20, 40, .08); text-align: center; }
+.oa-pair { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 22px; }
+.oa-app, .oa-vos { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-size: 22px; font-weight: 700; }
+.oa-app { background: #fff; border: 1px solid var(--line2); }
+.oa-vos { background: #1b1b1f; } .oa-vos .vm { color: #fff; }
+.oa-link { display: flex; gap: 5px; } .oa-link i { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); animation: oa-dot 1.2s infinite; }
+.oa-link i:nth-child(2) { animation-delay: .2s; } .oa-link i:nth-child(3) { animation-delay: .4s; }
+@keyframes oa-dot { 50% { background: #1b1b1f; } }
+.oa h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 6px; text-transform: none; }
+.oa-sub { color: var(--mute); margin: 0 0 20px; font-size: 14.5px; }
+.oa-list { text-align: left; list-style: none; padding: 16px; margin: 0 0 22px; border-radius: 16px; background: #f7f7f6; display: grid; gap: 10px; font-size: 14px; }
+.oa-list li::before { content: '✓'; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 10px; border-radius: 50%; background: var(--ok-weak); color: var(--ok); font-size: 11px; font-weight: 700; }
+.oa-list li.no { color: var(--mute); } .oa-list li.no::before { content: '!'; background: #f1f1f0; color: var(--mute); }
+.oa form { display: grid; gap: 8px; }
+.oa-allow { height: 48px; border-radius: 999px; border: 0; background: #1b1b1f; color: #fff; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.oa-deny { height: 44px; border-radius: 999px; border: 1px solid var(--line2); background: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+.oa-foot { margin: 16px 0 0; font-size: 13px; color: var(--mute); }

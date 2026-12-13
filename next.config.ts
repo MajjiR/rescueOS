@@ -12,6 +12,11 @@ const config: NextConfig = {
   output: 'standalone', // small self-contained server for Docker
   allowedDevOrigins: ["127.0.0.1", ...lanIps],
   devIndicators: false,
+  async rewrites() {
+    // some MCP clients ask for the resource metadata under the resource path
+    return [{ source: '/.well-known/oauth-protected-resource/:path*', destination: '/.well-known/oauth-protected-resource' },
+            { source: '/.well-known/oauth-authorization-server/:path*', destination: '/.well-known/oauth-authorization-server' }];
+  },
   async redirects() {
     return [{ source: '/dashboard', destination: '/rescue', permanent: false }];
   },

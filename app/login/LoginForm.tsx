@@ -26,7 +26,7 @@ export default function LoginForm() {
   const verify = async (code: string) => {
     setBusy(true); setError('');
     const r = await fetch('/api/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
-    if (r.ok) { window.location.href = '/console'; return; }
+    if (r.ok) { const n = new URLSearchParams(location.search).get('next'); window.location.href = n && n.startsWith('/') && !n.startsWith('//') ? n : '/console'; return; }
     setBusy(false);
     setError((await r.json().catch(() => ({}))).error ?? 'That code did not work.');
     setDigits(['', '', '', '', '', '']); boxes.current[0]?.focus();

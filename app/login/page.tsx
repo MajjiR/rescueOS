@@ -12,8 +12,9 @@ const AGENTS = [
   ['Claude', '#d97757'], ['ChatGPT', '#10a37f'], ['Gemini', '#4c7bf4'], ['Grok', '#111111'], ['Cursor', '#6b6b6b'], ['Your agent', '#7c3aed'],
 ] as const;
 
-export default async function Login() {
-  if (readSession((await cookies()).get(COOKIE)?.value)) redirect('/console');
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const next = (await searchParams).next;
+  if (readSession((await cookies()).get(COOKIE)?.value)) redirect(next && next.startsWith('/') && !next.startsWith('//') ? next : '/console');
   return (
     <div className="au">
       <section className="au-art">
