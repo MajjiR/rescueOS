@@ -15,3 +15,14 @@ PLAN.md
 
 # recorded demo footage
 demo-clips
+
+# radio recordings: people's voices, never commit them
+edge/clips
+edge/logs
+audio captures
+*.wav
+
+# python
+.venv
+__pycache__
+.pytest_cache
