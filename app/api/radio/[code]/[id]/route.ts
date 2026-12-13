@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const clean = new URL(req.url).searchParams.get('variant') === 'clean';
   const body = clean ? a.clean : a.raw;
   if (!body) return Response.json({ error: 'no cleaned audio for this recording' }, { status: 404 });
-  return new Response(new Uint8Array(body), { headers: { 'content-type': clean ? 'audio/wav' : a.rawType, 'cache-control': 'no-store' } });
+  return new Response(new Uint8Array(body), { headers: { 'content-type': clean ? 'audio/wav' : a.rawType, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
 
 /** The officer types what was said, for a recording nothing could transcribe. */
