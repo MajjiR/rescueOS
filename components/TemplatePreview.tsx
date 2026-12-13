@@ -10,7 +10,7 @@ import { exampleWidgets } from '@/lib/template-samples';
 import type { MyTemplate, WidgetSample } from '@/lib/types';
 import './template-preview.css';
 
-export type Previewed = Pick<MyTemplate, 'title' | 'brief' | 'units' | 'widgets'> & { samples?: WidgetSample[][]; tasks?: string[] };
+export type Previewed = Pick<MyTemplate, 'title' | 'brief' | 'units' | 'widgets'> & { samples?: WidgetSample[][]; tasks?: string[]; grows?: boolean };
 
 export default function TemplatePreview({ t, close, children }: { t: Previewed; close: () => void; children?: React.ReactNode }) {
   const [now] = useState(() => Date.now());
@@ -48,14 +48,15 @@ export default function TemplatePreview({ t, close, children }: { t: Previewed; 
             {[[tasks.length, 'Open actions'], [1, 'Critical'], [tasks.length - 1, 'Nobody on it yet'], [free, 'Teams free']].map(([n, label]) => <div key={label} className="ctl-stat"><b>{n}</b><span>{label}</span></div>)}
           </div>
 
-          <h2>Widgets <small>One for each thing this work watches. If people report something else, a new one appears.</small></h2>
+          <h2>Widgets <small>{t.grows ? 'None at first. The AI adds one when people report something worth watching, like these.' : 'One for each thing this work watches. The AI adds another only when it is needed.'}</small></h2>
           <LiveWidgets list={widgets} now={now} />
 
           <div className="tp-cols">
             <section>
-              <h2>Actions</h2>
+              <h2>Actions <small>Open {tasks.length} · Resolved 1</small></h2>
               <p>What people ask for or warn about, most urgent first.</p>
               {tasks.map((x, i) => <div key={x} className={`tp-task p${i + 1}`}><b>P{i + 1}</b><span>{x}</span><small>{i === 0 ? `${t.units[0]?.name ?? 'A team'} on the way` : 'Nobody on it yet'}</small></div>)}
+              <div className="tp-task done"><b>✓</b><span>First aid, main entrance</span><small>Resolved by radio: &ldquo;he is fine now&rdquo;</small></div>
             </section>
             <section>
               <h2>Map</h2>

@@ -105,7 +105,6 @@ answers 400 with `"ok": false`, and nothing changes.
 | `zone` | `center`, `radius`, `polygon` | Moves or redraws the area |
 | `pin` | `on` | Keeps the operation at the top of the list |
 | `sim` | `running`, `speed`, `restart` | Controls a simulation |
-| `clearAll` | | Removes every task and radio message. Cannot be undone. Refused in a simulation |
 | `presence` | `name`, `role`, `unitId`, `pos` | A phone says it is there |
 
 ### Tell the AI: `POST /api/ops/{code}/ai`

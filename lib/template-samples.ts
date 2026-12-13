@@ -1,12 +1,13 @@
 // What a template looks like in use, for its preview only. These rows are INVENTED. They never
 // reach an operation: a real one starts empty (lib/live-widgets.ts).
-import { applyReadings, readByWords, start } from './live-widgets';
+import { DEFAULTS, applyReadings, readByWords, start } from './live-widgets';
 import type { LiveWidget, ScenarioId, WidgetSample, WidgetSpec } from './types';
 
 type Row = [row: string, value: number | string, tone?: WidgetSample['tone'], unit?: string];
 
 /** In the order of the widgets in DEFAULTS. The rows of a trend are one value after another. */
 const ROWS: Record<ScenarioId, Row[][]> = {
+  general: [],
   crowd: [
     [['Gate A', 55], ['Gate B', 96], ['Food Court', 78]], [['', 3100], ['', 3450], ['', 3900], ['', 4600]],
     [['Main stage power', 'Off', 'bad'], ['Drinking water', 'Low', 'warn'], ['Sound', 'Working', 'ok']],
@@ -53,6 +54,10 @@ const ROWS: Record<ScenarioId, Row[][]> = {
 export const samplesOf = (id: ScenarioId): WidgetSample[][] => ROWS[id].map((rows) => rows.map(([row, v, tone = 'none', unit]) => ({
   row, value: typeof v === 'number' ? v : null, status: typeof v === 'string' ? v : null, unit: unit ?? null, tone,
 })));
+
+/** The general dashboard starts without widgets, so its preview shows some that could be added. */
+export const previewOf = (id: ScenarioId): { widgets: WidgetSpec[]; samples: WidgetSample[][]; grows: boolean } =>
+  id === 'general' ? { widgets: [DEFAULTS.crowd[0], DEFAULTS.crowd[2]], samples: [samplesOf('crowd')[0], samplesOf('crowd')[2]], grows: true } : { widgets: DEFAULTS[id], samples: samplesOf(id), grows: false };
 
 /** The widgets with example rows in them. One with no examples shows what its example sentence would fill. */
 export function exampleWidgets(specs: WidgetSpec[], now: number, samples: (WidgetSample[] | undefined)[] = specs.map((s) => s.sample)): LiveWidget[] {

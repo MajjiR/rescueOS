@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { extract, isReport } from '../lib/extract';
 import { leavesDoubt, saysClosed, saysWarning } from '../lib/intent';
-import { addMapPlaces, clearAll, createOp, dispatch, getOp, notOver, reopen, say, setPlace, snapshot } from '../lib/store';
+import { addMapPlaces, createOp, dispatch, getOp, notOver, reopen, say, setPlace, snapshot } from '../lib/store';
 import { understand } from '../lib/mind';
 import { contextOf } from '../lib/store';
 import { soundsLike } from '../lib/sounds-like';
@@ -148,24 +148,6 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     assert.equal(i.status, 'resolved');
     await hear(op, 'Room 5 needs a doctor');
     assert.equal(op.incidents.at(-1)!.fields.landmark, 'Room 5');
-  }
-  {
-    // clearing keeps the site ready for the next test
-    const op = await open();
-    setPlace(op, 'Food Court', { lat: 12.838, lng: 77.664 });
-    await hear(op, 'Food Court needs a doctor');
-    await hear(op, 'Gate C needs water');
-    dispatch(op, op.incidents[0].id, op.units[0].id);
-    const last = op.incidents.at(-1)!.id;
-    clearAll(op);
-    const s = snapshot(op, null, 'http');
-    assert.deepEqual([s.incidents.length, s.reports.length, s.messages.length, s.dispatches.length, s.counters.people], [0, 0, 0, 0, 0]);
-    assert.deepEqual([op.places.map((p) => p.name), op.units[0].status], [['Food Court'], 'idle']);
-    say(op, { clientId: `t${n}`, from: 'Radio 1', role: 'responder', unitId: null, text: 'Gate C needs water', lang: 'en', gps: null, kind: 'report', fields: extract('Gate C needs water') });
-    assert.equal(op.incidents.length, 0, 'sending again brings nothing back');
-    await hear(op, 'Food Court needs a doctor');
-    const ids = op.incidents.map((i) => i.id);
-    assert.ok(ids.length === 1 && ids[0] !== last);
   }
   {
     // one channel is one conversation

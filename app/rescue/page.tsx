@@ -26,13 +26,13 @@ import { DEFAULTS } from '@/lib/live-widgets';
 import { placeName } from '@/lib/place';
 import { needText } from '@/lib/phrases';
 import { SCENARIOS } from '@/lib/scenarios';
-import { samplesOf } from '@/lib/template-samples';
+import { previewOf } from '@/lib/template-samples';
 import { clock, watched, type Watch } from '@/lib/watch';
 import { WIDGETS } from '@/lib/widgets';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
 import type { Incident, LatLng, Message, MyTemplate, Need, OpSummary, Report, ScenarioId, Snapshot, Unit, UnitKind } from '@/lib/types';
 
-const SCENARIO_TAG: Record<ScenarioId, string> = { cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic', crowd: 'Event', medical: 'Medical', mining: 'Mining', police: 'Police', aviation: 'Air base', oilrig: 'Oil rig', industry: 'Industry' };
+const SCENARIO_TAG: Record<ScenarioId, string> = { general: 'General', cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic', crowd: 'Event', medical: 'Medical', mining: 'Mining', police: 'Police', aviation: 'Air base', oilrig: 'Oil rig', industry: 'Industry' };
 const UNIT_KIND: Record<UnitKind, string> = { team: 'Team', boat: 'Boat', ambulance: 'Ambulance', airlift: 'Helicopter', fire: 'Fire engine', supply: 'Supplies' };
 
 const ago = (t: number, now: number) => {
@@ -286,12 +286,12 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
               <h3>{s.title}</h3>
               <small>{s.where}</small>
               <p>{s.brief}</p>
-              {!demo && <small className="sc-has">{s.units.length} teams. Watches {DEFAULTS[s.id].map((w) => w.title).join(', ')}.</small>}
+              {!demo && <small className="sc-has">{s.units.length} teams. {DEFAULTS[s.id].length ? `Watches ${DEFAULTS[s.id].map((w) => w.title).join(', ')}.` : 'Works for anything.'}</small>}
               {demo && WIDGETS[s.id] && <small className="sc-has">{s.units.length} teams. Shows {WIDGETS[s.id]!.map((w) => (/^[A-Z]\d|^[A-Z]{2}/.test(w.title) ? w.title : w.title[0].toLowerCase() + w.title.slice(1))).join(', ')}.</small>}
               <div className="row">
                 {!demo && <button className="pbtn dark small" onClick={() => newZone('', s.id)}>Use template</button>}
                 <button className="pbtn soft small" onClick={() => setPreview({ id: s.id, plays: s.script.length ? s.id : undefined, t: {
-                  title: s.title, brief: s.brief, units: s.units, widgets: DEFAULTS[s.id], samples: samplesOf(s.id),
+                  title: s.title, brief: s.brief, units: s.units, ...previewOf(s.id),
                   tasks: s.script.flatMap((x) => ('say' in x && x.means && 'task' in x.means && !x.means.again ? [`${x.means.task}, ${x.at}`] : [])).slice(0, 3),
                 } })}>Preview</button>
                 {s.script.length > 0 && <button className={`pbtn ${demo ? 'dark' : 'soft'} small`} disabled={busy} onClick={() => start(s.id)}>Play simulation</button>}
@@ -338,7 +338,7 @@ function useMine() {
 
 function NewZone({ initialName, preset, open, back }: { initialName: string; preset: string | null; open: (code: string) => void; back: () => void }) {
   const [name, setName] = useState('');
-  const [template, setTemplate] = useState(preset ?? 'crowd'); // a type of operation, or the id of one people made
+  const [template, setTemplate] = useState(preset ?? 'general'); // a type of operation, or the id of one people made
   const [mine] = useMine();
   const kinds = [...mine, ...SCENARIOS];
   const chosen = kinds.find((k) => k.id === template) ?? SCENARIOS[0];
@@ -446,7 +446,6 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
   const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
   const [tabSet, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar' | null>(null);
-  const [clearing, setClearing] = useState(false); // asking before everything is cleared
   const [live, setLive] = useState(true); // the live radio panel under the header
   const [placing, setPlacing] = useState<string | null>(null); // the place whose position is being set
   const [list, setList] = useState<'open' | 'resolved'>('open');
@@ -563,7 +562,7 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
 
       {widgets && <Widgets list={widgets} t={sim.step ? story[Math.min(sim.step, story.length) - 1]?.t ?? 0 : 0} end={story.at(-1)?.t ?? 1} />}
 
-      {!sim && <LiveWidgets list={snap.widgets} now={now || snap.now} remove={(id) => void act({ type: 'removeWidget', id })} />}
+      {!sim && <LiveWidgets list={snap.widgets} requests={snap.incidents} now={now || snap.now} remove={(id) => void act({ type: 'removeWidget', id })} />}
 
       <div className="ctl-body">
         <section className="ctl-card ctl-queue">
@@ -574,21 +573,12 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
               <button className={list === 'resolved' ? 'on' : ''} aria-pressed={list === 'resolved'} onClick={() => setList('resolved')}>Resolved {resolved.length}</button>
             </div>
           </div>
-          {clearing ? (
-            <div className="ctl-clear" role="alertdialog" aria-label="Clear everything">
-              <p><b>Clear all requests, messages and recordings?</b> The zone, places and teams stay. This cannot be undone.</p>
-              <button className="pbtn dark small" onClick={() => { void act({ type: 'clearAll' }); setClearing(false); }}>Yes, clear all</button>
-              <button className="pbtn soft small" autoFocus onClick={() => setClearing(false)}>Cancel</button>
-            </div>
-          ) : (
-            <div className="ctl-brief">
-              <p role="status">{snap.board?.fresh ? snap.board.situation : briefing(snap)}</p>
-              <label className="ctl-quiet">Alert after <select value={snap.quietAfterSec} onChange={(e) => act({ type: 'quietAfter', seconds: Number(e.target.value) })}>
-                {[30, 60, 120, 300, 600, 900].map((s) => <option key={s} value={s}>{s < 60 ? `${s} sec` : `${s / 60} min`}</option>)}
-              </select> of silence</label>
-              {!sim && (snap.incidents.length > 0 || snap.messages.length > 0) && <button onClick={() => setClearing(true)}>Clear all</button>}
-            </div>
-          )}
+          <div className="ctl-brief">
+            <p role="status">{snap.board?.fresh ? snap.board.situation : briefing(snap)}</p>
+            <label className="ctl-quiet">Alert after <select value={snap.quietAfterSec} onChange={(e) => act({ type: 'quietAfter', seconds: Number(e.target.value) })}>
+              {[30, 60, 120, 300, 600, 900].map((s) => <option key={s} value={s}>{s < 60 ? `${s} sec` : `${s / 60} min`}</option>)}
+            </select> of silence</label>
+          </div>
           <div className="ctl-scroll" id="incidents">
             {list === 'open' ? (
               <>

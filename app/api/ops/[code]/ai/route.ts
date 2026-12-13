@@ -1,5 +1,5 @@
 import { command } from '@/lib/mind';
-import { carryOut, factsOf, withOp } from '@/lib/store';
+import { carryOut, factsOf, noteAsked, withOp } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -10,7 +10,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
   const code = (await params).code;
   const words = ((await req.json().catch(() => null)) as { text?: unknown } | null)?.text;
   if (typeof words !== 'string' || !words.trim()) return Response.json({ error: 'no text' }, { status: 400 });
-  const before = await withOp(code, (op) => ({ facts: factsOf(op), places: op.places.map((p) => p.name) }));
+  const before = await withOp(code, (op) => {
+    noteAsked(op, words.trim());
+    return { facts: factsOf(op), places: op.places.map((p) => p.name) };
+  });
   if (!before) return Response.json({ error: 'No operation with this code' }, { status: 404 });
   const c = await command(words.trim(), before.result.facts, before.result.places);
   if (!c) return Response.json({ reply: null, done: [], failed: [] });

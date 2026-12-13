@@ -6,14 +6,14 @@ import { metrics } from './board';
 import { dbOn, pool, ready } from './db';
 import { extract, intentOf, priorityOf } from './extract';
 import { leavesDoubt, saysClosed, saysWarning, titleFor } from './intent';
-import { applyReadings, DEFAULTS, emptied, readByWords, start, toneOf } from './live-widgets';
+import { addMade, applyReadings, DEFAULTS, emptied, readByWords, start, toneOf } from './live-widgets';
 import { scenarioById, type Scenario, type SimEvent } from './scenarios';
 import { soundsLike } from './sounds-like';
 import { telegramReady, telegramState, type Chat } from './telegram';
 import { watched } from './watch';
 import type {
   AckStatus, Board, Changes, Command, Dispatch, Fields, Incident, Lang, LatLng, LiveWidget, Member, Message, MyTemplate, Need, OpSummary, PlaceSource, Report, Role, SayInput,
-  ScenarioId, Snapshot, Unit, Urgency, Zone,
+  ScenarioId, Snapshot, Unit, Urgency, Zone, MadeWidget,
 } from './types';
 
 type Sim = { running: boolean; done: boolean; speed: number; clock: number; last: number; next: number };
@@ -43,6 +43,9 @@ export type Op = {
   /** who follows on Telegram, and what they have been told already */
   telegram?: { on: boolean; people: Chat[]; told: string[]; last: { at: number; text: string; sent: number; error: string | null } | null };
   widgets: LiveWidget[]; // what this work watches, filled by what people say
+  asked?: { at: number; text: string }[]; // what the officer asked the AI lately
+  unwanted?: string[]; // widgets the officer took off
+  reviewAt?: number; // when the AI last looked whether a widget is missing
   board: Board | null;
   planAt: number; // when the AI was last asked to plan the dashboard
 };
@@ -542,7 +545,7 @@ export function say(op: Op, input: SayInput) {
   if (op.seen.has(input.clientId)) return;
   op.seen.add(input.clientId);
   const heard = input.english ?? input.text;
-  applyReadings(op.widgets, input.readings ?? readByWords(heard, op.widgets, op.places.map((p) => p.name)), { at: Date.now(), from: input.from, text: heard });
+  applyReadings(op.widgets, input.readings ?? readByWords(heard, op.widgets, op.places.map((p) => p.name)), { at: Date.now(), from: input.from, text: heard }, op.unwanted);
   const who: Speaker = { from: input.from, role: input.role, unitId: input.unitId, lang: input.lang, gps: input.gps, simulated: false };
   if (input.changes) return applyChanges(op, who, input, input.changes);
   if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, guessPlace(op, input.english ?? input.text, input.fields), input.corrections ?? []);
@@ -810,12 +813,48 @@ export function setBoard(op: Op, board: Board) {
   if (op.incidents.length) op.board = board; // it may have been cleared while the AI was thinking
 }
 
-/** Start clean: every request and message goes. The zone, its places, teams and people stay. */
-export function clearAll(op: Op) {
-  Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null, widgets: emptied(op.widgets) });
-  op.places = op.places.filter((p) => p.source !== 'heard'); // only made up for those requests
-  for (const u of op.units) Object.assign(u, { status: 'idle', pos: u.base });
-  // what has been received stays known, so a phone or radio sending again brings nothing back
+// ---------- widgets the AI adds ----------
+
+const REVIEW_EVERY_MS = 45_000, MOST_WIDGETS = 8;
+
+/** What has been said and asked, when the AI should look whether a widget is missing: only after
+ *  something new, at most once in a while, and handed out once like the plan. */
+export function reviewDue(op: Op) {
+  const now = Date.now(), last = op.reviewAt ?? 0;
+  const latest = Math.max(op.messages.at(-1)?.at ?? 0, op.asked?.at(-1)?.at ?? 0);
+  if (op.sim || op.inactive || latest <= last || now - last < REVIEW_EVERY_MS || op.widgets.length >= MOST_WIDGETS) return null;
+  op.reviewAt = now;
+  return {
+    operation: op.scenario.title,
+    widgets: op.widgets.map((w) => ({ title: w.title, holds: w.counts ? `requests counted by ${w.counts}` : w.about, rows: w.rows.map((r) => r.name) })),
+    removed_by_officer: op.unwanted ?? [],
+    messages: op.messages.slice(-30).map((m) => ({ id: m.id, from: m.from, text: (m.english ?? m.text).slice(0, 240), seconds_ago: Math.round((now - m.at) / 1000) })),
+    requests: op.incidents.filter((i) => !i.dupOf).slice(-30).map((i) => ({ title: i.title, place: i.fields.landmark, needs: i.fields.needs, status: i.status })),
+    officer_asked: (op.asked ?? []).map((a) => a.text),
+  };
+}
+
+/** Adds what the AI suggested, if it holds up: every value must be in the message it names. */
+export function addWidget(op: Op, made: MadeWidget): boolean {
+  if (op.inactive || op.widgets.length >= MOST_WIDGETS) return false;
+  return !!addMade(op.widgets, made, {
+    messages: op.messages.map((m) => ({ id: m.id, at: m.at, from: m.from, text: m.text, english: m.english })),
+    requests: op.incidents, unwanted: op.unwanted ?? [], asked: !!op.asked?.length,
+  });
+}
+
+/** Taken off by the officer. It is remembered, so it does not come back by itself. */
+export function removeWidget(op: Op, id: unknown): boolean {
+  const w = op.widgets.find((x) => x.id === id);
+  if (!w) return false;
+  op.widgets = op.widgets.filter((x) => x !== w);
+  op.unwanted = [...(op.unwanted ?? []).filter((t) => t !== w.title), w.title].slice(-20);
+  return true;
+}
+
+/** Questions show what the officer wants to see. */
+export function noteAsked(op: Op, text: string) {
+  op.asked = [...(op.asked ?? []), { at: Date.now(), text: text.slice(0, 200) }].slice(-8);
 }
 
 // ---------- simulation ----------

@@ -1,13 +1,14 @@
 // The widgets of a real operation. A template only says what to watch ("Crowd at each place", in
 // percent); every value comes from what people say. A level or a state that no widget covers gets
 // a widget of its own, in the words that were used. Nothing in here is a made-up reading.
-import type { LiveWidget, ScenarioId, WidgetKind, WidgetReading, WidgetRow, WidgetSample, WidgetSpec } from './types';
+import type { Incident, LiveWidget, MadeWidget, ScenarioId, WidgetKind, WidgetReading, WidgetRow, WidgetSample, WidgetSpec } from './types';
 
 const levels = (title: string, unit: string | null, about: string, say: string, limit: number | null = null, bad: WidgetSpec['bad'] = 'above'): WidgetSpec => ({ title, kind: 'levels', unit, about, say, limit, bad, names: [] });
 const board = (title: string, about: string, say: string): WidgetSpec => ({ title, kind: 'board', unit: null, about, say, limit: null, bad: 'above', names: [] });
 const trend = (title: string, unit: string, about: string, say: string): WidgetSpec => ({ title, kind: 'trend', unit, about, say, limit: null, bad: 'above', names: [] });
 
 export const DEFAULTS: Record<ScenarioId, WidgetSpec[]> = {
+  general: [], // starts with none; they are added when people speak of something worth watching
   crowd: [
     levels('Crowd at each place', '%', 'how full a gate, hall, stage or queue is', 'Gate B is 80 percent full', 90),
     trend('People inside', 'people', 'how many people are in the venue in total', 'We have 3200 people inside'),
@@ -101,19 +102,20 @@ export const emptied = (all: LiveWidget[]): LiveWidget[] => all.filter((w) => !w
 export const toneOf = (w: LiveWidget, r: WidgetRow): WidgetRow['tone'] =>
   w.limit !== null && r.value !== null && (!r.unit || r.unit === w.unit) ? ((w.bad === 'above' ? r.value > w.limit : r.value < w.limit) ? 'bad' : 'ok') : r.tone;
 
+const nextId = (all: LiveWidget[]) => `W${Math.max(0, ...all.map((x) => Number(x.id.slice(1)) || 0)) + 1}`;
+
 /** Put what was said into the widgets. Returns what changed, in words. */
-export function applyReadings(all: LiveWidget[], readings: WidgetReading[], said: { at: number; from: string; text: string }): string[] {
+export function applyReadings(all: LiveWidget[], readings: WidgetReading[], said: { at: number; from: string; text: string }, unwanted: string[] = []): string[] {
   const done: string[] = [];
   for (const r of readings.slice(0, 8)) {
     const value = number(r.value), status = clean(r.status, 24) || null, title = clean(r.title, 40);
     if (value === null && !status) continue;
-    const fits = (w: LiveWidget) => w.kind === 'board' || value !== null; // a word cannot go on a scale
+    const fits = (w: LiveWidget) => !w.counts && (w.kind === 'board' || value !== null); // a word cannot go on a scale
     let w = all.find((x) => x.id === r.widget && fits(x)) ?? all.find((x) => !!title && norm(x.title) === norm(title) && fits(x));
     if (!w) {
-      if (!title || all.length >= MAX_WIDGETS) continue;
+      if (!title || all.length >= MAX_WIDGETS || unwanted.some((t) => norm(t) === norm(title))) continue;
       const kind: WidgetKind = value === null ? 'board' : r.kind === 'trend' ? 'trend' : 'levels';
-      const id = `W${Math.max(0, ...all.map((x) => Number(x.id.slice(1)) || 0)) + 1}`;
-      all.push((w = { id, title, kind, unit: kind === 'board' ? null : clean(r.unit, 12) || null, about: '', say: '', limit: null, bad: 'above', names: [], rows: [], heard: true }));
+      all.push((w = { id: nextId(all), title, kind, unit: kind === 'board' ? null : clean(r.unit, 12) || null, about: '', say: '', limit: null, bad: 'above', names: [], rows: [], heard: true }));
     }
     const name = w.kind === 'trend' ? w.title : clean(r.row, 40) || w.title;
     let row = w.rows.find((x) => norm(x.name) === norm(name));
@@ -133,6 +135,52 @@ export function applyReadings(all: LiveWidget[], readings: WidgetReading[], said
     done.push(`${row.name}: ${value !== null ? `${value}${row.unit ? ` ${row.unit}` : ''}` : status}`);
   }
   return done;
+}
+
+// ---------- widgets the AI adds ----------
+
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, half: 50 };
+/** The number was really said, in digits or as a plain word. */
+export const wasSaid = (n: number, text: string) =>
+  (text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) ?? []).map(Number).includes(n) || text.toLowerCase().split(/[^a-z]+/).some((w) => WORDS.indexOf(w) === n || TENS[w] === n);
+
+export type Counted = { name: string; open: number; done: number };
+/** The requests behind a counting widget, most open ones first. */
+export function countsOf(by: 'place' | 'need', requests: Pick<Incident, 'fields' | 'status' | 'dupOf'>[]): Counted[] {
+  const rows = new Map<string, Counted>();
+  for (const i of requests) {
+    if (i.dupOf) continue;
+    for (const name of by === 'place' ? [i.fields.landmark ?? 'Place not said'] : i.fields.needs) {
+      const r = rows.get(name) ?? { name, open: 0, done: 0 };
+      r[i.status === 'open' ? 'open' : 'done'] += 1;
+      rows.set(name, r);
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.open - a.open || b.done - a.done).slice(0, MAX_ROWS);
+}
+
+/** Put a suggested widget in, if it is new and true. Only what was said or can be counted gets a row. */
+export function addMade(all: LiveWidget[], made: MadeWidget, now: {
+  messages: { id: string; at: number; from: string; text: string; english?: string | null }[];
+  requests: Pick<Incident, 'fields' | 'status' | 'dupOf'>[]; unwanted: string[]; asked: boolean;
+}): LiveWidget | null {
+  const counts = made.kind === 'by_place' ? 'place' as const : made.kind === 'by_need' ? 'need' as const : undefined;
+  const spec = cleanSpec({ ...made, kind: counts ? 'levels' : made.kind, limit: null, names: [] });
+  if (!spec || all.length >= MAX_WIDGETS || [...all.map((w) => w.title), ...now.unwanted].some((t) => norm(t) === norm(spec.title))) return null;
+  const w: LiveWidget = { ...spec, id: nextId(all), rows: [], heard: true, why: clean(made.why, 160), ...(counts ? { counts } : {}) };
+  if (counts) {
+    if (all.some((x) => x.counts === counts) || countsOf(counts, now.requests).length < 2) return null; // one row says nothing
+  } else {
+    const said = now.messages.flatMap((m) => made.rows.filter((r) => r.message === m.id).map((r) => ({ r, m }))); // in the order it was said
+    for (const { r, m } of said) {
+      if (r.value !== null && !wasSaid(r.value, `${m.text} ${m.english ?? ''}`)) continue;
+      applyReadings([w], [{ ...r, widget: w.id, title: null, kind: spec.kind }], { at: m.at, from: m.from, text: m.english ?? m.text });
+    }
+    if (!w.rows.length && !now.asked) return null; // only a question may open an empty one
+  }
+  all.push(w);
+  return w;
 }
 
 // ---------- without AI: by keyword ----------

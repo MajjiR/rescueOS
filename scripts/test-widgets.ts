@@ -1,11 +1,12 @@
 // npm test — widgets hold only what was said, templates people make are checked before they are
 // kept, and an inactive zone takes nothing in. Runs without AI and without a database.
 import assert from 'node:assert/strict';
-import { applyReadings, DEFAULTS, readByWords, start, toneOf } from '../lib/live-widgets';
+import { EMPTY_FIELDS } from '../lib/extract';
+import { applyReadings, countsOf, DEFAULTS, emptied, readByWords, start, toneOf } from '../lib/live-widgets';
 import { cleanTemplate, listTemplates, removeTemplate, saveTemplate } from '../lib/my-templates';
 import { SCENARIOS } from '../lib/scenarios';
 import { exampleWidgets, samplesOf } from '../lib/template-samples';
-import { clearAll, createOp, getOp, isInactive, listOps, say, snapshot } from '../lib/store';
+import { addWidget, createOp, getOp, isInactive, listOps, removeWidget, reviewDue, say, snapshot } from '../lib/store';
 import type { WidgetReading } from '../lib/types';
 
 const read = (r: Partial<WidgetReading>): WidgetReading => ({ widget: null, title: null, kind: 'levels', unit: null, row: null, value: null, status: null, tone: 'none', ...r });
@@ -14,7 +15,7 @@ const said = (at: number) => ({ at, from: 'Radio 1', text: 'words' });
 // every ready-made template watches something, and starts with no readings
 for (const s of SCENARIOS) {
   const w = start(DEFAULTS[s.id]);
-  assert.ok(w.length >= 2, s.id);
+  assert.ok(s.id === 'general' ? !w.length : w.length >= 2, s.id); // the general one gets them as people talk
   assert.ok(w.every((x) => x.rows.every((r) => r.value === null && r.status === null)), s.id);
 }
 
@@ -76,13 +77,37 @@ void (async () => {
   assert.deepEqual([s.units.map((u) => u.name), s.widgets.map((w) => w.title), s.widgets[0].rows[0].name], [['Electricians'], ['Generator load'], 'Generator 1']);
   assert.ok(await removeTemplate(kept.id) && !(await listTemplates()).length);
 
-  // the radio fills it, and clearing empties it but keeps what was chosen
+  // the radio fills it, and playing a story again empties it but keeps what was chosen
   say(op, { clientId: 'a', from: 'Radio 1', role: 'responder', unitId: null, text: 'Generator 1 load is 96 percent', lang: 'en', gps: null, kind: 'talk' });
   assert.equal(op.widgets[0].rows[0].value, 96);
   applyReadings(op.widgets, [read({ title: 'Diesel', value: 4 })], said(1));
-  clearAll(op);
+  op.widgets = emptied(op.widgets);
   s = snapshot(op, null, 'http');
   assert.deepEqual([s.widgets.length, s.widgets[0].rows.map((r) => r.value)], [1, [null]]);
+
+  // the general dashboard starts with none, and the AI may add one: only what was said, once, and not again when it was removed
+  {
+    const g = getOp((await createOp('general', false, zone))!)!;
+    const hear = (id: string, text: string) => say(g, { clientId: id, from: 'Radio 2', role: 'responder', unitId: null, text, lang: 'en', gps: null, kind: 'talk', readings: [] });
+    assert.deepEqual([g.widgets.length, reviewDue(g)], [0, null], 'nothing said, nothing to review');
+    hear('g1', 'Tanker 1 has 400 litres'); hear('g2', 'Tanker 2 has six litres');
+    assert.equal(reviewDue(g)!.messages.length, 2);
+    assert.equal(reviewDue(g), null, 'asked once');
+    const [a, b] = g.messages.map((m) => m.id);
+    const row = (message: string, name: string, value: number) => ({ message, row: name, value, unit: 'litres', status: null, tone: 'none' as const });
+    const made = { title: 'Water left', kind: 'levels' as const, about: 'water in a tanker', say: '', unit: 'litres', why: 'Shows which tanker runs dry.' };
+    assert.equal(addWidget(g, { ...made, rows: [row('M99', 'Tanker 9', 5), row(a, 'Tanker 1', 999)] }), false, 'made-up values make no widget');
+    assert.ok(addWidget(g, { ...made, rows: [row(b, 'Tanker 2', 6), row(a, 'Tanker 1', 400), row(a, 'Tanker 3', 50)] }));
+    assert.deepEqual(g.widgets[0].rows.map((r) => [r.name, r.value]), [['Tanker 1', 400], ['Tanker 2', 6]]);
+    assert.equal(addWidget(g, { ...made, rows: [row(a, 'Tanker 1', 400)] }), false, 'not twice');
+    assert.equal(addWidget(g, { ...made, title: 'By place', kind: 'by_place', rows: [] }), false, 'nothing to count');
+    assert.ok(removeWidget(g, g.widgets[0].id) && !addWidget(g, { ...made, rows: [row(a, 'Tanker 1', 400)] }), 'removed stays removed');
+    applyReadings(g.widgets, [read({ title: 'Water left', value: 3 })], said(1), g.unwanted);
+    assert.equal(g.widgets.length, 0);
+    const f = (landmark: string) => ({ ...EMPTY_FIELDS, landmark, needs: ['water' as const] });
+    const req = [{ fields: f('Gate A'), status: 'open' as const, dupOf: null }, { fields: f('Gate B'), status: 'open' as const, dupOf: null }, { fields: f('Gate B'), status: 'resolved' as const, dupOf: null }];
+    assert.deepEqual(countsOf('place', req), [{ name: 'Gate B', open: 1, done: 1 }, { name: 'Gate A', open: 1, done: 0 }]);
+  }
 
   // put to rest
   op.inactive = true;

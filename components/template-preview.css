@@ -30,3 +30,5 @@
 .tp-also { margin: 14px 2px 0; font-size: 13.5px; color: var(--text2); }
 @media (max-width: 900px) { .tp-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .tp { padding: 0; } .tp-box { border-radius: 0; } .tp-top { flex-wrap: wrap; } .tp-top > div { flex-basis: 100%; } .tp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tp-task.done { color: var(--text2); }
+.tp-task.done b { background: var(--ok); }

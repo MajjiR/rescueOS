@@ -38,6 +38,14 @@
 .tw-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; pointer-events: none; }
 .tw .tw-key { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
 .tw-key i { width: 16px; border-top: 2px dashed #171717; }
-@media (min-width: 1061px) { .ctl:has(.tw), .ctl.live:has(.tw) { height: auto; min-height: 100dvh; } .ctl:has(.tw) .ctl-body { flex: none; height: 600px; } }
+@media (min-width: 1061px) { .ctl:has(.tw, .tw-none), .ctl.live:has(.tw, .tw-none) { height: auto; min-height: 100dvh; } .ctl:has(.tw, .tw-none) .ctl-body { flex: none; height: 600px; } }
 @media (max-width: 900px) { .tw { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .tw-bar i { transition: none; } }
+.tw .tw-why { margin: -4px 0 10px; font-size: 12.5px; color: var(--text2); }
+.tw-bar.two { display: flex; gap: 2px; background: none; }
+.tw-bar.two i { position: static; border-radius: 4px; }
+.tw-bar.two u { border-radius: 4px; background: #c9cdd4; transition: width .6s; }
+.tw-none { flex: none; margin: 0; padding: 12px 16px; border: 1px dashed var(--line2); border-radius: 14px; font-size: 13px; color: var(--text2); }
+.tw article.added { animation: tw-in .5s ease-out; }
+@keyframes tw-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .tw article.added { animation: none; } }

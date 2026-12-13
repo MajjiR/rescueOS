@@ -1,8 +1,7 @@
 import { after } from 'next/server';
 import { due as news, greet, tell } from '@/lib/connectors';
-import { clearTransmissions } from '@/lib/radio';
-import { ack, broadcast, clearAll, contextOf, dispatch, heardFrom, keepSeparate, merge, notOver, planDue, presence, removePlace, reopen, resolve, say, setBoard, setPlace, setQuietAfter, setSim, setZone, snapshot, withOp } from '@/lib/store';
-import { plan, understand, type Understood } from '@/lib/mind';
+import { ack, addWidget, broadcast, contextOf, dispatch, heardFrom, keepSeparate, merge, notOver, planDue, presence, removePlace, removeWidget, reopen, resolve, reviewDue, say, setBoard, setPlace, setQuietAfter, setSim, setZone, snapshot, withOp } from '@/lib/store';
+import { plan, reviewWidgets, understand, type Understood } from '@/lib/mind';
 import { openaiOn } from '@/lib/openai';
 import { englishOf, translateMissing } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput, Zone } from '@/lib/types';
@@ -25,7 +24,6 @@ type Action =
   | { type: 'removePlace'; name: string }
   | { type: 'removeWidget'; id: string }
   | { type: 'findPlaces' }
-  | { type: 'clearAll' }
   | { type: 'quietAfter'; seconds: number }
   | { type: 'pin' | 'active'; on: boolean }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
@@ -40,13 +38,17 @@ export async function GET(req: Request, { params }: Ctx) {
   // the snapshot advances any running simulation, so it is saved like a change
   const done = await withOp((await params).code, (op) => {
     const snap = snapshot(op, req.headers.get('host'), proto(req));
-    return { snap, due: openaiOn() ? planDue(op) : null, news: telegramReady() && !op.inactive ? news(op, snap) : [] };
+    return { snap, due: openaiOn() ? planDue(op) : null, review: openaiOn() ? reviewDue(op) : null, news: telegramReady() && !op.inactive ? news(op, snap) : [] };
   });
   if (!done) return notFound();
-  const { snap, due } = done.result;
+  const { snap, due, review } = done.result;
   if (due) after(async () => {
     const p = await plan(due.facts, Object.keys(due.facts.numbers));
     if (p) await withOp(snap.code, (op) => setBoard(op, { key: due.key, ...p }));
+  });
+  if (review) after(async () => {
+    const w = await reviewWidgets(review);
+    if (w) await withOp(snap.code, (op) => addWidget(op, w));
   });
   if (done.result.news.length) after(() => tell(done.op, done.result.news));
   if (snap.telegram.on) after(() => greet(snap.code));
@@ -74,7 +76,7 @@ export async function POST(req: Request, { params }: Ctx) {
   let follows: Understood | null = null, read: Understood | null = null;
   if (a?.type === 'say' && a.kind === 'talk' && typeof a.text === 'string') {
     const context = (await withOp(code, contextOf))?.result;
-    const u = context && (context.open.length || context.widgets.length) ? await understand(a.text, { ...context, sender: a.from }, await englishOf(a.text)) : null;
+    const u = context ? await understand(a.text, { ...context, sender: a.from }, await englishOf(a.text)) : null;
     read = u;
     if (u?.intent === 'resolved' || u?.intent === 'update') follows = u;
   }
@@ -128,8 +130,7 @@ export async function POST(req: Request, { params }: Ctx) {
       ok = removePlace(op, a.name);
       break;
     case 'removeWidget':
-      ok = op.widgets.some((w) => w.id === a.id);
-      op.widgets = op.widgets.filter((w) => w.id !== a.id);
+      ok = removeWidget(op, a.id);
       break;
     case 'findPlaces':
       if (op.mapPlaces === 'looking') break;
@@ -145,10 +146,6 @@ export async function POST(req: Request, { params }: Ctx) {
     case 'broadcast':
       ok = !!a.text?.trim() && broadcast(op, a.text.trim(), a.lang ?? 'en');
       break;
-    case 'clearAll':
-      ok = !op.sim; // a simulation has Restart
-      if (ok) clearAll(op);
-      break;
     case 'sim':
       ok = setSim(op, a);
       break;
@@ -163,7 +160,6 @@ export async function POST(req: Request, { params }: Ctx) {
   });
   if (!done) return notFound();
   const { ok, snap } = done.result;
-  if (ok && a?.type === 'clearAll') await clearTransmissions(snap.code);
   after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
   const zone = lookup as Zone | null;
   if (zone) after(() => namesFromMap(code, zone, a?.type === 'zone' ? 2500 : 0));

@@ -2,8 +2,9 @@
 // The widgets of a real operation. Everything in them was said by somebody: each row names who
 // and when, and holding the pointer over it shows the words. See lib/live-widgets.ts.
 import { useState } from 'react';
-import { toneOf } from '@/lib/live-widgets';
-import type { LiveWidget, WidgetRow } from '@/lib/types';
+import { countsOf, toneOf } from '@/lib/live-widgets';
+import { needText } from '@/lib/phrases';
+import type { Incident, LiveWidget, Need, WidgetRow } from '@/lib/types';
 import './widgets.css';
 
 const ago = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 5 ? 'now' : s < 60 ? `${s} sec ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
@@ -74,14 +75,31 @@ function Trend({ w, now }: { w: LiveWidget; now: number }) {
   );
 }
 
-export default function LiveWidgets({ list, now, remove }: { list: LiveWidget[]; now: number; remove?: (id: string) => void }) {
-  if (!list.length) return null;
+/** Counted from the actions, so it is always in step with them. */
+function Counts({ by, requests }: { by: 'place' | 'need'; requests: Incident[] }) {
+  const rows = countsOf(by, requests), most = Math.max(1, ...rows.map((r) => r.open + r.done));
   return (
-    <section className="tw" aria-label="Template widgets, filled from what people say">
+    <ul className="tw-levels">
+      {rows.map((r) => (
+        <li key={r.name}>
+          <span className="tw-name">{by === 'need' ? needText(r.name as Need, undefined, 'en') : r.name}</span>
+          <span className="tw-n"><b>{r.open}</b> open{r.done > 0 && `, ${r.done} resolved`}</span>
+          <span className="tw-bar two"><i style={{ width: `${(r.open / most) * 100}%` }} /><u style={{ width: `${(r.done / most) * 100}%` }} /></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function LiveWidgets({ list, now, remove, requests = [] }: { list: LiveWidget[]; now: number; remove?: (id: string) => void; requests?: Incident[] }) {
+  if (!list.length) return <p className="tw-none">No widgets yet. The AI adds one here when people report something worth watching, for example &ldquo;Gate B is 80 percent full&rdquo;.</p>;
+  return (
+    <section className="tw" aria-label="Widgets, filled from what people say">
       {list.map((w) => (
-        <article key={w.id}>
-          <header><h2>{w.title}</h2>{w.heard && <small>New, from the radio</small>}{remove && <button className="tw-x" title="Remove this widget" aria-label={`Remove ${w.title}`} onClick={() => remove(w.id)}>×</button>}</header>
-          {!w.rows.length || (w.kind === 'trend' && !w.rows[0].past.length) ? (
+        <article key={w.id} className={w.heard ? 'added' : undefined}>
+          <header><h2>{w.title}</h2>{w.heard && <small title={w.why || undefined}>{w.why ? 'Added by AI' : 'Added from the radio'}</small>}{remove && <button className="tw-x" title="Remove this widget" aria-label={`Remove ${w.title}`} onClick={() => remove(w.id)}>×</button>}</header>
+          {w.why && <p className="tw-why">{w.why}</p>}
+          {w.counts ? <Counts by={w.counts} requests={requests} /> : !w.rows.length || (w.kind === 'trend' && !w.rows[0].past.length) ? (
             <p className="tw-empty">Nothing said yet.{w.say && <> Try: &ldquo;{w.say}&rdquo;</>}</p>
           ) : w.kind === 'levels' ? <Levels w={w} now={now} /> : w.kind === 'board' ? <Board w={w} now={now} /> : <Trend w={w} now={now} />}
         </article>

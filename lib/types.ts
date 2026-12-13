@@ -73,7 +73,7 @@ export type LatLng = { lat: number; lng: number };
 export type Role = 'responder' | 'volunteer' | 'victim' | 'officer' | 'system';
 export type AckStatus = 'dispatched' | 'received' | 'on the way' | 'reached' | 'done';
 export type UnitKind = 'team' | 'boat' | 'ambulance' | 'airlift' | 'fire' | 'supply';
-export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic' | 'crowd' | 'medical' | 'mining' | 'police' | 'aviation' | 'oilrig' | 'industry';
+export type ScenarioId = 'general' | 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic' | 'crowd' | 'medical' | 'mining' | 'police' | 'aviation' | 'oilrig' | 'industry';
 
 /** Everything said in an operation lands in the channel. */
 export type Message = {
@@ -176,7 +176,10 @@ export type WidgetRow = {
   text: string | null;
   past: [at: number, value: number][];
 };
-export type LiveWidget = WidgetSpec & { id: string; rows: WidgetRow[]; heard?: boolean }; // heard: made because somebody spoke of it
+export type LiveWidget = WidgetSpec & { id: string; rows: WidgetRow[]; heard?: boolean; why?: string; counts?: 'place' | 'need' };
+// heard: made because somebody spoke of it, why: the AI's reason, counts: filled by counting the requests, not by readings
+/** A widget the AI suggests. Each row names the message its value was said in. */
+export type MadeWidget = { title: string; kind: WidgetKind | 'by_place' | 'by_need'; about: string; say: string; unit: string | null; why: string; rows: (WidgetSample & { message: string })[] };
 /** A level or a state somebody said. `widget` is null when none of them fits; then `title` names a new one. */
 export type WidgetReading = { widget: string | null; title: string | null; kind: WidgetKind; unit: string | null; row: string | null; value: number | null; status: string | null; tone: WidgetRow['tone'] };
 /** A template somebody made. `base` gives it a colour and a tag. */

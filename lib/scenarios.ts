@@ -42,6 +42,23 @@ const ack = (t: number, unit: string, status: AckStatus): SimEvent => ({ t, ack:
 
 const ALL: Scenario[] = [
   {
+    id: 'general',
+    title: 'General operation',
+    where: 'Any place, any kind of work',
+    brief: 'The plain dashboard: what people ask for, what is resolved and what is not, the teams, the map and the live radio. Widgets are added when they are needed.',
+    center: [12.9716, 77.5946],
+    zoom: 14,
+    places: [],
+    units: [
+      { name: 'Team 1', kind: 'team', at: [12.973, 77.593] },
+      { name: 'Team 2', kind: 'team', at: [12.97, 77.596] },
+      { name: 'Medical Team', kind: 'ambulance', at: [12.974, 77.596] },
+      { name: 'Security Team', kind: 'team', at: [12.969, 77.593] },
+      { name: 'Repair Crew', kind: 'supply', at: [12.9716, 77.598] },
+    ],
+    script: [],
+  },
+  {
     id: 'cyclone',
     title: 'Cyclone landfall',
     where: 'Machilipatnam coast, Andhra Pradesh',
@@ -341,7 +358,7 @@ const ALL: Scenario[] = [
   },
 ];
 
-const FIRST: ScenarioId[] = ['crowd', 'medical', 'police', 'fire', 'aviation', 'oilrig', 'industry'];
+const FIRST: ScenarioId[] = ['general', 'crowd', 'medical', 'police', 'fire', 'aviation', 'oilrig', 'industry'];
 const EVERY = [...ALL, ...TEMPLATES];
 export const SCENARIOS: Scenario[] = [...FIRST.map((id) => EVERY.find((s) => s.id === id)!), ...EVERY.filter((s) => !FIRST.includes(s.id))];
 

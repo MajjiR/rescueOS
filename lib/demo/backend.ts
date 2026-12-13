@@ -8,7 +8,7 @@ import { understand } from '../mind';
 import { plainWords, reportFacts } from '../report';
 import type { Transmission } from '../radio';
 import {
-  ack, broadcast, clearAll, createOp, dispatch, getOp, heardFrom, keepSeparate, listOps, merge, notOver, presence, removePlace, reopen, resolve, say,
+  ack, broadcast, createOp, dispatch, getOp, heardFrom, keepSeparate, listOps, merge, notOver, presence, removePlace, reopen, resolve, say,
   setPlace, setQuietAfter, setSim, setZone, snapshot, type Op,
 } from '../store';
 import type { Changes, Incident, Lang, Need, Reading, Snapshot } from '../types';
@@ -152,7 +152,6 @@ function change(op: Op, a: any): boolean {
     case 'dispatch': return dispatch(op, a.incidentId, a.unitId);
     case 'ack': return ack(op, a.unitId, a.status, a.by || 'Responder');
     case 'broadcast': return broadcast(op, String(a.text ?? '').trim(), a.lang ?? 'en');
-    case 'clearAll': if (op.sim) return false; clearAll(op); heard.delete(op.code); return true;
     case 'sim': return setSim(op, a);
     case 'zone': {
       const ok = setZone(op, a.center, a.radius, a.polygon);
