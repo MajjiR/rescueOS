@@ -162,11 +162,14 @@ class ChannelReceiver:
         self.held_open = False
         self.before_open = False
 
-    def process(self, z: np.ndarray) -> Blocks:
+    def process(self, z: np.ndarray, noise_db: np.ndarray | float = 0.0) -> Blocks:
+        """`noise_db` is band_noise() of the same chunk. A handset close to the dongle lowers the
+        noise of every channel while it talks; measured against it, the noise returning is no signal."""
         power = 10.0 * np.log10(np.mean(np.abs(z.reshape(-1, BLOCK_MID)) ** 2, axis=1) + 1e-12)
-        opens = [self.squelch.update(float(p)) for p in power]
+        level = power - noise_db
+        opens = [self.squelch.update(float(p)) for p in level]
         floor = self.squelch.floor_db
-        snr = power - floor if floor is not None else np.zeros(len(power))
+        snr = level - floor if floor is not None else np.zeros(len(power))
 
         joined = np.concatenate(([self.prev_z], z))
         self.prev_z = z[-1]
@@ -204,6 +207,17 @@ class ChannelReceiver:
             offset_hz=means * HZ + self.rounding_hz,
             sub=self.below_voice.process(gated.ravel() * HZ).reshape(len(gated), -1),
         )
+
+
+def band_noise(iq: np.ndarray) -> np.ndarray:
+    """The background across the whole band in dB, for each 8 ms block of one chunk.
+
+    Half the band is always empty, so the middle level is noise even while people talk.
+    """
+    blocks = iq.reshape(CHUNK_MID // BLOCK_MID, -1, 256)
+    blocks = blocks[:, :: max(1, blocks.shape[1] // 8)]
+    spectrum = np.abs(fft.fft(blocks * np.hanning(256), axis=2)) ** 2
+    return 10.0 * np.log10(np.median(spectrum.mean(axis=1), axis=1) + 1e-12)
 
 
 def power_spectrum(iq: np.ndarray, bins: int, averages: int = 32) -> np.ndarray:

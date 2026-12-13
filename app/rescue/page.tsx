@@ -393,7 +393,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
             <button className="pbtn ghost small" onClick={() => act({ type: 'sim', restart: true })}>Restart</button>
           </div>
         ) : (
-          <span className="tag ok">Live · {snap.members.length} connected</span>
+          <span className="tag ok">Live · {snap.members.length} {snap.members.length === 1 ? 'phone' : 'phones'}</span>
         )}
         <span className="grow" />
         {!sim && snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scenario</button>}

@@ -14,7 +14,7 @@ export type Ear = {
   settings: { channels: Channel[]; rescue_code: string };
   radios: { id: string; name: string }[];
 };
-type Frame = { spectrum: string; channels: { id: string; talking: boolean }[] };
+type Frame = { spectrum: string; channels: { id: string; talking: boolean; echo?: boolean }[] };
 
 async function send(path: string, body: unknown) {
   const r = await fetch(address() + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -51,7 +51,7 @@ export function useEar(onSpectrum: (bins: Uint8Array) => void) {
       events.addEventListener('frame', (e) => {
         const f = JSON.parse((e as MessageEvent).data) as Frame;
         draw.current(Uint8Array.from(atob(f.spectrum), (c) => c.charCodeAt(0)));
-        setTalking(f.channels.filter((c) => c.talking).map((c) => c.id).join(' '));
+        setTalking(f.channels.filter((c) => c.talking && !c.echo).map((c) => c.id).join(' '));
       });
       for (const name of ['settings', 'radios', 'status']) events.addEventListener(name, () => void refresh());
       events.onerror = () => { events?.close(); setTalking(''); if (!stop) retry = setTimeout(open, 2000); };

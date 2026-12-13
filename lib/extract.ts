@@ -93,7 +93,7 @@ const titleCase = (s: string) => s.replace(/(^|\s)(\p{L})/gu, (_, sp, ch) => sp 
 
 // "gate A", "pump 3", "sector four": names every site uses, known or not
 const SPOTS: Record<string, string> = Object.fromEntries(
-  'gate|sector|block|zone|level|shaft|tunnel|stage|hall|platform|pump|pier|dock|tower|stand|checkpoint|entrance|exit|parking|tent|booth|building|pit'
+  'gate|sector|block|zone|level|shaft|tunnel|stage|hall|platform|pump|pier|dock|tower|stand|checkpoint|entrance|exit|parking|tent|booth|building|pit|room|lab|ward'
     .split('|').map((w) => [w, w[0].toUpperCase() + w.slice(1)]).concat([['गेट', 'Gate'], ['గేట్', 'Gate'], ['గేటు', 'Gate']]),
 );
 const LETTERS: Record<string, string> = { 'ए': 'A', 'बी': 'B', 'सी': 'C', 'डी': 'D', 'ఏ': 'A', 'ఎ': 'A', 'బి': 'B', 'సి': 'C', 'డి': 'D' };

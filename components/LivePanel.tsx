@@ -77,7 +77,7 @@ export default function LivePanel({ snap, act }: { snap: Snapshot; act: (a: Reco
               <header><span>{t.source}</span><time>{time(t.at)}</time></header>
               <p>{t.transcript ?? '…'}</p>
               {t.english && <p className="lp-en">{t.english}</p>}
-              <div className={`lp-did ${e.cls}`}>
+              <div className={`lp-did ${e.cls && `is-${e.cls}`}`}>
                 <b>{e.label}</b>
                 {e.detail && <span>{e.detail}</span>}
                 {t.stage === 'done' && !t.incidentId && t.transcript && <button onClick={() => { setText(t.english ?? t.transcript!); box.current?.focus(); }}>Make it an action</button>}
