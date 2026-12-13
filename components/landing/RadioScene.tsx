@@ -57,7 +57,7 @@ async function speak(text: string, voice: string, lang: string) {
   }
 }
 
-const STEPS = ['Someone speaks on the radio', 'VoiceOS understands', 'Organiser approves', 'Agent calls and confirms'];
+const STEPS = ['Speaks on radio', 'Understood', 'Approved', 'Call confirmed'];
 
 export default function RadioScene() {
   const [n, setN] = useState(0);
@@ -92,14 +92,14 @@ export default function RadioScene() {
 
   return (
     <div className="rs2">
-      <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
-        <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
-      </button>
       <ol className="rs2-steps">
         {STEPS.map((s, i) => <li key={s} className={i === Math.min(step, 3) ? 'on' : i < step ? 'done' : ''}><b>{i + 1}</b>{s}</li>)}
       </ol>
 
       <div className="rs2-stage">
+        <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
+          <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
+        </button>
         {/* field crew */}
         <div className="rs2-crew">
           {CALLS.map((p, i) => (

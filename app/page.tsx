@@ -105,7 +105,7 @@ export default function Landing() {
 
       <main>
         <section className="lp-hero">
-          <VoiceMark size={100} variant="intro" className="lp-hero-mark" />
+          <VoiceMark size={64} variant="intro" className="lp-hero-mark" />
           <p className="lp-eyebrow">The voice operating system</p>
           <h1 className="lp-h1"><span>Voice in.</span> <em>Operations out.</em></h1>
           <p className="lp-sub">
