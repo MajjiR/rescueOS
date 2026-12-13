@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -59,6 +60,13 @@ class Settings:
     centre_hz: float | None = None
     vocabulary: list[str] = field(default_factory=list)
     stt: str = "auto"
+    rescue_url: str = ""  # the RescueOS command centre, and the operation to send messages to
+    rescue_code: str = ""
+    rescue_since: str = ""  # nothing said before this moment is sent
+
+    def __post_init__(self) -> None:
+        if self.rescue_code and not self.rescue_since:
+            self.rescue_since = datetime.now().astimezone().isoformat(timespec="seconds")
 
     @staticmethod
     def from_dict(data: dict) -> Settings:
@@ -77,7 +85,18 @@ class Settings:
         stt = str(data.get("stt", "auto"))
         if stt not in ("auto", "cloud", "local", "off"):
             raise ValueError("stt must be auto, cloud, local or off")
+        url, code = str(data.get("rescue_url") or "").strip().rstrip("/"), str(data.get("rescue_code") or "").strip().upper()
+        if code and not re.fullmatch(r"[A-Z0-9-]{2,12}", code):
+            raise ValueError("the operation code is the short one shown in the command centre, like E3BR")
+        if code and not re.fullmatch(r"https?://[^\s/?#]+", url):
+            raise ValueError("the RescueOS address looks like http://localhost:3000")
+        since = str(data.get("rescue_since") or "")
+        if since:
+            datetime.fromisoformat(since)
         return Settings(
+            rescue_url=url,
+            rescue_code=code,
+            rescue_since=since,
             channels=channels,
             gain_db=min(50.0, max(0.0, float(data.get("gain_db", 14.4)))),
             rate=rate,
@@ -93,6 +112,9 @@ class Settings:
             "centre_mhz": None if self.centre_hz is None else self.centre_hz / 1e6,
             "vocabulary": self.vocabulary,
             "stt": self.stt,
+            "rescue_url": self.rescue_url,
+            "rescue_code": self.rescue_code,
+            "rescue_since": self.rescue_since,
             "channels": [
                 {"freq_mhz": c.freq_hz / 1e6, **{k: v for k, v in asdict(c).items() if k != "freq_hz"}} for c in self.channels
             ],

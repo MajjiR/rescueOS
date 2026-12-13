@@ -18,6 +18,7 @@ Events:
     clip    one transmission, sent again at each step:
             recorded -> cleaned -> transcribed (or rejected)
     radios  the handsets known, whenever one is heard
+    rescue  {"state", "message"}    the connection to the command centre: off, connected, waiting
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ from .radio.dsp import AUDIO_RATE, CHUNK_SEC, ChannelBank, ChannelReceiver, powe
 from .radio.identity import Radios
 from .radio.recorder import Recorder
 from .radio.source import RtlSource, SourceError
+from .rescue import Link
 from .stt import SttError, Transcriber
 
 SPECTRUM_BINS = 1024
@@ -71,7 +73,7 @@ class RadioEngine:
         self.rate, self.centre_hz = 0, 0.0
         self.shared_ms = self.each_ms = self.total_ms = 0.0  # work per chunk: for the band, per channel, in all
         self.lost = 0
-        self.recent: deque[dict] = deque(recent(clips, 50), maxlen=50)
+        self.recent: deque[dict] = deque(recent(clips, 200), maxlen=200)
         self._handlers: dict[str, list[Callable]] = defaultdict(list)
         self._stop = threading.Event()
         self._retune = threading.Event()
@@ -79,6 +81,7 @@ class RadioEngine:
         self._clip_work = ThreadPoolExecutor(3, "clip")
         self._word_work = ThreadPoolExecutor(3, "words")
         self._word_busy: set[str] = set()
+        self.link = Link(self)
 
     # ---------- using it ----------
 
@@ -99,6 +102,7 @@ class RadioEngine:
                 self._clip_work.submit(self._finish, path, read_meta(path))
         self._thread = threading.Thread(target=self._listen, name="radio", daemon=True)
         self._thread.start()
+        self.link.start()
 
     def stop(self) -> None:
         """Stop listening and finish the clips in hand. The engine cannot be started again."""
@@ -108,6 +112,7 @@ class RadioEngine:
             self._thread.join(timeout=10)
         self._word_work.shutdown(cancel_futures=True)
         self._clip_work.shutdown()
+        self.link.stop()
         self._set_status("stopped")
 
     def run(self, seconds: float | None = None) -> None:
@@ -123,16 +128,19 @@ class RadioEngine:
 
     def configure(self, settings: Settings) -> None:
         """Apply new settings. Retunes only if the radio itself is affected."""
-        old, self.settings = self.settings, settings
+        old = self.settings
+        if (old.rescue_url, old.rescue_code) != (settings.rescue_url, settings.rescue_code) and settings.rescue_since == old.rescue_since:
+            settings = replace(settings, rescue_since="")  # another operation: start from now
+        self.settings = settings
         self.transcriber.mode, self.transcriber.vocabulary = settings.stt, settings.vocabulary
         if _radio_part(old) != _radio_part(settings):
             self._retune.set()
             return
         # only names or languages changed: carry on without missing a word
         new = {c.id: c for c in settings.channels}
-        self.heard = [new[c.id] for c in self.heard]
+        self.heard = [new.get(c.id, c) for c in self.heard]
         for recorder in self._recorders:
-            recorder.channel = new[recorder.channel.id]
+            recorder.channel = new.get(recorder.channel.id, recorder.channel)
 
     def state(self) -> dict:
         return {
@@ -149,6 +157,7 @@ class RadioEngine:
             "load": round(self.total_ms / CHUNK_MS, 3),
             "lost": self.lost,
             "stt": self.transcriber.available(),
+            "rescue": self.link.status,
             "radios": self.radios.as_list(),
             "clips": list(self.recent),
         }
@@ -299,6 +308,12 @@ class RadioEngine:
         else:
             self.recent.appendleft(shown)
         self._emit("clip", shown)
+
+    def mark(self, clip_id: str, **more) -> None:
+        """Add something to a clip's record."""
+        clip = next((c for c in self.recent if c["id"] == clip_id), None)
+        if clip:
+            self._update(self.clips / f"{clip_id}.json", {k: v for k, v in clip.items() if k != "id"} | more)
 
     def _finish(self, path: Path, meta: dict) -> None:
         try:

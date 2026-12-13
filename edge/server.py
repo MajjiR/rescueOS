@@ -7,6 +7,9 @@
     POST /api/radios             {"id", "name"} to name a handset, {"id", "forget": true} to remove it
     POST /api/transcribe         {"id"} to try a clip again
     GET  /clips/<id>.wav         audio; <id>.clean.wav is the cleaned version
+
+client.py wraps this for Python. From another computer every request needs the access key,
+as "Authorization: Bearer <key>". A browser opens /?key=<key> once and is then remembered.
 """
 
 from __future__ import annotations
@@ -14,23 +17,29 @@ from __future__ import annotations
 import json
 import mimetypes
 import queue
+import secrets
 import threading
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .engine import RadioEngine
 from .radio.channels import SAMPLE_RATES, Settings, load_presets
 
 WEB = Path(__file__).parent / "web"
 PAGES = {"/": "index.html", "/app.js": "app.js", "/app.css": "app.css"}
-EVENTS = ("status", "frame", "words", "clip", "radios", "settings")
+EVENTS = ("status", "frame", "words", "clip", "radios", "settings", "rescue")
 LOCAL = ("127.0.0.1", "localhost", "::1")
 
 
 class Dashboard:
-    def __init__(self, engine: RadioEngine, host: str = "127.0.0.1", port: int = 8730, save_to: Path | None = None) -> None:
-        """`save_to` keeps changes made in the dashboard for the next start."""
+    def __init__(self, engine: RadioEngine, host: str = "127.0.0.1", port: int = 8730, save_to: Path | None = None, key: str = "") -> None:
+        """`save_to` keeps changes made in the dashboard for the next start.
+        `key` is what other computers need; without one, only this computer can connect."""
+        if host not in LOCAL and not key:
+            raise ValueError("set a key before letting other computers connect")
+        self.key = key
         self.engine = engine
         self.save_to = save_to
         self.presets = load_presets()
@@ -38,7 +47,7 @@ class Dashboard:
         self.lock = threading.Lock()
         for event in EVENTS:
             engine.on(event, lambda data, event=event: self._send(event, data))
-        handler = type("Handler", (_Handler,), {"app": self, "local_only": host in LOCAL})
+        handler = type("Handler", (_Handler,), {"app": self})
         self.http = ThreadingHTTPServer((host, port), handler)
         self.http.daemon_threads = True
         self.url = f"http://{'127.0.0.1' if host in LOCAL else host}:{self.http.server_port}"
@@ -73,18 +82,37 @@ class Dashboard:
 
 class _Handler(BaseHTTPRequestHandler):
     app: Dashboard
-    local_only: bool
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *_) -> None:
         pass
 
     def _allowed(self) -> bool:
-        # stops another website from reaching this server through the visitor's browser
+        # checking the name as well stops another website from using the visitor's browser to get in
         host = urlsplit(f"//{self.headers.get('Host', '')}").hostname
-        if self.local_only and host not in LOCAL:
-            self._json({"error": "open this on localhost"}, 403)
+        if self.client_address[0] in LOCAL and host in LOCAL:
+            return True
+        try:
+            cookie = SimpleCookie(self.headers.get("Cookie", "")).get("ear_key")
+        except CookieError:
+            cookie = None
+        given = self.headers.get("Authorization", "").removeprefix("Bearer ").strip() or (cookie.value if cookie else "")
+        if self.app.key and secrets.compare_digest(given.encode(), self.app.key.encode()):
+            return True
+        self._json({"error": "an access key is needed; the listener shows it when it starts"}, 401)
+        return False
+
+    def _signing_in(self) -> bool:
+        """/?key=... remembers the key in a cookie and takes it out of the address bar."""
+        url = urlsplit(self.path)
+        given = parse_qs(url.query).get("key", [""])[0]
+        if url.path != "/" or not self.app.key or not secrets.compare_digest(given.encode(), self.app.key.encode()):
             return False
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.send_header("Set-Cookie", f"ear_key={self.app.key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
         return True
 
     def _reply(self, body: bytes, kind: str, status: int = 200) -> None:
@@ -99,7 +127,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._reply(json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
 
     def do_GET(self) -> None:
-        if not self._allowed():
+        if self._signing_in() or not self._allowed():
             return
         path = unquote(urlsplit(self.path).path)
         if path in PAGES:

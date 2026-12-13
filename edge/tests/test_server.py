@@ -52,8 +52,23 @@ def test_live_events(app):
 
 
 def test_other_websites_cannot_use_it(app):
-    assert call(app, "/api/state", Host="evil.example")[0] == 403
+    assert call(app, "/api/state", Host="evil.example")[0] == 401
     assert call(app, "/api/settings", {"gain_db": 1}, **{"Content-Type": "text/plain"})[0] == 415
+
+
+def test_other_computers_need_the_key(app):
+    app.key = "secret"
+    elsewhere = {"Host": "192.168.1.20:8730"}
+    assert call(app, "/api/state", **elsewhere)[0] == 401
+    assert call(app, "/api/state", Authorization="Bearer wrong", **elsewhere)[0] == 401
+    assert call(app, "/api/state", Authorization="Bearer secret", **elsewhere)[0] == 200
+    assert call(app, "/api/state", Cookie="ear_key=secret", **elsewhere)[0] == 200
+    assert call(app, "/?key=wrong", **elsewhere)[0] == 401
+
+
+def test_it_is_never_shared_without_a_key(app):
+    with pytest.raises(ValueError, match="key"):
+        Dashboard(app.engine, "0.0.0.0", port=0)
 
 
 def test_only_clips_can_be_downloaded(app, tmp_path):

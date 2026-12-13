@@ -15,6 +15,7 @@
     <button type="button" id="viewLive" aria-pressed="true">Live</button>
     <button type="button" id="viewSetup" aria-pressed="false">Radio setup</button>
   </nav>
+  <span id="rescue" class="pill" hidden></span>
   <div class="grow"></div>
   <label>Transcribe with
     <select id="stt">
@@ -60,6 +61,17 @@
     <div><b id="wide">0</b><span>would fit at 25 kHz</span></div>
     <div><b id="computer">–</b><span>this computer can handle, estimated</span></div>
     <div><b id="load">–</b><span>of its time used now</span></div>
+  </section>
+
+  <section class="setup-only">
+    <h2>RescueOS command centre</h2>
+    <form id="link">
+      <label>Address <input type="text" id="linkUrl" placeholder="http://localhost:3000" spellcheck="false"></label>
+      <label>Operation code <input type="text" id="linkCode" maxlength="12" spellcheck="false" autocomplete="off"></label>
+      <button type="submit">Connect</button>
+      <button type="button" id="unlink" class="quiet">Disconnect</button>
+    </form>
+    <p id="linkNote" class="hint"></p>
   </section>
 
   <div class="columns">

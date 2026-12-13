@@ -107,6 +107,10 @@ class Radios:
             self._save()
             return radio, clear
 
+    def name_of(self, radio_id: str | None) -> str | None:
+        with self.lock:
+            return next((r.name for r in self.known if r.id == radio_id), None)
+
     def rename(self, radio_id: str, name: str) -> bool:
         """Naming a handset like an existing one joins the two: it had drifted apart."""
         with self.lock:

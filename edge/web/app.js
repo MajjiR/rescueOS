@@ -45,6 +45,7 @@ async function load() {
   $('preset').value = match ? match.id : '';
   showStatus(state.status);
   showFacts();
+  showRescue();
   buildChannels();
   buildScope();
   showRadios(state.radios);
@@ -59,6 +60,19 @@ function showStatus(s) {
   $('status').className = `pill ${s.state === 'listening' ? 'listening' : 'problem'}`;
   if (s.state === 'no dongle') notice(`Radio problem: ${s.message} Trying again every few seconds.`);
   else if ($('notice').textContent.startsWith('Radio problem')) notice('');
+}
+
+function showRescue() {
+  const { rescue: r, settings: s } = state, on = r.state === 'connected', off = !s.rescue_code;
+  $('rescue').hidden = off;
+  $('rescue').className = `pill ${on ? 'listening' : 'problem'}`;
+  $('rescue').textContent = on ? `Sending to ${s.rescue_code}` : `${s.rescue_code} not connected`;
+  if (document.activeElement !== $('linkUrl')) $('linkUrl').value = s.rescue_url || 'http://localhost:3000';
+  if (document.activeElement !== $('linkCode')) $('linkCode').value = s.rescue_code;
+  $('unlink').hidden = off;
+  $('linkNote').textContent = off ? 'Messages heard from now on are sent to this operation, with their recordings.'
+    : on ? `Every message goes to operation ${s.rescue_code}, under Radio.`
+    : r.state === 'waiting' ? `${r.message}. Messages are kept here and sent when it works again.` : 'Connecting...';
 }
 
 function showFacts() {
@@ -301,6 +315,8 @@ function clipView(c) {
   const steps = [`Signal ${Math.round(c.snrDb)} dB`];
   if (c.cleanMs != null) steps.push(`cleaned in ${c.cleanMs} ms`);
   if (c.sttMs != null) steps.push(`${c.engine === 'sarvam' ? 'Sarvam' : 'Whisper'} ${(c.sttMs / 1000).toFixed(1)} s${c.textLang ? ` (${c.textLang})` : ''}`);
+  if (c.sentTo) steps.push(`sent to ${c.sentTo}`);
+  if (c.sendError) steps.push(`not sent: ${c.sendError}`);
   how.append(el('span', '', steps.join(', ')));
   const folder = `/clips/${c.id.split('/').slice(0, -1).map(encodeURIComponent).join('/')}/`;
   if (c.cleanAudio) how.append(playButton('Play', folder + c.cleanAudio));
@@ -369,6 +385,11 @@ $('preset').onchange = () => {
   change({ channels: p.channels.map((c) => ({ ...c, name: names.get(c.freq_mhz) ?? c.name })), centre_mhz: null, rate: null });
 };
 
+$('link').addEventListener('submit', (e) => {
+  e.preventDefault();
+  change({ rescue_url: $('linkUrl').value.trim(), rescue_code: $('linkCode').value.trim() });
+});
+$('unlink').onclick = () => change({ rescue_code: '' });
 const view = (setup) => {
   document.body.classList.toggle('setup', setup);
   $('viewSetup').setAttribute('aria-pressed', setup);
@@ -389,7 +410,7 @@ async function start() {
   setInterval(async () => {
     const s = await fetch('/api/state').then((r) => r.json()).catch(() => null);
     if (s && s.status.state !== state.status.state) return load(); // changed before the live feed was connected
-    if (s) { state.capacity = s.capacity; state.load = s.load; showFacts(); }
+    if (s) { state.capacity = s.capacity; state.load = s.load; state.rescue = s.rescue; showFacts(); showRescue(); }
   }, 3000);
 
   const events = new EventSource('/api/events');
@@ -403,6 +424,7 @@ async function start() {
   });
   on('status', (s) => { state.status = s; if (s.state === 'listening') load(); else showStatus(s); });
   on('settings', load);
+  on('rescue', (r) => { state.rescue = r; showRescue(); });
   on('radios', (r) => showRadios(r.radios));
   on('words', (w) => { words[w.channel] = w; showTalking(); });
   on('clip', (c) => {
