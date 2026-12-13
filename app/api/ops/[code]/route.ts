@@ -1,10 +1,12 @@
 import { after } from 'next/server';
+import { due as news, greet, tell } from '@/lib/connectors';
 import { clearTransmissions } from '@/lib/radio';
 import { ack, broadcast, clearAll, contextOf, dispatch, heardFrom, keepSeparate, merge, notOver, planDue, presence, removePlace, reopen, resolve, say, setBoard, setPlace, setQuietAfter, setSim, setZone, snapshot, withOp } from '@/lib/store';
 import { plan, understand, type Understood } from '@/lib/mind';
 import { openaiOn } from '@/lib/openai';
 import { englishOf, translateMissing } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput, Zone } from '@/lib/types';
+import { telegramReady } from '@/lib/telegram';
 import { namesFromMap } from '@/lib/zone-places';
 
 export const dynamic = 'force-dynamic';
@@ -35,13 +37,18 @@ const notFound = () => Response.json({ error: 'No operation with this code' }, {
 /** The live picture of one operation. */
 export async function GET(req: Request, { params }: Ctx) {
   // the snapshot advances any running simulation, so it is saved like a change
-  const done = await withOp((await params).code, (op) => ({ snap: snapshot(op, req.headers.get('host'), proto(req)), due: openaiOn() ? planDue(op) : null }));
+  const done = await withOp((await params).code, (op) => {
+    const snap = snapshot(op, req.headers.get('host'), proto(req));
+    return { snap, due: openaiOn() ? planDue(op) : null, news: telegramReady() ? news(op, snap) : [] };
+  });
   if (!done) return notFound();
   const { snap, due } = done.result;
   if (due) after(async () => {
     const p = await plan(due.facts, Object.keys(due.facts.numbers));
     if (p) await withOp(snap.code, (op) => setBoard(op, { key: due.key, ...p }));
   });
+  if (done.result.news.length) after(() => tell(done.op, done.result.news));
+  if (snap.telegram.on) after(() => greet(snap.code));
   after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
   return Response.json(snap);
 }

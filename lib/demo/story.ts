@@ -59,7 +59,7 @@ export type Step = {
   hear?: Spoken;
   then?: (op: Op) => void | Promise<void>;
   /** a dialog to open for this step: the words on its button */
-  open?: 'Report' | 'Actions';
+  open?: 'Report' | 'Connectors';
   /** a button to press on the dashboard, by its words */
   press?: string;
   next?: string;
@@ -115,7 +115,7 @@ export const STEPS: Step[] = [
     then: (op) => { setQuietAfter(op, 900); const i = openAt(op, 'Gate B'); if (i) i.heardAt = Date.now(); },
   },
   { title: 'A one-page report, ready to print', at: '.rp-page', open: 'Report', text: 'What was asked, who went, how long it took, and what is still open. Made from the record when you ask for it.' },
-  { title: 'And it can act outside', at: '.ax', open: 'Actions', text: 'Call the duty officer, update a Google Sheet or a Notion page, or let Claude or ChatGPT read the operation. This screen is a preview.', next: 'Finish' },
+  { title: 'And it reaches people outside', at: '.ax', open: 'Connectors', text: 'Anyone who types /start in our Telegram bot gets a message when something urgent happens. This demo sends no messages. The “Export Excel” button gives every task, event and message as tables for a database.', next: 'Finish' },
 ];
 
 /** The operation as it is at the start of the story. */

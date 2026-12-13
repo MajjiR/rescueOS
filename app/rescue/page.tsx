@@ -1,8 +1,9 @@
 'use client';
 // Command centre: start an operation, then watch and direct it.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Actions from '@/components/Actions';
+import Connectors from '@/components/Connectors';
 import AskBox from '@/components/AskBox';
+import ExportExcel from '@/components/ExportExcel';
 import { Unclear } from '@/components/Heard';
 import LivePanel, { useRadioFeed } from '@/components/LivePanel';
 import OpReport from '@/components/OpReport';
@@ -416,8 +417,8 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
   const tab = tabSet ?? (snap?.sim ? 'channel' : 'ask'); // real messages are in the live panel; a simulation's are the channel
   const shownTab = tab === 'radar' && !phones ? 'ask' : tab; // the radar shows people with phones
   const closeReport = useCallback(() => setReport(false), []);
-  const [actions, setActions] = useState(false); // calls and connectors, a demo for now
-  const closeActions = useCallback(() => setActions(false), []);
+  const [connectors, setConnectors] = useState(false); // the Telegram bot
+  const closeConnectors = useCallback(() => setConnectors(false), []);
   // timers count on between updates, by the server's clock
   useEffect(() => {
     if (!snap) return;
@@ -479,8 +480,9 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
         <span className="grow" />
         {!sim && snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scenario</button>}
         {(!sim || phones) && <span className="join" title="The code of this operation"><span className="code">{snap.code}</span></span>}
-        <button className="pbtn soft small" onClick={() => setActions(true)}>Actions</button>
+        <button className="pbtn soft small" onClick={() => setConnectors(true)}>Connectors</button>
         <button className="pbtn soft small" onClick={() => setReport(true)}>Report</button>
+        <ExportExcel code={snap.code} />
         <button className="pbtn soft small" aria-expanded={live} aria-controls="live-radio" onClick={() => setLive(!live)}>Live radio <span aria-hidden="true">{live ? '▴' : '▾'}</span></button>
         <AddPhone small on={phones} toggle={togglePhones} />
       </header>
@@ -494,7 +496,7 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
         </section>
       )}
       {report && <OpReport code={snap.code} close={closeReport} />}
-      {actions && <Actions snap={snap} close={closeActions} />}
+      {connectors && <Connectors snap={snap} refresh={refresh} close={closeConnectors} />}
       <Unclear list={radio.feed?.transmissions ?? []} code={snap.code} reload={radio.reload} />
       {live && <LivePanel snap={snap} feed={radio.feed} act={act} />}
 

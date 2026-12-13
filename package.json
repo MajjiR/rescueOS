@@ -7,7 +7,7 @@
     "dev:https": "node scripts/https-dev.mjs",
     "build": "next build",
     "start": "next start",
-    "test": "tsx scripts/test-extract.ts && tsx scripts/test-store.ts && tsx scripts/test-answers.ts && tsx scripts/test-radio.ts && tsx scripts/test-intelligence.ts"
+    "test": "tsx scripts/test-extract.ts && tsx scripts/test-store.ts && tsx scripts/test-answers.ts && tsx scripts/test-radio.ts && tsx scripts/test-intelligence.ts && tsx scripts/test-connectors.ts"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1189.0",

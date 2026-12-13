@@ -8,6 +8,7 @@ import { extract, intentOf, priorityOf } from './extract';
 import { leavesDoubt, saysClosed, saysWarning, titleFor } from './intent';
 import { scenarioById, type Scenario, type SimEvent } from './scenarios';
 import { soundsLike } from './sounds-like';
+import { telegramReady, telegramState, type Chat } from './telegram';
 import { watched } from './watch';
 import type {
   AckStatus, Board, Changes, Command, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, PlaceSource, Report, Role, SayInput,
@@ -37,6 +38,8 @@ export type Op = {
   mapPlaces: Snapshot['mapPlaces'];
   quietAfterSec: number;
   pinned?: boolean; // kept at the top of the list of operations
+  /** who follows on Telegram, and what they have been told already */
+  telegram?: { on: boolean; people: Chat[]; told: string[]; last: { at: number; text: string; sent: number; error: string | null } | null };
   board: Board | null;
   planAt: number; // when the AI was last asked to plan the dashboard
 };
@@ -943,5 +946,6 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
     totals,
     sim: op.sim && { running: op.sim.running, done: op.sim.done, speed: op.sim.speed, step: op.sim.next, steps: op.scenario.script.length },
     phoneUrls,
+    telegram: { ready: telegramReady(), on: op.telegram?.on ?? false, ...telegramState(), followers: op.telegram?.people.length ?? 0, last: op.telegram?.last ?? null },
   };
 }

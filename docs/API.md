@@ -43,6 +43,8 @@ curl -X POST http://localhost:3000/api/ops/K7QM \
 | `POST /api/ops/{code}` | Change it: one action per request |
 | `POST /api/ops/{code}/ai` | Ask or tell the AI something |
 | `GET /api/ops/{code}/report` | The one-page report |
+| `GET /api/ops/{code}/excel` | Tasks with times and evaluation, events and messages, as an Excel file |
+| `POST /api/ops/{code}/telegram` | `{"on": true}` switches alerts on; `{"send": "test"}` or `{"send": "sheet"}` sends to the followers |
 | `POST /api/near` | Operations whose zone covers a position |
 | **Radio** | |
 | `GET /api/radio/{code}` | The last 30 radio messages and who is talking |
