@@ -39,6 +39,17 @@ Built for the Scaler × Wispr Flow hackathon.
 | Volunteer app | `/m` (role: Volunteer) | Volunteers: report and follow the live feed |
 | Resident help page | `/m?role=victim` | People in danger: one tap or one sentence |
 
+## Radio listener
+
+[edge/](edge/README.md) listens to walkie-talkies with an RTL-SDR dongle and transcribes
+them live. Connect it to an operation and the Radio tab shows who is talking now; each
+message is filed for the officer to review.
+
+1. Start the app, open an operation and note its join code.
+2. Run `python -m edge`, open Radio setup, enter the app's address and the code, press Connect.
+
+Other programs can use the listener through its Python SDK.
+
 ## Simulations
 
 Five scripted scenarios run with no team and no microphone: cyclone, flash flood, earthquake, building fire, pandemic. The voices are scripted and labelled as a simulation; the extraction, duplicate grouping, priority and dispatch are the same code real phones use. Use 2× or 4× to speed one up.

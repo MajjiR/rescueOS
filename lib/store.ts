@@ -194,17 +194,19 @@ type Speaker = { from: string; role: Role; unitId: string | null; lang: Lang; gp
 function addReport(op: Op, who: Speaker, clientId: string, text: string, fields: Fields, corrections: string[]) {
   // where it goes on the map: the phone's GPS, else the named place, else the unit, else the centre
   const unit = op.units.find((u) => u.id === who.unitId);
-  const loc = who.gps ?? placeAt(fields.landmark) ?? unit?.pos ?? ll(op.scenario.center);
+  const known = who.gps ?? placeAt(fields.landmark) ?? unit?.pos ?? null;
+  const loc = known ?? ll(op.scenario.center);
 
   // Same place name, or within 150 m of an open incident: flag as a likely duplicate.
-  // Nothing is merged until the officer confirms.
+  // Nothing is merged until the officer confirms. Reports with no known position (radio
+  // carries no GPS) all sit at the centre, which says nothing about them being the same.
   const key = fields.landmark?.toLowerCase();
   const match = op.incidents.find(
-    (i) => i.status === 'open' && !i.dupOf && ((key && i.fields.landmark?.toLowerCase() === key) || metres(i.loc, loc) < 150),
+    (i) => i.status === 'open' && !i.dupOf && ((key && i.fields.landmark?.toLowerCase() === key) || (known && i.located && metres(i.loc, loc) < 150)),
   );
 
   const incident: Incident = {
-    id: nextId(op, 'I'), reportIds: [], fields, priority: 4, loc, dupOf: match?.id ?? null, status: 'open', createdAt: Date.now(),
+    id: nextId(op, 'I'), reportIds: [], fields, priority: 4, loc, located: !!known, dupOf: match?.id ?? null, status: 'open', createdAt: Date.now(),
   };
   const report: Report = {
     id: nextId(op, 'R'), clientId, at: Date.now(), from: who.from, role: who.role, transcript: text, corrections,
@@ -232,6 +234,7 @@ export function merge(op: Op, incidentId: string) {
   const parent = child?.dupOf ? op.incidents.find((i) => i.id === child.dupOf) : undefined;
   if (!child || !parent) return false;
   parent.reportIds.push(...child.reportIds);
+  if (!parent.located && child.located) Object.assign(parent, { loc: child.loc, located: true });
   for (const r of op.reports) if (r.incidentId === child.id) r.incidentId = parent.id;
   for (const d of op.dispatches) if (d.incidentId === child.id) d.incidentId = parent.id;
   op.incidents = op.incidents.filter((i) => i !== child);
@@ -267,8 +270,9 @@ export function dispatch(op: Op, incidentId: string, unitId: string, simulated =
   ].filter(Boolean).join(', ');
   const needs = f.needs.map((n) => (f.qty[n] != null ? `${n} ×${f.qty[n]}` : n)).join(', ');
   const instruction =
-    `${unit.name}: go to ${f.landmark ?? 'the marked position'}` +
-    ` (${inc.loc.lat.toFixed(4)}, ${inc.loc.lng.toFixed(4)}).` +
+    // never send a team to the centre of the zone as if somebody had reported from there
+    (inc.located || f.landmark ? `${unit.name}: go to ${f.landmark ?? 'the marked position'}` : `${unit.name}: location not given, ask the sender where they are.`) +
+    (inc.located ? ` (${inc.loc.lat.toFixed(4)}, ${inc.loc.lng.toFixed(4)}).` : f.landmark ? '.' : '') +
     (counts ? ` ${counts}.` : '') + (needs ? ` Needs: ${needs}.` : '') + (f.blocked.length ? ` Avoid ${f.blocked.join(', ')}.` : '');
   const now = Date.now();
   op.dispatches.push({ id: nextId(op, 'D'), unitId, incidentId, instruction, status: 'dispatched', createdAt: now, updatedAt: now });

@@ -2,6 +2,7 @@
 // Live map of one operation: incidents, units, people, blocked routes.
 // Real map tiles from OpenStreetMap (no key). If tiles cannot load, the
 // markers still show on a plain background.
+import { placeName } from '@/lib/place';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import { needText } from '@/lib/phrases';
@@ -20,7 +21,7 @@ function incidentTip(i: Incident, snap: Snapshot) {
   // who asked, and their own words
   const said = snap.reports.filter((r) => i.reportIds.includes(r.id)).slice(-3)
     .map((r) => `<br><i>${esc(r.from)}:</i> “${esc(r.transcript.length > 90 ? r.transcript.slice(0, 90) + '…' : r.transcript)}”`).join('');
-  return `<b>P${i.priority} · ${esc(f.landmark ?? 'GPS position')}</b>${counts ? `<br>${counts}` : ''}${needs ? `<br><b>Needs:</b> ${esc(needs)}` : ''}${said}<br><small>${i.loc.lat.toFixed(4)}, ${i.loc.lng.toFixed(4)} · ${i.reportIds.length} report${i.reportIds.length > 1 ? 's' : ''}</small>`;
+  return `<b>P${i.priority} · ${esc(placeName(i))}</b>${counts ? `<br>${counts}` : ''}${needs ? `<br><b>Needs:</b> ${esc(needs)}` : ''}${said}<br><small>${i.located ? `${i.loc.lat.toFixed(4)}, ${i.loc.lng.toFixed(4)} · ` : ''}${i.reportIds.length} report${i.reportIds.length > 1 ? 's' : ''}</small>`;
 }
 
 /** `onPick`: when set, the next click on the map reports its position (used to move the zone). */

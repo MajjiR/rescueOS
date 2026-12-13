@@ -2,6 +2,7 @@
 #
 # checks: the code is sound on a clean machine. Installs from the lockfile,
 #         type-checks, runs the extraction tests and makes a production build.
+# edge:   the radio pipeline turns simulated radio into clean speech. No dongle needed.
 # docker: the app starts the way the hackathon judges start it. One compose
 #         command, port 3000, no keys and no .env file; then the command
 #         centre (/) and the phone page (/m) must both answer.
@@ -44,6 +45,25 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  edge:
+    name: Radio pipeline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: edge/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r edge/requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest edge
 
   docker:
     name: Docker compose start

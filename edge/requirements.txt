@@ -1,0 +1,6 @@
+numpy>=2.0
+scipy>=1.14
+pyyaml>=6.0
+pyrtlsdr>=0.3.0
+# Brings rtlsdr.dll on Windows. On the Pi: sudo apt install librtlsdr0
+pyrtlsdrlib>=0.0.2; platform_system == "Windows"

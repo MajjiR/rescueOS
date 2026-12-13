@@ -34,7 +34,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const isAre = (n: number) => (n === 1 ? 'is' : 'are');
 const list = (items: string[]) =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-const placeOf = (i: Incident) => i.fields.landmark ?? 'a GPS position';
+const placeOf = (i: Incident) => i.fields.landmark ?? (i.located ? 'a GPS position' : 'a place not given');
 /** needText writes "stretcher ×2", which does not read aloud; say "stretcher 2" instead. */
 const need = (n: Need, qty: number | undefined) => needText(n, qty || undefined, 'en').replace(' ×', ' ');
 

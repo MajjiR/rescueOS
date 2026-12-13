@@ -30,7 +30,7 @@ export type Transmission = {
   /** unavailable: the Python service could not be reached, so the raw audio was used */
   clean: { status: 'pending' | 'done' | 'unavailable' | 'failed'; report?: CleanReport; error?: string };
   transcript: string | null;
-  transcriptBy: 'sarvam' | 'typed' | null;
+  transcriptBy: 'sarvam' | 'typed' | 'listener' | null;
   english: string | null;
   lang: Lang | null;
   fields: Fields | null;
@@ -42,8 +42,36 @@ export type Transmission = {
 
 type Audio = { raw: Buffer; rawType: string; clean?: Buffer };
 
-const g = globalThis as unknown as { __radio?: { tx: Map<string, Transmission[]>; audio: Map<string, Audio>; seq: number } };
-const db = (g.__radio ??= { tx: new Map(), audio: new Map(), seq: 0 });
+/** The radio listener (edge/), while it is connected: its channels and who is talking now. */
+export type Listener = { at: number; channels: { name: string; freqMhz: number; talking: boolean; radio: string | null; words: string | null }[] };
+
+/** Words the listener already has, so the recording is not transcribed twice. */
+export type Heard = { id: string; text: string; lang: string };
+
+type Db = { tx: Map<string, Transmission[]>; audio: Map<string, Audio>; seq: number; listeners: Map<string, Listener>; received: Map<string, Transmission> };
+const g = globalThis as unknown as { __radio?: Db };
+const db = (g.__radio ??= { tx: new Map(), audio: new Map(), seq: 0, listeners: new Map(), received: new Map() });
+
+/** Only audio is kept: it is served back from this site, so a web page must never get in. */
+export const isAudio = (type: string) => /^(audio\/[\w.+-]+|video\/webm|application\/octet-stream)$/.test(type);
+
+const LISTENER_GONE_MS = 15_000;
+
+export function setListener(code: string, body: unknown): boolean {
+  if (!getOp(code)) return false;
+  const list = (body as { channels?: unknown } | null)?.channels;
+  const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  const channels = (Array.isArray(list) ? list : []).slice(0, 64).map((c) => ({
+    name: text(c?.name, 40) ?? 'Channel', freqMhz: Number(c?.freqMhz) || 0, talking: c?.talking === true, radio: text(c?.radio, 40), words: text(c?.words, 500),
+  }));
+  db.listeners.set(code, { at: Date.now(), channels });
+  return true;
+}
+
+export function listenerOf(code: string): Listener | null {
+  const l = db.listeners.get(code);
+  return l && Date.now() - l.at < LISTENER_GONE_MS ? l : null;
+}
 
 const AUDIO_URL = () => process.env.AUDIO_SERVICE_URL?.trim() || 'http://localhost:8001';
 const MAX_KEPT = 30;
@@ -65,8 +93,11 @@ const toLang = (code: string): Lang => (code.startsWith('te') ? 'te' : code.star
 
 /** Accept a recording. Returns at once; the stages run in the background and the
  *  command centre polls the transmission to watch them. */
-export function receive(code: string, raw: Buffer, rawType: string, source: string, lang: Lang | null): Transmission | null {
+export function receive(code: string, raw: Buffer, rawType: string, source: string, lang: Lang | null, heard?: Heard): Transmission | null {
   if (!getOp(code)) return null;
+  // the listener sends again when an answer is lost; that must not file a second report
+  const before = heard && db.received.get(`${code}:${heard.id}`);
+  if (before) return before;
   const id = `T${++db.seq}`;
   const tx: Transmission = {
     id, code, at: Date.now(), source, bytes: raw.length, stage: 'cleaning',
@@ -78,7 +109,12 @@ export function receive(code: string, raw: Buffer, rawType: string, source: stri
   db.tx.set(code, list);
   db.audio.set(id, { raw, rawType });
   while (list.length > MAX_KEPT) db.audio.delete(list.shift()!.id);
-  void run(tx, lang).catch((e) => fail(tx, (e as Error).message));
+  if (heard) {
+    db.received.set(`${code}:${heard.id}`, tx);
+    tx.clean = { status: 'unavailable', error: 'Not needed: the radio listener transcribed the original recording.' };
+    tx.transcriptBy = 'listener';
+  }
+  void (heard ? finish(tx, heard.text, toLang(heard.lang)) : run(tx, lang)).catch((e) => fail(tx, (e as Error).message));
   return tx;
 }
 
@@ -131,7 +167,8 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   tx.fields = u.fields;
   tx.isReport = u.isReport;
   tx.understoodBy = u.source;
-  if (lang !== 'en') tx.english = await toEnglish(text).catch(() => null);
+  // judged by the letters: Marathi, Kannada and others arrive here too
+  if (/[^\u0000-\u024F\u2000-\u206F]/.test(text)) tx.english = await toEnglish(text).catch(() => null);
 
   const op = getOp(tx.code);
   if (!op) return fail(tx, 'The operation no longer exists.');

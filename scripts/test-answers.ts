@@ -20,7 +20,7 @@ const has = (q: string, parts: string[], not: string[] = [], s = snap) => {
 const at = { lat: 16.5, lng: 80.6 };
 const fields = (f: Partial<Fields>): Fields => ({ landmark: null, people: null, families: null, critical: null, needs: [], qty: {}, blocked: [], urgency: 'medium', ...f });
 const inc = (id: string, priority: Incident['priority'], f: Partial<Fields>, more: Partial<Incident> = {}): Incident => ({
-  id, reportIds: [`r-${id}`], fields: fields(f), priority, loc: at, dupOf: null, status: 'open', createdAt: 1000, ...more,
+  id, reportIds: [`r-${id}`], fields: fields(f), priority, loc: at, located: true, dupOf: null, status: 'open', createdAt: 1000, ...more,
 });
 const unit = (id: string, name: string, kind: Unit['kind'], status: Unit['status']): Unit => ({ id, name, kind, base: at, pos: at, status });
 const member = (name: string, role: 'responder' | 'volunteer' | 'victim') => ({ name, role, unitId: null, pos: at, lastSeen: 0 });

@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { needText } from '@/lib/phrases';
 import { GlassBadge, type GlassBadgeTone } from '@/components/glassyui/glass-badge';
-import type { Transmission } from '@/lib/radio';
+import type { Listener, Transmission } from '@/lib/radio';
 
-type Feed = { transmissions: Transmission[]; audioService: boolean; transcription: 'sarvam' | 'none' };
+type Feed = { transmissions: Transmission[]; listener: Listener | null; audioService: boolean; transcription: 'sarvam' | 'none' };
 
 const STEPS = ['Received', 'Cleaned', 'Transcribed', 'Understood', 'Filed'] as const;
 
@@ -61,19 +61,33 @@ export default function RadioFeed({ code }: { code: string }) {
 
   const list = feed?.transmissions ?? [];
   const issues: string[] = [];
-  if (feed && !feed.audioService) issues.push('Audio cleaning is offline. Recordings are used as received.');
-  if (feed && feed.transcription === 'none') issues.push('No speech engine is set up. Type what was said for each recording.');
+  const listener = feed?.listener ?? null;
+  // the listener cleans and transcribes by itself
+  if (feed && !listener && !feed.audioService) issues.push('Audio cleaning is offline. Recordings are used as received.');
+  if (feed && !listener && feed.transcription === 'none') issues.push('No speech engine is set up. Type what was said for each recording.');
 
   return (
     <div className="rf">
       <div className="rf-head">
         <div className="rf-sys">
-          <span className={`dot2 ${feed?.audioService ? 'ok' : 'off'}`} />Cleaning
-          <span className={`dot2 ${feed?.transcription === 'sarvam' ? 'ok' : 'off'}`} />Speech
+          {listener ? (
+            <><span className="dot2 ok" />Live on {listener.channels.length} {listener.channels.length === 1 ? 'channel' : 'channels'}</>
+          ) : (
+            <>
+              <span className={`dot2 ${feed?.audioService ? 'ok' : 'off'}`} />Cleaning
+              <span className={`dot2 ${feed?.transcription === 'sarvam' ? 'ok' : 'off'}`} />Speech
+            </>
+          )}
         </div>
         <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
         <button className="pbtn soft small" disabled={sending} onClick={() => file.current?.click()}>{sending ? 'Sending…' : 'Test recording'}</button>
       </div>
+      {listener?.channels.filter((c) => c.talking).map((c) => (
+        <div key={c.freqMhz} className="rf-talk" role="status">
+          <b>{c.name}</b> {c.radio && <span>{c.radio}</span>} <small>Talking now</small>
+          {c.words && <p>{c.words}</p>}
+        </div>
+      ))}
       {issues.map((s) => <p key={s} className="rf-note">{s}</p>)}
       {err && <p className="rf-note bad">{err}</p>}
 
@@ -166,7 +180,7 @@ function Tx({ t, code, reload }: { t: Transmission; code: string; reload: () => 
             Signal to noise <b>{rep.snr_in_db.toFixed(0)} → {rep.snr_out_db.toFixed(0)} dB</b> · length {rep.duration_in_s.toFixed(1)} → {rep.duration_out_s.toFixed(1)} s
           </p>
         )}
-        <small>{(t.bytes / 1024).toFixed(0)} KB{t.transcriptBy ? ` · words ${t.transcriptBy === 'typed' ? 'typed by the officer' : 'heard by Sarvam'}` : ''}</small>
+        <small>{(t.bytes / 1024).toFixed(0)} KB{t.transcriptBy ? ` · words ${{ typed: 'typed by the officer', sarvam: 'heard by Sarvam', listener: 'from the radio listener' }[t.transcriptBy]}` : ''}</small>
       </details>
     </article>
   );
