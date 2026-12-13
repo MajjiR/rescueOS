@@ -19,6 +19,17 @@ Built for the Scaler × Wispr Flow hackathon.
 - **Phone page:** http://localhost:3000/m. Join with the 4-letter code shown on an operation. Every phone screen also has a text box, so no microphone is needed to try it.
 - **Pitch deck:** [docs/RescueOS_pitch_deck.pdf](docs/RescueOS_pitch_deck.pdf)
 
+## Zones, actions and places
+
+Each zone drawn in the command centre is one session with its own code. Radios and phones connected to that code feed one list of actions.
+
+- **Requests and warnings** open an action, at the place that was named: "I need a medical team at Gate A".
+- **Progress** is added to it: "the medical team is on the way to Gate A".
+- **Closing** works by voice: "Gate A is resolved". "Not resolved yet" keeps it open. If several things are open at Gate A, the officer is asked which one was meant. Anything can be reopened.
+- **Places** come from OpenStreetMap when the zone has them. Other names are added as people say them, marked *approximate* until an officer sets the position; an approximate position is never given to a team as coordinates.
+
+The listener hears every radio in range on the channels it is set to. It cannot tell whether a speaker is inside the zone.
+
 ## Screenshots
 
 **Command centre** — incident queue by priority, questions box, radar of who is active, live map.

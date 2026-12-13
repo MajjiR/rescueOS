@@ -1,0 +1,113 @@
+// Opening, following and closing work by voice.  npx tsx scripts/test-intelligence.ts
+import assert from 'node:assert/strict';
+import { extract, isReport } from '../lib/extract';
+import { leavesDoubt, saysClosed, saysWarning } from '../lib/intent';
+import { addMapPlaces, createOp, getOp, notOver, reopen, say, setPlace, snapshot } from '../lib/store';
+import { understand } from '../lib/sarvam';
+import { contextOf } from '../lib/store';
+
+delete process.env.SARVAM_API_KEY;
+
+// ---------- words that close, and words that must not ----------
+for (const t of ['Gate A is resolved', 'gate a all clear over', 'Ambulance no longer needed at gate 3', 'गेट ए का मामला हल हो गया है', 'Pump three is fixed'])
+  assert.ok(saysClosed(t), t);
+for (const t of [
+  'Gate A is not resolved', 'gate A isn’t cleared', 'Is gate A resolved?', 'is gate a resolved', 'Tell me when gate A is cleared', 'Gate A will be fixed soon', 'almost done at gate A',
+  'Gate B still not fixed', 'Water is finished at gate A', 'पानी खत्म हो गया', 'एक आदमी बेहोश हो गया', 'गेट ए बंद हो गया', 'నీళ్లు అయిపోయింది', 'గేట్ ఏ పరిష్కారం కాలేదు', 'the fire is under control',
+]) assert.ok(!saysClosed(t), t);
+assert.ok(leavesDoubt('not yet'));
+assert.ok(saysWarning('Gas reading is high near pump 3') && !saysWarning('We need a doctor at gate A'));
+
+// ---------- places every site has ----------
+const place = (t: string, known?: string[]) => extract(t, known).landmark;
+assert.equal(place('gate a needs a doctor'), 'Gate A');
+assert.equal(place('we need a medical team at gate number three'), 'Gate 3');
+assert.equal(place('गेट बी पर डॉक्टर चाहिए'), 'Gate B');
+assert.equal(place('fire near the gate a man is hurt'), null);
+assert.equal(place('gas leaking at pump 12'), 'Pump 12');
+assert.equal(place('need water at the cafeteria', ['Cafeteria']), 'Cafeteria');
+assert.equal(extract('at gate two people are hurt need ambulance').people, 2);
+assert.equal(extract('gate 3 needs ambulance').people, null, 'the number of a gate is not a number of people');
+
+// ---------- one operation ----------
+const open = () => getOp(createOp('crowd', false, { name: 'Campus', center: { lat: 12.8386, lng: 77.6644 }, radius: 500 })!)!;
+let n = 0;
+async function hear(op: ReturnType<typeof open>, text: string, from = 'Radio 1') {
+  const u = await understand(text, contextOf(op));
+  say(op, { clientId: `t${++n}`, from, role: 'responder', unitId: null, text, lang: 'en', gps: null, kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId });
+}
+const item = (op: ReturnType<typeof open>, name: string) => op.incidents.filter((i) => i.fields.landmark === name);
+
+(async () => {
+  {
+    const op = open();
+    await hear(op, 'Gate A, one person fainted, we need a medical team');
+    await hear(op, 'Gate B is overcrowded, people are pushing, send security');
+    const [a] = item(op, 'Gate A'), [b] = item(op, 'Gate B');
+    assert.equal(a.title, 'Medical help needed');
+    assert.ok(b.warning && !a.warning);
+
+    // nobody has said where the gates are: shown in the zone, never used as a position
+    let s = snapshot(op, null, 'http');
+    assert.deepEqual(s.places.map((p) => [p.name, p.source]), [['Gate A', 'heard'], ['Gate B', 'heard']]);
+    assert.ok(!a.located && a.loc.lat !== b.loc.lat);
+
+    // the officer sets one; what was reported there moves with it
+    assert.ok(setPlace(op, 'gate a', { lat: 12.84, lng: 77.663 }));
+    assert.deepEqual([a.located, a.loc], [true, { lat: 12.84, lng: 77.663 }]);
+
+    // progress, doubt, then closing
+    await hear(op, 'Medical team has reached gate A');
+    assert.deepEqual([a.status, a.updates.at(-1)?.kind], ['open', 'update']);
+    await hear(op, 'Gate A is not resolved yet');
+    assert.equal(a.status, 'open');
+    await hear(op, 'Gate A is resolved', 'Radio 2');
+    assert.deepEqual([a.status, b.status, a.updates.at(-1)?.from], ['resolved', 'open', 'Radio 2']);
+    assert.ok(reopen(op, a.id) && a.status === 'open' && !reopen(op, a.id));
+  }
+  {
+    // two things at one gate: "resolved" alone does not say which
+    const op = open();
+    await hear(op, 'Gate A needs a doctor');
+    await hear(op, 'Gate A, the light is broken, send repair');
+    const [doc, light] = item(op, 'Gate A');
+    op.incidents.forEach((i) => (i.dupOf = null));
+    await hear(op, 'Gate A is resolved');
+    assert.deepEqual([doc.status, light.status, !!doc.maybe, !!light.maybe], ['open', 'open', true, true]);
+    // even when the model is sure which one it was
+    doc.maybe = light.maybe = null;
+    say(op, { clientId: 'm1', from: 'R', role: 'responder', unitId: null, text: 'Gate A is resolved', lang: 'en', gps: null, kind: 'talk', fields: { ...extract('Gate A'), needs: ['medical'] }, intent: 'resolved', itemId: doc.id });
+    assert.deepEqual([doc.status, !!doc.maybe, !!light.maybe], ['open', true, true]);
+    assert.ok(notOver(op, doc.id) && !doc.maybe);
+    await hear(op, 'Gate A repair is completed');
+    assert.deepEqual([doc.status, light.status], ['open', 'resolved']);
+  }
+  {
+    // closing a different place, or nothing that is open, changes nothing
+    const op = open();
+    await hear(op, 'Gate A needs a doctor');
+    await hear(op, 'Gate C is resolved');
+    assert.deepEqual([op.incidents[0].status, op.incidents[0].maybe], ['open', null]);
+    await hear(op, 'All resolved, thank you');
+    assert.deepEqual([op.incidents[0].status, !!op.incidents[0].maybe], ['open', true]);
+    notOver(op, op.incidents[0].id);
+    // something else at the same gate is over: ask, do not close
+    await hear(op, 'Gate A water is no longer needed');
+    assert.deepEqual([op.incidents[0].status, !!op.incidents[0].maybe], ['open', true]);
+  }
+  {
+    // map places: spoken names find them, the officer's and scenario's own stay put
+    const op = open();
+    setPlace(op, 'Gate B', { lat: 12.838, lng: 77.665 });
+    addMapPlaces(op, [{ name: 'Campus Gate A', at: { lat: 12.8395, lng: 77.6638 } }, { name: 'Gate B', at: { lat: 12.8399, lng: 77.6641 } }, { name: 'Far Away', at: { lat: 13.5, lng: 77 } }]);
+    assert.deepEqual(op.places.map((p) => [p.name, p.source]), [['Gate B', 'officer'], ['Campus Gate A', 'map']]);
+    await hear(op, 'Gate A needs a doctor');
+    assert.deepEqual([op.incidents[0].fields.landmark, op.incidents[0].located], ['Campus Gate A', true]);
+    await hear(op, 'Gate A is resolved');
+    assert.equal(op.incidents[0].status, 'resolved');
+    addMapPlaces(op, null);
+    assert.equal(op.mapPlaces, 'failed');
+  }
+  assert.ok(isReport('Gate B is overcrowded'));
+  console.log('intelligence: all passed');
+})().catch((e) => { console.error(e); process.exit(1); });

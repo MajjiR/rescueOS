@@ -1,6 +1,7 @@
 // npm test — runs every scenario line through the extraction rules and checks
 // the confirm / correct / acknowledge helpers. No test framework needed.
 import { ackFromSpeech, correction, detectField, extract, isReport, priorityOf, yesNo } from '../lib/extract';
+import { leavesDoubt, saysClosed } from '../lib/intent';
 import { SCENARIOS } from '../lib/scenarios';
 
 let failed = 0;
@@ -11,10 +12,11 @@ const eq = (label: string, got: unknown, want: unknown) => {
 };
 
 // Every spoken scenario line: reports must name the place they are spoken at;
-// lines addressed to "Command" are channel talk, not reports.
+// lines addressed to "Command" are channel talk, and "resolved" or "not fixed yet" follow up an earlier report.
 for (const s of SCENARIOS) {
   for (const e of s.script) {
     if (!('say' in e)) continue;
+    if (s.id === 'crowd' && (saysClosed(e.say) || leavesDoubt(e.say))) continue;
     const f = extract(e.say);
     const talk = e.say.startsWith('Command');
     eq(`${s.id} t=${e.t} is ${talk ? 'talk' : 'a report'}`, isReport(e.say), !talk);

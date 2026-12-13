@@ -71,8 +71,8 @@ for (const s of SCENARIOS) {
   eq(`${s.id} unit ids`, sn.units.map((u) => u.id), s.units.map((_, i) => `U${i + 1}`));
   eq(`${s.id} units all idle`, sn.units.every((u) => u.status === 'idle'), true);
   eq(`${s.id} units at base`, sn.units.map((u) => u.pos), s.units.map((u) => at(u.at[0], u.at[1])));
-  eq(`${s.id} zone`, sn.zone, { center: at(s.center[0], s.center[1]), radius: s.id === 'fire' ? 800 : 2500 });
-  eq(`${s.id} has a script but is not simulated`, [sn.hasScript, sn.sim], [true, null]);
+  eq(`${s.id} zone`, sn.zone, { center: at(s.center[0], s.center[1]), radius: s.id === 'fire' ? 800 : s.id === 'crowd' ? 500 : 2500 });
+  eq(`${s.id} is not simulated`, [sn.hasScript, sn.sim], [s.script.length > 0, null]);
   eq(`${s.id} starts empty`, [sn.reports.length, sn.incidents.length, sn.dispatches.length, sn.messages.length], [0, 0, 0, 0]);
   eq(`${s.id} places all unchecked`, sn.counters.unchecked, s.places.length);
   eq(`${s.id} listed`, listOps().filter((o) => o.code === code).map((o) => [o.scenarioId, o.incidents, o.reports, o.simulated]), [[s.id, 0, 0, false]]);
@@ -189,7 +189,8 @@ eq('unknown code gives no operation', getOp('????'), null);
   eq('placed at the phone', report(where, { landmark: 'Harbour Road' }, { gps: at(16.2, 81.15) }).loc, at(16.2, 81.15));
   eq('placed at the named place', report(where, { landmark: 'bandar fort' }).loc, at(16.176, 81.147));
   eq('placed at the unit', report(where, {}, { unitId: 'U5' }).loc, at(16.197, 81.13));
-  eq('placed at the centre', report(where, { landmark: 'Nowhere Known' }).loc, at(16.1905, 81.1445));
+  eq('placed at the centre', report(where, {}).loc, at(16.1905, 81.1445));
+  eq('a new name is not a real position', report(where, { landmark: 'Nowhere Known' }).located, false);
 
   // the channel keeps the last 300 messages and a snapshot carries the last 80
   const chatty = open('fire');
@@ -321,7 +322,7 @@ eq('unknown code gives no operation', getOp('????'), null);
 
 // ---------- 7. simulation ----------
 
-for (const s of SCENARIOS) {
+for (const s of SCENARIOS.filter((x) => x.script.length)) {
   withClock((advance) => {
     const steps = s.script.length;
     const last = s.script[steps - 1].t;
