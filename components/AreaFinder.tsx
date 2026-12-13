@@ -2,6 +2,7 @@
 // Type where the operation is; the app finds it on the map and draws the zone.
 // What the sentence did not say is asked, one question at a time. Nothing starts until the officer does.
 import { useEffect, useRef, useState } from 'react';
+import { KNOWN_PLACES, knownPlace } from '@/lib/known-places';
 import type { FoundPlace, PlaceAnswer } from '@/lib/place-search';
 import type { LatLng } from '@/lib/types';
 import './area.css';
@@ -33,6 +34,14 @@ export default function AreaFinder({ first, kinds, preset, set }: { first: strin
   const find = async (words: string) => {
     if (!words.trim()) return;
     const n = ++asked.current;
+    const known = knownPlace(words);
+    if (known) { // its outline is in the app
+      const template = preset ?? known.template;
+      setBusy(false); setError(''); setMore(''); setKind(template);
+      setAnswer({ name: known.name, searches: [known.name], scenarioId: null, radius: null, places: [known], searched: known.name, exact: true, mapDown: false });
+      set({ name: known.name, template });
+      return choose(known, known.outline ? null : 500);
+    }
     setBusy(true); setError(''); setAnswer(null); setPlace(null); setKind(preset); setCover(null); setMore('');
     const got = (await fetch('/api/place', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: words }) })
       .then((r) => (r.ok ? r.json() : null)).catch(() => null)) as PlaceAnswer | null;
@@ -117,6 +126,18 @@ export default function AreaFinder({ first, kinds, preset, set }: { first: strin
           </div>
         )}
       </div>
+
+      <KnownPlaces on={answer?.searched ?? null} pick={(name) => { setText(name); void find(name); }} />
+    </div>
+  );
+}
+
+/** Places to start from with one click. */
+export function KnownPlaces({ on, pick, className = '' }: { on?: string | null; pick: (name: string) => void; className?: string }) {
+  return (
+    <div className={`area-known ${className}`} role="group" aria-label="Main places in Bengaluru">
+      <small>Or pick a place in Bengaluru</small>
+      <div>{KNOWN_PLACES.map((p) => <button type="button" key={p.name} aria-pressed={on === p.name} onClick={() => pick(p.name)}>{p.name}</button>)}</div>
     </div>
   );
 }

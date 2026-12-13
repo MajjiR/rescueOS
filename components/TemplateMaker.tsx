@@ -1,6 +1,7 @@
 'use client';
 // Make a template by naming the work. The AI suggests teams and widgets, you change them and save.
 import { useState } from 'react';
+import TemplatePreview from '@/components/TemplatePreview';
 import type { MyTemplate, WidgetSpec } from '@/lib/types';
 import './template-maker.css';
 
@@ -19,6 +20,7 @@ export default function TemplateMaker({ saved }: { saved: (t: MyTemplate) => voi
   const [error, setError] = useState('');
   const [plain, setPlain] = useState(false);
   const [t, setT] = useState<Draft | null>(null);
+  const [preview, setPreview] = useState(false);
 
   const design = async () => {
     if (!text.trim()) return;
@@ -56,10 +58,12 @@ export default function TemplateMaker({ saved }: { saved: (t: MyTemplate) => voi
       <div className="tm-head">
         <input className="tm-title" value={t.title} maxLength={50} aria-label="Name of the template" onChange={(e) => setT({ ...t, title: e.target.value })} />
         <button className="pbtn soft" onClick={() => setT(null)}>Cancel</button>
+        <button className="pbtn soft" onClick={() => setPreview(true)}>Preview</button>
         <button className="pbtn dark" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save template'}</button>
       </div>
       <p>{plain ? 'The AI is not available, so this is a plain start. Change it to fit your work.' : t.brief}</p>
       {error && <p className="warn">{error}</p>}
+      {preview && <TemplatePreview t={t} close={() => setPreview(false)} />}
 
       <h3>Widgets <small>They start empty and fill from what people say.</small></h3>
       <div className="tm-widgets">

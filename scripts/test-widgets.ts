@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { applyReadings, DEFAULTS, readByWords, start, toneOf } from '../lib/live-widgets';
 import { cleanTemplate, listTemplates, removeTemplate, saveTemplate } from '../lib/my-templates';
 import { SCENARIOS } from '../lib/scenarios';
+import { exampleWidgets, samplesOf } from '../lib/template-samples';
 import { clearAll, createOp, getOp, isInactive, listOps, say, snapshot } from '../lib/store';
 import type { WidgetReading } from '../lib/types';
 
@@ -15,6 +16,18 @@ for (const s of SCENARIOS) {
   const w = start(DEFAULTS[s.id]);
   assert.ok(w.length >= 2, s.id);
   assert.ok(w.every((x) => x.rows.every((r) => r.value === null && r.status === null)), s.id);
+}
+
+// a preview fills every widget, and nothing of it gets into an operation
+for (const s of SCENARIOS) {
+  const shown = exampleWidgets(DEFAULTS[s.id], 1e6, samplesOf(s.id));
+  assert.deepEqual([shown.length, samplesOf(s.id).length], [DEFAULTS[s.id].length, DEFAULTS[s.id].length], s.id);
+  shown.forEach((w, i) => assert.equal(w.rows.length, w.kind === 'trend' ? 1 : samplesOf(s.id)[i].length, `${s.id} ${w.title}`));
+}
+{
+  const spec = { ...DEFAULTS.crowd[0], sample: samplesOf('crowd')[0] };
+  assert.ok(!('sample' in start([spec])[0]) && exampleWidgets([spec], 1e6)[0].rows.length === 3);
+  assert.equal(exampleWidgets([DEFAULTS.crowd[0]], 1e6)[0].rows[0].value, 80, 'without samples, its example sentence');
 }
 
 {

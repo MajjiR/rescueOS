@@ -74,13 +74,13 @@ function Trend({ w, now }: { w: LiveWidget; now: number }) {
   );
 }
 
-export default function LiveWidgets({ list, now, remove }: { list: LiveWidget[]; now: number; remove: (id: string) => void }) {
+export default function LiveWidgets({ list, now, remove }: { list: LiveWidget[]; now: number; remove?: (id: string) => void }) {
   if (!list.length) return null;
   return (
     <section className="tw" aria-label="Template widgets, filled from what people say">
       {list.map((w) => (
         <article key={w.id}>
-          <header><h2>{w.title}</h2>{w.heard && <small>New, from the radio</small>}<button className="tw-x" title="Remove this widget" aria-label={`Remove ${w.title}`} onClick={() => remove(w.id)}>×</button></header>
+          <header><h2>{w.title}</h2>{w.heard && <small>New, from the radio</small>}{remove && <button className="tw-x" title="Remove this widget" aria-label={`Remove ${w.title}`} onClick={() => remove(w.id)}>×</button>}</header>
           {!w.rows.length || (w.kind === 'trend' && !w.rows[0].past.length) ? (
             <p className="tw-empty">Nothing said yet.{w.say && <> Try: &ldquo;{w.say}&rdquo;</>}</p>
           ) : w.kind === 'levels' ? <Levels w={w} now={now} /> : w.kind === 'board' ? <Board w={w} now={now} /> : <Trend w={w} now={now} />}

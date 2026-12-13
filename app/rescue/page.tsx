@@ -2,7 +2,7 @@
 // Command centre: start an operation, then watch and direct it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Connectors from '@/components/Connectors';
-import AreaFinder from '@/components/AreaFinder';
+import AreaFinder, { KnownPlaces } from '@/components/AreaFinder';
 import AskBox from '@/components/AskBox';
 import ExportExcel from '@/components/ExportExcel';
 import { Unclear } from '@/components/Heard';
@@ -13,6 +13,7 @@ import OpMap, { UNIT_ICON, type Spot } from '@/components/OpMap';
 import RadioFeed from '@/components/RadioFeed';
 import LiveWidgets from '@/components/LiveWidgets';
 import TemplateMaker, { removeTemplate } from '@/components/TemplateMaker';
+import TemplatePreview, { type Previewed } from '@/components/TemplatePreview';
 import Widgets from '@/components/Widgets';
 import ZoneList from '@/components/ZoneList';
 import ZonePicker from '@/components/ZonePicker';
@@ -25,6 +26,7 @@ import { DEFAULTS } from '@/lib/live-widgets';
 import { placeName } from '@/lib/place';
 import { needText } from '@/lib/phrases';
 import { SCENARIOS } from '@/lib/scenarios';
+import { samplesOf } from '@/lib/template-samples';
 import { clock, watched, type Watch } from '@/lib/watch';
 import { WIDGETS } from '@/lib/widgets';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
@@ -197,6 +199,7 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
     setOps((all) => all.map((o) => (o.code === code ? { ...o, active: on } : o)));
     void fetch(`/api/ops/${code}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'active', on }) }).catch(() => {});
   };
+  const [preview, setPreview] = useState<{ t: Previewed; id: string; plays?: ScenarioId } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null); // asked once more before a template goes
 
   const start = async (scenarioId: ScenarioId) => {
@@ -235,9 +238,17 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
           />
           <button className="send" aria-label="Find the place"><Icon name="arrow" size={18} /></button>
         </form>}
+        {!demo && <KnownPlaces className="middle" pick={(place) => newZone(place)} />}
       </section>
 
       {!demo && <ZoneList ops={ops} loaded={loaded} open={open} pin={pin} activate={activate} pinIcon={<Icon name="pin" />} />}
+
+      {preview && (
+        <TemplatePreview t={preview.t} close={() => setPreview(null)}>
+          {preview.plays && <button className={`pbtn ${demo ? 'dark' : 'soft'}`} disabled={busy} onClick={() => start(preview.plays!)}>Play simulation</button>}
+          {!demo && <button className="pbtn dark" onClick={() => newZone('', preview.id)}>Use template</button>}
+        </TemplatePreview>
+      )}
 
       <section className="block" id="scenarios">
         <div className="block-head">
@@ -263,6 +274,7 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
                   <button className="pbtn soft small" onClick={() => setRemoving(null)}>Keep it</button>
                 </> : <>
                   <button className="pbtn dark small" onClick={() => newZone('', t.id)}>Use template</button>
+                  <button className="pbtn soft small" onClick={() => setPreview({ t, id: t.id })}>Preview</button>
                   <button className="pbtn soft small" onClick={() => setRemoving(t.id)}>Delete</button>
                 </>}
               </div>
@@ -278,6 +290,10 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
               {demo && WIDGETS[s.id] && <small className="sc-has">{s.units.length} teams. Shows {WIDGETS[s.id]!.map((w) => (/^[A-Z]\d|^[A-Z]{2}/.test(w.title) ? w.title : w.title[0].toLowerCase() + w.title.slice(1))).join(', ')}.</small>}
               <div className="row">
                 {!demo && <button className="pbtn dark small" onClick={() => newZone('', s.id)}>Use template</button>}
+                <button className="pbtn soft small" onClick={() => setPreview({ id: s.id, plays: s.script.length ? s.id : undefined, t: {
+                  title: s.title, brief: s.brief, units: s.units, widgets: DEFAULTS[s.id], samples: samplesOf(s.id),
+                  tasks: s.script.flatMap((x) => ('say' in x && x.means && 'task' in x.means && !x.means.again ? [`${x.means.task}, ${x.at}`] : [])).slice(0, 3),
+                } })}>Preview</button>
                 {s.script.length > 0 && <button className={`pbtn ${demo ? 'dark' : 'soft'} small`} disabled={busy} onClick={() => start(s.id)}>Play simulation</button>}
               </div>
             </article>

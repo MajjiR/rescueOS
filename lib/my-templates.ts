@@ -26,17 +26,19 @@ const RULES = `Somebody types the kind of work they run over walkie-talkies. Des
 - brief: one sentence on what is called in by radio.
 - base: the closest of these types, only used for its colour and tag: ${SCENARIOS.map((s) => `${s.id} = ${s.title}`).join('; ')}.
 - units: 3 to 6 teams that would respond, by the names such work uses. kind: what they are.
-- widgets: 3 or 4 things worth watching that people would say out loud on a radio, the most useful first. No made-up readings.
+- widgets: 3 or 4 things worth watching that people would say out loud on a radio, the most useful first.
   - kind: "levels" for a measured amount at several places or machines, "board" for a state in a word (running, closed), "trend" for one single number worth following over time.
   - title: at most 4 words. about: what it holds, at most 15 words, so that a message can be matched to it.
   - unit: the usual unit ("%", "kV", "litres"), or null when it differs from row to row or for a board.
   - names: only single places or machines the person named, like "Generator 1" or "Block B". A kind of thing ("generators", "diesel") is not a name. Usually empty: rows appear when somebody speaks of them.
   - limit: only a limit the person gave. Otherwise null. Never make up a safety limit. bad: "below" when running low is the problem, else "above".
-  - say: one short example of what somebody would say on the radio to fill it, about one thing, with a real-looking number: "Tank 2 is at 60 percent".`;
+  - say: one short example of what somebody would say on the radio to fill it, about one thing, with a real-looking number: "Tank 2 is at 60 percent".
+  - sample: 3 invented rows that show how the widget looks in use. Only the preview shows them, marked as examples. row: one place or machine. value and unit for levels and trend, status in 1 to 3 words for a board, null for the other. For a trend they are 4 values one after another, with the same row. tone: "bad" for at most one of them.`;
 
 const SCHEMA = shape({
   title: str, brief: str, base: oneOf(IDS), units: listOf(shape({ name: str, kind: oneOf(UNIT_KINDS) })),
-  widgets: listOf(shape({ title: str, kind: oneOf(KINDS), about: str, unit: orNull('string'), names: listOf(str), limit: orNull('number'), bad: oneOf(['above', 'below']), say: str })),
+  widgets: listOf(shape({ title: str, kind: oneOf(KINDS), about: str, unit: orNull('string'), names: listOf(str), limit: orNull('number'), bad: oneOf(['above', 'below']), say: str,
+    sample: listOf(shape({ row: str, value: orNull('number'), unit: orNull('string'), status: orNull('string'), tone: oneOf(['ok', 'warn', 'bad', 'none']) })) })),
 });
 
 /** A suggestion to look at. Nothing is saved. */

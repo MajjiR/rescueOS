@@ -162,7 +162,9 @@ export type WidgetSpec = {
   limit: number | null;
   bad: 'above' | 'below'; // which side of the limit is the problem
   names: string[]; // rows shown before anybody speaks of them
+  sample?: WidgetSample[]; // invented rows, only for the preview of a template
 };
+export type WidgetSample = { row: string; value: number | null; unit: string | null; status: string | null; tone: 'ok' | 'warn' | 'bad' | 'none' };
 export type WidgetRow = {
   name: string;
   value: number | null;

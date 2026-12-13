@@ -13,3 +13,10 @@
 .area-places button:hover { border-color: #8a8a8a; }
 .area-places span { font-size: 14px; font-weight: 500; color: var(--text); }
 .area-back { align-self: flex-start; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; color: var(--text2); text-decoration: underline; cursor: pointer; }
+.area-known small { display: block; margin-bottom: 7px; font-size: 12.5px; color: var(--text2); }
+.area-known > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.area-known button { padding: 5px 11px; border: 1px solid var(--line2); border-radius: 999px; background: #fff; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
+.area-known button:hover { border-color: #8a8a8a; }
+.area-known button[aria-pressed='true'] { background: #171717; border-color: #171717; color: #fff; }
+.area-known.middle { width: 100%; max-width: 720px; margin-top: 14px; text-align: center; }
+.area-known.middle > div { justify-content: center; }

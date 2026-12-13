@@ -1,0 +1,32 @@
+/* A template's dashboard, before it is started */
+.tp { position: fixed; inset: 0; z-index: 5000; display: flex; justify-content: center; padding: 28px 20px; background: rgba(15, 17, 20, .5); }
+.tp-box { display: flex; flex-direction: column; width: 100%; max-width: 1120px; max-height: 100%; overflow: hidden; border-radius: 20px; background: #f7f7f6; box-shadow: 0 30px 80px rgba(0, 0, 0, .3); outline: 0; }
+.tp-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 16px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+.tp-top > div { flex: 1; min-width: 0; }
+.tp-top h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; color: var(--text); }
+.tp-top p { margin: 3px 0 0; font-size: 13.5px; color: var(--text2); }
+.tp-dash { flex: 1; overflow: auto; padding: 18px 20px 22px; }
+.tp-dash h2 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text); text-transform: none; letter-spacing: 0; }
+.tp-dash > h2 { margin: 18px 0 10px; }
+.tp-dash h2 small { margin-left: 6px; font-size: 13px; font-weight: 400; color: var(--text2); }
+.tp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tp .ctl-stat span { color: var(--text2); }
+.tp-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.tp-cols section { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.tp-cols p { margin: 3px 0 10px; font-size: 13px; line-height: 1.45; color: var(--text2); }
+.tp-task { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; font-weight: 500; }
+.tp-task b { grid-row: span 2; padding: 3px 7px; border-radius: 7px; font-size: 12px; color: #fff; background: var(--p1); }
+.tp-task.p2 b, .tp-map i.p2 { background: #b54708; }
+.tp-task.p3 b, .tp-map i.p3 { background: #475467; }
+.tp-task small, .tp-cols li small { font-size: 12px; font-weight: 400; color: var(--text2); }
+.tp-map { position: relative; height: 190px; border-radius: 10px; overflow: hidden; background: #eef1ec; }
+.tp-map svg { width: 100%; height: 100%; }
+.tp-map .road { fill: none; stroke: #fff; stroke-width: 9; }
+.tp-map .zone { fill: rgba(17, 17, 17, .08); stroke: #111; stroke-width: 2; stroke-linejoin: round; }
+.tp-map i { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px; border: 2px solid #fff; border-radius: 50%; font-size: 12px; font-style: normal; font-weight: 700; color: #fff; background: var(--p1); }
+.tp-cols ul { list-style: none; margin: 0; padding: 0; }
+.tp-cols li { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13.5px; font-weight: 500; border-top: 1px solid var(--line); }
+.tp-cols li small { margin-left: auto; white-space: nowrap; }
+.tp-also { margin: 14px 2px 0; font-size: 13.5px; color: var(--text2); }
+@media (max-width: 900px) { .tp-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .tp { padding: 0; } .tp-box { border-radius: 0; } .tp-top { flex-wrap: wrap; } .tp-top > div { flex-basis: 100%; } .tp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

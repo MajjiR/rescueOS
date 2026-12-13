@@ -1,4 +1,5 @@
 // npm test — a typed sentence read without AI, and a map outline turned into corners of a zone.
+import { KNOWN_PLACES } from '../lib/known-places';
 import { outlineOf, rank, readArea } from '../lib/place-search';
 import { zoneFromPolygon } from '../lib/store';
 
@@ -28,6 +29,11 @@ eq('a point has no outline', outlineOf({ type: 'Point', coordinates: [77, 12] })
 
 const near = (name: string, key = 'landuse', lng = 77) => ({ properties: { name, osm_type: 'W', osm_id: 1, osm_key: key, osm_value: 'commercial' }, geometry: { coordinates: [lng, 12] as [number, number] } });
 eq('close matches: same first word before the same kind of place', rank('Wipro Tech Park, Bengaluru', [near('AMR Tech Park'), near('Wipro SEZ'), near('Wipro Park'), near('Wipro Park'), near('Wipro Park', 'highway', 78)]).map((f) => f.properties.name), ['Wipro Park', 'Wipro SEZ', 'AMR Tech Park']);
+
+for (const p of KNOWN_PLACES) {
+  const zone = p.outline && zoneFromPolygon(p.outline);
+  eq(`${p.name} is a usable zone near Bengaluru`, [p.outline === null || !!zone, Math.abs(p.center.lat - 12.97) < 0.5, Math.abs(p.center.lng - 77.6) < 0.3, !zone || zone.radius <= 25_000], [true, true, true, true]);
+}
 
 console.log(failed ? `${failed} place check(s) failed` : 'place: all checks passed');
 process.exit(failed ? 1 : 0);

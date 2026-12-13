@@ -1,7 +1,7 @@
 // The widgets of a real operation. A template only says what to watch ("Crowd at each place", in
 // percent); every value comes from what people say. A level or a state that no widget covers gets
 // a widget of its own, in the words that were used. Nothing in here is a made-up reading.
-import type { LiveWidget, ScenarioId, WidgetKind, WidgetReading, WidgetRow, WidgetSpec } from './types';
+import type { LiveWidget, ScenarioId, WidgetKind, WidgetReading, WidgetRow, WidgetSample, WidgetSpec } from './types';
 
 const levels = (title: string, unit: string | null, about: string, say: string, limit: number | null = null, bad: WidgetSpec['bad'] = 'above'): WidgetSpec => ({ title, kind: 'levels', unit, about, say, limit, bad, names: [] });
 const board = (title: string, about: string, say: string): WidgetSpec => ({ title, kind: 'board', unit: null, about, say, limit: null, bad: 'above', names: [] });
@@ -77,6 +77,10 @@ const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().rep
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9 ? v : null);
 
+const cleanSample = (s: Partial<WidgetSample> | null): WidgetSample => ({
+  row: clean(s?.row, 40), value: number(s?.value), unit: clean(s?.unit, 12) || null, status: clean(s?.status, 24) || null, tone: s?.tone && ['ok', 'warn', 'bad'].includes(s.tone) ? s.tone : 'none',
+});
+
 /** A widget from outside (the AI, or the template form), or null when it is not one. */
 export function cleanSpec(v: unknown): WidgetSpec | null {
   const w = v as Partial<WidgetSpec> | null, title = clean(w?.title, 40);
@@ -84,11 +88,12 @@ export function cleanSpec(v: unknown): WidgetSpec | null {
   return {
     title, kind: w.kind!, about: clean(w.about, 160), say: clean(w.say, 120), unit: clean(w.unit, 12) || null, bad: w.bad === 'below' ? 'below' : 'above',
     limit: w.kind === 'board' ? null : number(w.limit), names: (Array.isArray(w.names) ? w.names : []).map((n) => clean(n, 40)).filter(Boolean).slice(0, MAX_ROWS),
+    ...(Array.isArray(w.sample) && w.sample.length ? { sample: w.sample.slice(0, 5).map(cleanSample) } : {}),
   };
 }
 
 const blank = (name: string): WidgetRow => ({ name, value: null, unit: null, status: null, tone: 'none', at: null, from: null, text: null, past: [] });
-export const start = (specs: WidgetSpec[]): LiveWidget[] => specs.slice(0, MAX_WIDGETS).map((s, i) => ({ ...s, id: `W${i + 1}`, rows: s.names.map(blank) }));
+export const start = (specs: WidgetSpec[]): LiveWidget[] => specs.slice(0, MAX_WIDGETS).map(({ sample: _, ...s }, i) => ({ ...s, id: `W${i + 1}`, rows: s.names.map(blank) }));
 /** Every value goes. The widgets people chose stay; the ones the radio added go too. */
 export const emptied = (all: LiveWidget[]): LiveWidget[] => all.filter((w) => !w.heard).map((w) => ({ ...w, rows: w.names.map(blank) }));
 
