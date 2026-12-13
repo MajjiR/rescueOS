@@ -184,3 +184,17 @@
 .lp-ind-card h3 { margin: 12px 0 6px; font-size: 16px; font-weight: 600; }
 .lp-ind-card p { margin: 0; font-size: 14px; color: #5b5b63; line-height: 1.5; }
 .lp-ind-i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: #1b1b1f; color: #fff; font-weight: 700; font-size: 15px; }
+
+/* industries carousel */
+.ic { margin-top: 28px; }
+.ic-view { overflow: hidden; border-radius: 18px; }
+.ic-track { display: flex; gap: 14px; transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+.ic-card { flex: 0 0 calc((100% - 28px) / 3); box-sizing: border-box; background: #fff; border: 1px solid #ececea; border-radius: 18px; padding: 22px; }
+.ic-card h3 { margin: 14px 0 6px; font-size: 17px; font-weight: 600; }
+.ic-card p { margin: 0; font-size: 14.5px; color: #5b5b63; line-height: 1.5; }
+.ic-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 18px; }
+.ic-nav > button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid #e5e5e3; background: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
+.ic-dots { display: flex; gap: 8px; }
+.ic-dots button { width: 8px; height: 8px; border-radius: 99px; border: 0; background: #d4d4d1; padding: 0; cursor: pointer; transition: width .3s, background .3s; }
+.ic-dots button.on { width: 24px; background: #1b1b1f; }
+@media (max-width: 800px) { .ic-card { flex-basis: 84%; } }

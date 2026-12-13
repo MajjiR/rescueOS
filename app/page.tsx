@@ -8,7 +8,8 @@ import LiveDemo from '@/components/landing/LiveDemo';
 import Reveal from '@/components/landing/Reveal';
 import Ribbon from '@/components/landing/Ribbon';
 import RadioScene from '@/components/landing/RadioScene';
-import { IndustryIcon } from '@/components/landing/IndustryIcon';
+import IndustryCarousel from '@/components/landing/IndustryCarousel';
+import { Icon } from '@/components/console/Icons';
 import '@/components/landing/radio-scene.css';
 import BuyButton from './BuyButton';
 import './landing.css';
@@ -19,6 +20,8 @@ export const metadata: Metadata = {
   title: 'VoiceOS · voice in, operations out',
   description: 'Walkie-talkie and radio in, structured operations out, for rescue, police, fire, events, warehouses, hospitals, mines, ports, farms and more.',
 };
+
+const APP_ICON: Record<string, string> = { rescue: 'rescue', police: 'police', fire: 'fire', events: 'event', industry: 'industry', mine: 'mine' };
 
 const INDUSTRIES: [string, string, string][] = [
   ['Rescue and disaster', 'Floods, collapses and trapped people. Ambulances, boats and shelters are called from the field.', 'rescue'],
@@ -138,7 +141,7 @@ export default function Landing() {
           <div className="lp-apps">
             {APPS.map((a) => (
               <a key={a.slug} href={a.href} data-rv className="lp-app" style={{ ['--ac' as string]: a.accent }}>
-                <span className="lp-tile">{a.name[0]}</span>
+                <span className="lp-tile"><Icon name={APP_ICON[a.slug] ?? 'agent'} size={22} /></span>
                 <h3>{a.name}<em>{a.status === 'live' ? 'Live' : 'Prototype'}</em></h3>
                 <p>{a.blurb}</p>
               </a>
@@ -149,15 +152,7 @@ export default function Landing() {
         <section className="lp-sec" id="industries" data-rv>
           <p className="lp-kicker">Any team that talks on a radio</p>
           <h2>Built for every industry</h2>
-          <div className="lp-ind">
-            {INDUSTRIES.map(([t, d, icon]) => (
-              <div key={t} className="lp-ind-card" data-rv>
-                <span className="lp-ind-i" aria-hidden="true"><IndustryIcon kind={icon} /></span>
-                <h3>{t}</h3>
-                <p>{d}</p>
-              </div>
-            ))}
-          </div>
+          <IndustryCarousel items={INDUSTRIES} />
         </section>
 
         <section className="lp-sec" id="demo" data-rv>
