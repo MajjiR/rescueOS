@@ -66,7 +66,8 @@ You need:
 
 <img src="screenshots/hardware.jpg" width="420" alt="Walkie-talkie, antenna on a tripod, and the USB radio dongle">
 
-The antenna screws into one end of the dongle, and the other end goes into a USB port.
+The antenna screws into one end of the dongle, and the other end goes into a USB port. The
+**[hardware guide](HARDWARE.md)** has the driver, the antenna length and the frequencies, step by step.
 
 ### Install the listener
 
