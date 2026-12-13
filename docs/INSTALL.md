@@ -121,9 +121,17 @@ Open the address on the phone and accept the certificate warning. This needs `op
 
 ## Telegram and Excel (optional)
 
-Open an operation and press **Connectors**.
+**Excel:** open an operation and press **Export Excel**. It needs no setup. The file has four sheets:
 
-**Excel** needs no setup. **Download Excel** gives one row for each task, with the times and an evaluation.
+| Sheet | One row for each |
+| --- | --- |
+| Tasks | Task: asked, first response and closed, the minutes between them, and an evaluation |
+| Events | Thing that happened: asked, team sent, update, closed |
+| Messages | Message: who, when, the words, and the English |
+| Summary | Totals and the response targets behind the evaluation |
+
+The first three are plain tables with ids, so they can be loaded into a database. `Task ID` links them.
+Times are Indian time. An operation keeps its newest 300 messages.
 
 **Telegram:** anyone who types `/start` in your bot gets a message when something urgent is said, a team
 goes quiet, or a task is closed.

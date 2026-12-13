@@ -26,7 +26,7 @@ const unit = (id: string, name: string, kind: Unit['kind'], status: Unit['status
 const member = (name: string, role: 'responder' | 'volunteer' | 'victim') => ({ name, role, unitId: null, pos: at, lastSeen: 0 });
 
 const snap: Snapshot = {
-  code: 'TEST', zone: { center: at, radius: 3000 }, hasScript: false, name: 'Test flood', scenarioId: 'flood',
+  code: 'TEST', zone: { center: at, radius: 3000 }, hasScript: false, telegram: { ready: false, on: false, bot: null, error: null, followers: 0, last: null }, name: 'Test flood', scenarioId: 'flood',
   center: at, zoom: 13, createdAt: 0, now: 0, quietAfterSec: 120, board: null, reports: [], messages: [], sim: null, phoneUrls: [],
   incidents: [
     inc('i1', 1, { landmark: 'Singh Nagar', people: 12, critical: 2, needs: ['rescue', 'stretcher', 'boat'], qty: { stretcher: 2 }, blocked: ['Canal Road'], urgency: 'critical' }),

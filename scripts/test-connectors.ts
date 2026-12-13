@@ -96,7 +96,7 @@ void (async () => {
   assert.equal(evaluate({ ...closed, priority: 1, askedAt: 0, respondedAt: 60_000, longestSilenceMs: 0 }, f).result, 'Good');
   assert.equal(evaluate({ ...closed, priority: 1, askedAt: 0, respondedAt: 180_000 }, f).result, 'Slow');
   assert.equal(evaluate({ ...closed, priority: 3, askedAt: f.madeAt - 1000, respondedAt: null }, f).result, 'Waiting');
-  const bytes = operationSheet(f);
+  const bytes = operationSheet(op, f);
   assert.equal(String.fromCharCode(bytes[0], bytes[1]), 'PK');
   if (process.argv[2]) writeFileSync(process.argv[2], bytes);
   console.log('connectors: ok');

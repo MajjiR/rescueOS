@@ -178,7 +178,7 @@ async function api(path: string, method: string, body: any): Promise<Response> {
   if (!op) return json({ error: 'Not part of the demo' }, 404);
   if (area === 'ops') {
     if (third === 'ai') return json(command(op, String(body?.text ?? ''), picture(op)));
-    if (third === 'excel') { const facts = reportFacts(op); return new Response(operationSheet(facts), { headers: { 'content-type': XLSX, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(sheetName(facts))}` } }); }
+    if (third === 'excel') { const facts = reportFacts(op); return new Response(operationSheet(op, facts), { headers: { 'content-type': XLSX, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(sheetName(facts))}` } }); }
     if (third === 'telegram') return json({ error: 'The demo sends nothing.' }, 400);
     if (third === 'report') { const facts = reportFacts(op); return json({ facts, words: plainWords(facts) }); }
     if (method !== 'POST') return json(picture(op));

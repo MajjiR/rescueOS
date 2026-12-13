@@ -4,13 +4,13 @@ import { placeName } from './place';
 import type { Op } from './store';
 
 export type ReportAction = {
-  title: string; place: string; priority: number; askedBy: string; askedAt: number; words: string;
+  id: string; title: string; place: string; priority: number; askedBy: string; askedAt: number; words: string;
   sent: string[]; respondedAt: number | null; resolvedAt: number | null; status: 'open' | 'resolved'; longestSilenceMs: number | null;
 };
 export type ReportFacts = {
   name: string; code: string; madeAt: number; from: number; to: number;
   messages: number; speakers: string[]; firstResponseMs: number | null; resolveMs: number | null; quietAfterSec: number;
-  actions: ReportAction[]; timeline: { at: number; who: string; what: string }[];
+  actions: ReportAction[]; timeline: { at: number; who: string; what: string; task: string }[];
 };
 export type ReportWords = { headline: string; summary: string; attention: string[]; by: 'openai' | 'rules' };
 
@@ -30,17 +30,17 @@ export function reportFacts(op: Pick<Op, 'incidents' | 'reports' | 'dispatches' 
       silence = Math.max(0, ...marks.slice(1).map((t, k) => t - marks[k]));
     }
     return {
-      title: i.title, place: placeName(i), priority: i.priority, askedBy: asked?.from ?? 'Unknown', askedAt: asked?.at ?? i.createdAt, words: asked?.english ?? asked?.transcript ?? '',
+      id: i.id, title: i.title, place: placeName(i), priority: i.priority, askedBy: asked?.from ?? 'Unknown', askedAt: asked?.at ?? i.createdAt, words: asked?.english ?? asked?.transcript ?? '',
       sent: sent.map((d) => op.units.find((u) => u.id === d.unitId)?.name ?? d.unitId), respondedAt, resolvedAt, status: i.status, longestSilenceMs: silence,
     };
   }).sort((a, b) => a.askedAt - b.askedAt);
 
   const said = op.messages;
   const timeline = [
-    ...actions.map((a) => ({ at: a.askedAt, who: a.askedBy, what: `Asked: ${a.title}, ${a.place}` })),
-    ...op.dispatches.map((d) => ({ at: d.createdAt, who: 'Command', what: `Sent ${op.units.find((u) => u.id === d.unitId)?.name ?? d.unitId}` })),
+    ...actions.map((a) => ({ at: a.askedAt, who: a.askedBy, what: `Asked: ${a.title}, ${a.place}`, task: a.id })),
+    ...op.dispatches.map((d) => ({ at: d.createdAt, who: 'Command', what: `Sent ${op.units.find((u) => u.id === d.unitId)?.name ?? d.unitId}`, task: d.incidentId })),
     ...op.incidents.filter((i) => !i.dupOf).flatMap((i) => i.updates.map((u) => ({
-      at: u.at, who: u.from, what: `${{ update: 'Update', resolved: 'Resolved', reopened: 'Reopened' }[u.kind]}: ${i.title}, ${placeName(i)}`,
+      at: u.at, who: u.from, what: `${{ update: 'Update', resolved: 'Resolved', reopened: 'Reopened' }[u.kind]}: ${i.title}, ${placeName(i)}`, task: i.id,
     }))),
   ].sort((a, b) => a.at - b.at);
   const times = [...said.map((m) => m.at), ...timeline.map((t) => t.at)];

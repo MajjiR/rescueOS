@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Connectors from '@/components/Connectors';
 import AskBox from '@/components/AskBox';
+import ExportExcel from '@/components/ExportExcel';
 import { Unclear } from '@/components/Heard';
 import LivePanel, { useRadioFeed } from '@/components/LivePanel';
 import OpReport from '@/components/OpReport';
@@ -416,7 +417,7 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
   const tab = tabSet ?? (snap?.sim ? 'channel' : 'ask'); // real messages are in the live panel; a simulation's are the channel
   const shownTab = tab === 'radar' && !phones ? 'ask' : tab; // the radar shows people with phones
   const closeReport = useCallback(() => setReport(false), []);
-  const [connectors, setConnectors] = useState(false); // Telegram and Excel
+  const [connectors, setConnectors] = useState(false); // the Telegram bot
   const closeConnectors = useCallback(() => setConnectors(false), []);
   // timers count on between updates, by the server's clock
   useEffect(() => {
@@ -481,6 +482,7 @@ function Operation({ code, leave, phones, togglePhones }: { code: string; leave:
         {(!sim || phones) && <span className="join" title="The code of this operation"><span className="code">{snap.code}</span></span>}
         <button className="pbtn soft small" onClick={() => setConnectors(true)}>Connectors</button>
         <button className="pbtn soft small" onClick={() => setReport(true)}>Report</button>
+        <ExportExcel code={snap.code} />
         <button className="pbtn soft small" aria-expanded={live} aria-controls="live-radio" onClick={() => setLive(!live)}>Live radio <span aria-hidden="true">{live ? '▴' : '▾'}</span></button>
         <AddPhone small on={phones} toggle={togglePhones} />
       </header>

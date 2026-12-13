@@ -1,7 +1,9 @@
-// The Excel sheet of an operation: one row for each task, with its times and how it went.
+// The Excel export of an operation: a time sheet of its tasks, everything that happened, and every
+// message. Each sheet is a plain table with one heading row and ids, ready to load into a database.
 // Written by hand because it needs so little: a zip of a few small XML files, not compressed.
 // It also runs in the browser, for the public demo.
-import { spell, type ReportAction, type ReportFacts } from './report';
+import { reportFacts, spell, type ReportAction, type ReportFacts } from './report';
+import type { Op } from './store';
 
 /** Minutes to the first response that count as good, by priority. Listed in the sheet itself. */
 export const TARGET_MIN: Record<number, number> = { 1: 2, 2: 5, 3: 15, 4: 30 };
@@ -61,13 +63,14 @@ export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml
 export const sheetName = (f: { name: string; madeAt: number }) =>
   `${f.name.replace(/[^\p{L}\p{M}\p{N} -]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Operation'} ${new Date(f.madeAt + IST).toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.xlsx`;
 
-export function operationSheet(f: ReportFacts): Uint8Array<ArrayBuffer> {
+/** Plain tables: nothing merged, nothing empty above the headings. */
+export function operationSheet(op: Op, f: ReportFacts = reportFacts(op)): Uint8Array<ArrayBuffer> {
   const h = (s: string): Cell => ({ head: s });
   const judged = f.actions.map((a) => ({ a, e: evaluate(a, f) }));
   const tasks: Cell[][] = [
-    ['Task', 'Place', 'Priority', 'Asked by', 'What was said', 'Asked at', 'Team sent', 'First response at', 'Minutes to respond', 'Closed at', 'Minutes to close', 'Longest silence (min)', 'Status', 'Evaluation', 'Why'].map(h),
+    ['Operation', 'Task ID', 'Task', 'Place', 'Priority', 'Asked by', 'What was said', 'Asked at', 'Team sent', 'First response at', 'Minutes to respond', 'Closed at', 'Minutes to close', 'Longest silence (min)', 'Status', 'Evaluation', 'Why'].map(h),
     ...judged.map(({ a, e }): Cell[] => [
-      a.title, a.place, `P${a.priority}`, a.askedBy, a.words, { time: a.askedAt }, a.sent.join(', '), { time: a.respondedAt }, { minutes: a.respondedAt && a.respondedAt - a.askedAt },
+      f.code, a.id, a.title, a.place, a.priority, a.askedBy, a.words, { time: a.askedAt }, a.sent.join(', '), { time: a.respondedAt }, { minutes: a.respondedAt && a.respondedAt - a.askedAt },
       { time: a.resolvedAt }, { minutes: a.resolvedAt && a.resolvedAt - a.askedAt }, { minutes: a.longestSilenceMs }, a.status === 'open' ? 'Open' : 'Closed', e.result, e.why,
     ]),
   ];
@@ -78,11 +81,16 @@ export function operationSheet(f: ReportFacts): Uint8Array<ArrayBuffer> {
     [h('Messages'), f.messages], [h('Tasks'), f.actions.length], [h('Closed'), f.actions.length - open], [h('Still open'), open],
     [h('Average minutes to respond'), { minutes: f.firstResponseMs }], [h('Average minutes to close'), { minutes: f.resolveMs }],
     [], [h('Evaluation'), h('Tasks')], ['Good', count('Good')], ['Slow', count('Slow')], ['Waiting', count('Waiting')],
-    [], [h('Priority'), h('Respond within (minutes)')], ...Object.entries(TARGET_MIN).map(([p, m]): Cell[] => [`P${p}`, m]),
+    [], [h('Priority'), h('Respond within (minutes)')], ...Object.entries(TARGET_MIN).map(([p, m]): Cell[] => [Number(p), m]),
     [], [`A task is also marked Slow when its team says nothing for ${spell(f.quietAfterSec * 1000)}. Times are Indian time.`],
   ];
-  const log: Cell[][] = [['Time', 'Who', 'What happened'].map(h), ...f.timeline.map((t): Cell[] => [{ time: t.at }, t.who, t.what])];
-  const names = ['Tasks', 'Summary', 'Timeline'];
+  const events: Cell[][] = [['Operation', 'Time', 'Task ID', 'Who', 'What happened'].map(h), ...f.timeline.map((t): Cell[] => [f.code, { time: t.at }, t.task, t.who, t.what])];
+  const taskOf = new Map(op.reports.map((r) => [r.id, r.incidentId]));
+  const messages: Cell[][] = [
+    ['Operation', 'Message ID', 'Time', 'From', 'Kind', 'Language', 'Words', 'In English', 'Task ID'].map(h),
+    ...op.messages.map((m): Cell[] => [f.code, m.id, { time: m.at }, m.from, m.kind, m.lang, m.text, m.english ?? (m.lang === 'en' ? m.text : null), (m.reportId && taskOf.get(m.reportId)) || null]),
+  ];
+  const names = ['Tasks', 'Events', 'Messages', 'Summary'];
   const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', pkg = 'http://schemas.openxmlformats.org/package/2006', main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', part = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   return zip([
@@ -91,9 +99,10 @@ export function operationSheet(f: ReportFacts): Uint8Array<ArrayBuffer> {
     ['xl/workbook.xml', `${x}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets>${names.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${x}<Relationships xmlns="${pkg}/relationships">${names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId9" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
     // styles, in order: plain, heading, time, one decimal, wrapped text
-    ['xl/styles.xml', `${x}<styleSheet xmlns="${main}"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd\\ mmm\\ hh:mm:ss"/><numFmt numFmtId="165" formatCode="0.0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs></styleSheet>`],
-    ['xl/worksheets/sheet1.xml', sheet([28, 20, 9, 22, 48, 17, 22, 18, 19, 17, 17, 21, 10, 12, 44], tasks, true)],
-    ['xl/worksheets/sheet2.xml', sheet([30, 34], summary, false)],
-    ['xl/worksheets/sheet3.xml', sheet([17, 24, 70], log, true)],
+    ['xl/styles.xml', `${x}<styleSheet xmlns="${main}"><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd\\ hh:mm:ss"/><numFmt numFmtId="165" formatCode="0.0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs></styleSheet>`],
+    ['xl/worksheets/sheet1.xml', sheet([11, 9, 28, 20, 9, 22, 48, 20, 22, 20, 19, 20, 17, 21, 10, 12, 44], tasks, true)],
+    ['xl/worksheets/sheet2.xml', sheet([11, 20, 9, 24, 70], events, true)],
+    ['xl/worksheets/sheet3.xml', sheet([11, 12, 20, 24, 10, 10, 60, 60, 9], messages, true)],
+    ['xl/worksheets/sheet4.xml', sheet([30, 34], summary, false)],
   ]);
 }

@@ -23,10 +23,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     return done ? Response.json({ ok: true }) : problem('No operation with this code', 404);
   }
   if (a?.send !== 'test' && a?.send !== 'sheet') return problem('Nothing to do');
-  const facts = (await withOp(code, (op) => reportFacts(op)))?.result;
-  if (!facts) return problem('No operation with this code', 404);
+  const op = (await withOp(code, () => null))?.op;
+  if (!op) return problem('No operation with this code', 404);
+  const facts = reportFacts(op);
   const text = a.send === 'test' ? `${facts.name}\n\nThis is a test from VoiceLink OS.` : `${facts.name}: times and evaluation of ${facts.actions.length} ${facts.actions.length === 1 ? 'task' : 'tasks'}`;
-  const bytes = a.send === 'sheet' ? operationSheet(facts) : null;
+  const bytes = a.send === 'sheet' ? operationSheet(op, facts) : null;
   const { sent, error } = await toAll(code, (chat) => (bytes ? sendFile(chat, sheetName(facts), XLSX, bytes, text) : sendText(chat, text)), text);
   return sent ? Response.json({ ok: true, sent }) : problem(error ?? 'Nobody follows yet. Open the bot and type /start.');
 }
