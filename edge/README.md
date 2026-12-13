@@ -42,13 +42,48 @@ python -m edge --demo     no dongle: simulated handsets replay your own recorded
 - **Capacity.** How many channels would fit in the band, and an estimate of how
   many this computer could process.
 
-There is no login. The dashboard is only reachable from this computer unless
-started with `--host 0.0.0.0`, which lets anyone on the network hear the recordings.
+Only this computer can open the dashboard, unless you let others in (see Python SDK).
 
-## Python
+## Connect it to RescueOS
+
+In Radio setup, enter the address of the command centre and the operation's join code.
+From then on its Radio tab shows which channels are live and who is talking, and every
+transcribed message is sent there with its recording. An officer still decides what to do
+with it. If the command centre cannot be reached, messages wait and are sent later. Nothing
+said before connecting is sent.
+
+## Python SDK
+
+There are two ways to use it.
+
+**Connect to a listener that is already running.** No dongle needed, from any computer,
+and several programs at once:
+
+```
+pip install "rescueos-edge @ git+https://github.com/MajjiR/rescueOS.git#subdirectory=edge"
+```
 
 ```python
-from edge import RadioEngine, load_settings
+from edge import Ear
+
+ear = Ear()  # this computer; or Ear("http://192.168.1.20:8730", key="...")
+
+for message in ear.messages():
+    print(message["channelName"], message.get("radioName"), message["text"])
+```
+
+`ear.channels()`, `ear.recent()`, `ear.events()`, `ear.audio(message)`,
+`ear.rename_channel(id, name)`, `ear.rename_handset(id, name)` and
+`ear.connect(url, code)` do what they say; see [client.py](client.py).
+
+To let other computers in, start the listener with `python -m edge --host 0.0.0.0`. It
+prints an address and a key. Whoever has the key can hear the recordings and change
+settings. The connection is not encrypted, so use it on a network you trust.
+
+**Run the radio inside your own program:**
+
+```python
+from edge import RadioEngine, connect, load_settings
 
 engine = RadioEngine(load_settings())
 
@@ -57,6 +92,7 @@ def heard(clip):
     if clip["status"] == "transcribed":
         print(clip["channelName"], clip.get("radioName"), clip["text"])
 
+connect(engine, "http://localhost:3000", "E3BR")  # optional: send to RescueOS
 engine.run()
 ```
 
