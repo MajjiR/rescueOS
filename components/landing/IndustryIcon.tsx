@@ -2,6 +2,14 @@
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
 const PATHS: Record<string, string[]> = {
+  mic: ['M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z', 'M5 11a7 7 0 0 0 14 0M12 18v3'],
+  wave: ['M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0'],
+  brain: ['M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1z', 'M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1'],
+  approve: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M8 12l3 3 5-6'],
+  layers: ['M12 3l9 5-9 5-9-5 9-5z', 'M3 13l9 5 9-5'],
+  globe: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'],
+  audit: ['M6 3h9l4 4v14H6z', 'M14 3v5h5M9 13h7M9 17h5'],
+  code: ['M8 8l-5 4 5 4M16 8l5 4-5 4M14 4l-4 16'],
   rescue: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8v8M8 12h8'],
   police: ['M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z', 'M12 9l.9 1.9 2 .3-1.5 1.4.4 2L12 13.6l-1.8 1 .4-2-1.5-1.4 2-.3L12 9z'],
   fire: ['M12 3c1 3 4.5 5 4.5 9.5A4.5 4.5 0 0 1 12 17a4.5 4.5 0 0 1-4.5-4.5c0-2 1-3.5 2-4.5.3 1.5 1 2.5 2 3C11 8.5 11.5 6 12 3z'],

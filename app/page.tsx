@@ -9,6 +9,7 @@ import Reveal from '@/components/landing/Reveal';
 import Ribbon from '@/components/landing/Ribbon';
 import RadioScene from '@/components/landing/RadioScene';
 import IndustryCarousel from '@/components/landing/IndustryCarousel';
+import { IndustryIcon } from '@/components/landing/IndustryIcon';
 import { Icon } from '@/components/console/Icons';
 import '@/components/landing/radio-scene.css';
 import BuyButton from './BuyButton';
@@ -37,6 +38,9 @@ const INDUSTRIES: [string, string, string][] = [
   ['Construction', 'Site accidents, material shortages and crane calls from radio channels.', 'construction'],
   ['Security', 'Guard patrols and incident reports from radios, checked and approved by a supervisor.', 'security'],
 ];
+
+const STEP_ICONS = ['mic', 'wave', 'brain', 'approve'];
+const POINT_ICONS = ['layers', 'wave', 'globe', 'approve', 'audit', 'code'];
 
 const STEPS = [
   ['Capture', 'Walkie-talkie, radio, phone or app. Speech comes in from wherever people already talk.'],
@@ -137,6 +141,7 @@ export default function Landing() {
         </section>
 
         <section className="lp-sec" id="apps" data-rv>
+          <p className="lp-kicker">Six apps, one voice platform</p>
           <h2>Apps on VoiceOS</h2>
           <div className="lp-apps">
             {APPS.map((a) => (
@@ -156,24 +161,43 @@ export default function Landing() {
         </section>
 
         <section className="lp-sec" id="demo" data-rv>
+          <p className="lp-kicker">Two-minute walkthrough</p>
           <h2>See it in action</h2>
           <DemoVideo />
         </section>
 
         <section className="lp-sec" id="how" data-rv>
+          <p className="lp-kicker">From the field to a decision</p>
           <h2>How it works</h2>
-          <ol className="lp-steps">
+          <ol className="lx-flow">
             {STEPS.map(([t, d], i) => (
-              <li key={t}><span>{i + 1}</span><h3>{t}</h3><p>{d}</p></li>
+              <li key={t} style={{ ['--i' as string]: i }}>
+                <div className="lx-flow-top">
+                  <span className="lx-flow-ic"><IndustryIcon kind={STEP_ICONS[i]} /></span>
+                  <b>0{i + 1}</b>
+                </div>
+                <h3>{t}</h3>
+                <p>{d}</p>
+              </li>
             ))}
           </ol>
         </section>
 
         <section className="lp-sec" id="platform" data-rv>
+          <p className="lp-kicker">What sits under every app</p>
           <h2>The platform underneath</h2>
-          <div className="lp-points">
-            {POINTS.map(([t, d]) => (
-              <div key={t}><h3>{t}</h3><p>{d}</p></div>
+          <div className="lx-bento">
+            {POINTS.map(([t, d], i) => (
+              <div key={t} className={`lx-tile ${i === 0 ? 'lx-tile-dark' : ''}`}>
+                <span className="lx-tile-ic"><IndustryIcon kind={POINT_ICONS[i]} /></span>
+                <h3>{t}</h3>
+                <p>{d}</p>
+                {i === 0 && (
+                  <div className="lx-bars" aria-hidden="true">
+                    {Array.from({ length: 28 }, (_, k) => <i key={k} style={{ ['--k' as string]: k }} />)}
+                  </div>
+                )}
+              </div>
             ))}
           </div>
           <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
@@ -214,6 +238,7 @@ const [top] = await vos.incidents('WH01');
         </section>
 
         <section className="lp-sec" id="pricing" data-rv>
+          <p className="lp-kicker">Pricing</p>
           <h2>Build it yourself, or let us run it</h2>
           <div className="lp-plans">
             <div className="lp-plan">
@@ -230,6 +255,7 @@ const [top] = await vos.incidents('WH01');
               <a className="lp-pill lg" href="/login">Get an API key</a>
             </div>
             <div className="lp-plan pro">
+              <span className="lx-badge">Most popular</span>
               <p className="lp-plan-k">Managed</p>
               <h3>VoiceOS Cloud</h3>
               <p className="lp-price">$50 <small>per month, hosted for you</small></p>
@@ -245,15 +271,33 @@ const [top] = await vos.incidents('WH01');
           </div>
         </section>
 
-        <section className="lp-final" data-rv>
+        <section className="lp-final lx-final" data-rv>
+          <div className="lx-final-bars" aria-hidden="true">
+            {Array.from({ length: 64 }, (_, k) => <i key={k} style={{ ['--k' as string]: k }} />)}
+          </div>
+          <div className="lx-final-mark"><VoiceMark size={44} /></div>
           <h2>See it run in two minutes.</h2>
           <p>No keys needed. Every dashboard plays a scripted scenario.</p>
-          <a className="lp-pill dark lg" href="/login">Get started free</a>
+          <div className="lx-final-cta">
+            <a className="lp-pill lg lx-light" href="/login">Get started free</a>
+            <a className="lp-pill lg lx-ghost" href="#demo">Watch the demo</a>
+          </div>
         </section>
       </main>
 
       <Reveal />
-      <footer className="lp-foot"><span className="lp-foot-brand"><VoiceMark size={16} />VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
+      <footer className="lx-foot">
+        <div className="lx-foot-in">
+          <div className="lx-foot-brand">
+            <span className="lp-foot-brand"><VoiceMark size={18} />VoiceOS</span>
+            <p>Voice in, operations out. Radio and walkie-talkie calls turned into tasks a person approves.</p>
+          </div>
+          <div><h4>Product</h4><a href="#apps">Apps</a><a href="#industries">Industries</a><a href="#pricing">Pricing</a></div>
+          <div><h4>Build</h4><a href="#build">SDK</a><a href="#how">How it works</a><a href="/login">Console</a></div>
+          <div><h4>Try it</h4><a href="/rescue">RescueOS</a><a href="#demo">Demo</a><a href="/login">Sign in</a></div>
+        </div>
+        <div className="lx-foot-base"><span>© 2026 VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></div>
+      </footer>
     </div>
   );
 }
