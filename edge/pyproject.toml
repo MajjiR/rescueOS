@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rescueos-edge"
+version = "0.1.0"
+description = "Listen to walkie-talkies with an RTL-SDR dongle and get words"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.optional-dependencies]
+local = ["faster-whisper>=1.1"]  # speech-to-text without internet
+
+[project.scripts]
+rescueos-ear = "edge.__main__:main"
+
+[tool.setuptools]
+packages = ["edge", "edge.audio", "edge.radio"]
+
+[tool.setuptools.package-dir]
+edge = "."
+
+[tool.setuptools.package-data]
+edge = ["config/*.yaml", "web/*"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }

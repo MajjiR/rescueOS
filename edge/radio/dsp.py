@@ -1,7 +1,8 @@
 """Narrowband FM receiver: IQ samples in, squelched 16 kHz voice out.
 
-One ChannelReceiver per radio channel. Several can share one stream of IQ
-samples, which is how one dongle hears several channels at once.
+ChannelBank splits one stream of IQ samples into many channels with a single
+shared Fourier transform, so adding a channel costs very little. Each channel
+then has its own ChannelReceiver.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy import signal
+from scipy import fft, signal
 
 MID_RATE = 64_000  # each channel is filtered down to this rate, then demodulated
 AUDIO_RATE = 16_000
@@ -18,6 +19,9 @@ BLOCK_MID = 512  # the squelch decides every 8 ms
 BLOCK_AUDIO = BLOCK_MID * AUDIO_RATE // MID_RATE
 BLOCK_SEC = BLOCK_MID / MID_RATE
 CHUNK_SEC = 0.128  # one read from the dongle
+CHUNK_MID = int(MID_RATE * CHUNK_SEC)
+SUB_RATE = 2_000  # for the inaudible tones below the voice
+HZ = MID_RATE / (2.0 * math.pi)  # radians per sample to Hz
 
 # half-width of the channel filter, by channel spacing
 CUTOFF_HZ = {25.0: 9_000.0, 12.5: 6_500.0}
@@ -92,17 +96,54 @@ class Blocks:
     audio: np.ndarray  # (n, BLOCK_AUDIO)
     open: np.ndarray  # (n,) somebody is transmitting
     snr_db: np.ndarray  # (n,)
-    freq_error_hz: float  # how far the handset is from the channel centre
+    power_db: np.ndarray  # (n,)
+    offset_hz: np.ndarray  # (n,) how far the handset is from the channel centre
+    sub: np.ndarray  # (n, 16) the signal below 300 Hz, in Hz of deviation
+
+
+class ChannelBank:
+    """Cut many channels out of one wide band, by overlap-save convolution."""
+
+    OVERLAP = 448  # at MID_RATE; makes the transform sizes products of 2, 3 and 5
+    SIZE = CHUNK_MID + OVERLAP
+
+    def __init__(self, sample_rate: int, offsets_hz: list[float], widths_khz: list[float]) -> None:
+        if sample_rate % MID_RATE:
+            raise ValueError(f"sample rate must be a multiple of {MID_RATE}")
+        down = sample_rate // MID_RATE
+        self.n = self.SIZE * down
+        self.chunk = chunk_samples(sample_rate)
+        self.window = np.zeros(self.n, dtype=np.complex64)
+        self.count = 0
+        near = fft.fftfreq(self.SIZE, 1.0 / self.SIZE).astype(np.int64)
+        self.shift = [round(o * self.n / sample_rate) for o in offsets_hz]
+        self.rounding_hz = [k * sample_rate / self.n - o for k, o in zip(self.shift, offsets_hz)]
+        self.bins = [(near + k) % self.n for k in self.shift]
+        filters = {}
+        for w in set(widths_khz):
+            taps = signal.firwin(math.ceil(3.3 * MID_RATE / 2_000) * down + 1, CUTOFF_HZ[w], fs=sample_rate)
+            filters[w] = (fft.fft(taps, self.n)[near % self.n] / down).astype(np.complex64)
+        self.filters = [filters[w] for w in widths_khz]
+
+    def process(self, iq: np.ndarray) -> list[np.ndarray]:
+        """One chunk of IQ in, one chunk at MID_RATE out per channel."""
+        self.window = np.concatenate((self.window[self.chunk :], iq.astype(np.complex64)))
+        spectrum = fft.fft(self.window, overwrite_x=False)
+        out = []
+        for shift, bins, response in zip(self.shift, self.bins, self.filters):
+            turn = np.exp(-2j * math.pi * (shift * self.chunk * self.count % self.n) / self.n)
+            out.append(fft.ifft(spectrum[bins] * response)[self.OVERLAP :] * np.complex64(turn))
+        self.count += 1
+        return out
 
 
 class ChannelReceiver:
-    def __init__(self, sample_rate: float, offset_hz: float, width_khz: float = 25.0, squelch_db: float = 12.0) -> None:
-        if sample_rate % MID_RATE:
-            raise ValueError(f"sample rate must be a multiple of {MID_RATE}")
-        self.step = -2.0 * math.pi * offset_hz / sample_rate
-        self.phase = 0.0
-        self.channel = FirDecimator(CUTOFF_HZ[width_khz], sample_rate, int(sample_rate // MID_RATE), 4_000.0, np.complex128)
+    """One channel at MID_RATE in, squelched voice out."""
+
+    def __init__(self, squelch_db: float = 12.0, rounding_hz: float = 0.0) -> None:
+        self.rounding_hz = rounding_hz
         self.voice = FirDecimator(3_400.0, MID_RATE, MID_RATE // AUDIO_RATE, 1_650.0, np.float64)
+        self.below_voice = FirDecimator(300.0, MID_RATE, MID_RATE // SUB_RATE, 600.0, np.float64)
         self.squelch = Squelch(squelch_db)
         self.prev_z = 1.0 + 0.0j
         self.dc: float | None = None  # carrier offset of the current transmission, radians per sample
@@ -117,18 +158,15 @@ class ChannelReceiver:
 
         # One block is held back so a block can be muted when the next one is closed.
         self.held_dphi = np.zeros(BLOCK_MID)
-        self.held_snr = 0.0
+        self.held_snr, self.held_power = 0.0, -120.0
         self.held_open = False
         self.before_open = False
 
-    def process(self, iq: np.ndarray) -> Blocks:
-        n = np.arange(len(iq))
-        z = self.channel.process(iq * np.exp(1j * (self.phase + self.step * n)))
-        self.phase = math.fmod(self.phase + self.step * len(iq), 2.0 * math.pi)
-
+    def process(self, z: np.ndarray) -> Blocks:
         power = 10.0 * np.log10(np.mean(np.abs(z.reshape(-1, BLOCK_MID)) ** 2, axis=1) + 1e-12)
         opens = [self.squelch.update(float(p)) for p in power]
-        snr = power - (self.squelch.floor_db if self.squelch.floor_db is not None else power)
+        floor = self.squelch.floor_db
+        snr = power - floor if floor is not None else np.zeros(len(power))
 
         joined = np.concatenate(([self.prev_z], z))
         self.prev_z = z[-1]
@@ -136,8 +174,9 @@ class ChannelReceiver:
 
         dphi = np.vstack((self.held_dphi, dphi))
         snr = np.concatenate(([self.held_snr], snr))
+        power = np.concatenate(([self.held_power], power))
         opens = [self.before_open, self.held_open, *opens]
-        self.held_dphi, self.held_snr = dphi[-1].copy(), float(snr[-1])
+        self.held_dphi, self.held_snr, self.held_power = dphi[-1].copy(), float(snr[-1]), float(power[-1])
         self.before_open, self.held_open = opens[-2], opens[-1]
 
         # With no carrier an FM detector puts out static louder than any voice.
@@ -145,11 +184,12 @@ class ChannelReceiver:
         # The first and last block of a transmission are part static: mute those too.
         gated = np.zeros((len(dphi) - 1, BLOCK_MID))
         passed = np.zeros(len(gated), dtype=bool)
+        means = dphi[:-1].mean(axis=1)
         for i in range(len(gated)):
             if not (opens[i] and opens[i + 1] and opens[i + 2]):
                 self.dc = None
                 continue
-            mean = float(dphi[i].mean())
+            mean = float(means[i])
             self.dc = mean if self.dc is None else self.dc + 0.02 * (mean - self.dc)
             gated[i] = dphi[i] - self.dc
             passed[i] = True
@@ -160,5 +200,16 @@ class ChannelReceiver:
             audio=audio.reshape(-1, BLOCK_AUDIO),
             open=passed,
             snr_db=snr[:-1],
-            freq_error_hz=(self.dc or 0.0) * MID_RATE / (2.0 * math.pi),
+            power_db=power[:-1],
+            offset_hz=means * HZ + self.rounding_hz,
+            sub=self.below_voice.process(gated.ravel() * HZ).reshape(len(gated), -1),
         )
+
+
+def power_spectrum(iq: np.ndarray, bins: int, averages: int = 32) -> np.ndarray:
+    """Power in dB across the band, lowest frequency first."""
+    step = max(1, len(iq) // bins // averages)
+    blocks = iq[: len(iq) // bins * bins].reshape(-1, bins)[::step]
+    window = np.hanning(bins)
+    spectrum = np.abs(fft.fft(blocks * window, axis=1)) ** 2
+    return 10.0 * np.log10(fft.fftshift(spectrum.mean(axis=0)) / np.sum(window) ** 2 + 1e-14)

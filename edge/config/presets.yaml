@@ -1,0 +1,20 @@
+# Ready-made channel lists for common walkie-talkies.
+# `channels` is either a list of frequencies in MHz, or start / step / count.
+
+- id: bf888s
+  name: Baofeng BF-888S, factory channels
+  note: Factory lists differ between batches. If a channel stays silent, look for the handset on the waterfall.
+  width_khz: 25
+  channels: [462.125, 462.225, 462.325, 462.425, 462.525, 462.625, 462.725, 462.825, 462.925, 463.025, 463.125, 463.225, 463.525, 450.225, 460.325, 469.950]
+
+- id: pmr446
+  name: Licence-free 446 MHz (India, Europe)
+  note: 16 channels, at most 0.5 W, type-approved handsets only.
+  width_khz: 12.5
+  channels: { start: 446.00625, step: 0.0125, count: 16 }
+
+- id: frs
+  name: FRS / GMRS (USA)
+  note: Not licence-free in India.
+  width_khz: 12.5
+  channels: [462.5625, 462.5875, 462.6125, 462.6375, 462.6625, 462.6875, 462.7125, 467.5625, 467.5875, 467.6125, 467.6375, 467.6625, 467.6875, 467.7125, 462.5500, 462.5750, 462.6000, 462.6250, 462.6500, 462.6750, 462.7000, 462.7250]
