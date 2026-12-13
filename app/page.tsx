@@ -7,6 +7,8 @@ import VoiceMark from '@/components/VoiceMark';
 import LiveDemo from '@/components/landing/LiveDemo';
 import Reveal from '@/components/landing/Reveal';
 import Ribbon from '@/components/landing/Ribbon';
+import RadioScene from '@/components/landing/RadioScene';
+import '@/components/landing/radio-scene.css';
 import BuyButton from './BuyButton';
 import './landing.css';
 
@@ -99,6 +101,7 @@ export default function Landing() {
             <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
             <a className="lp-pill lg" href="#demo">Watch the demo</a>
           </div>
+          <RadioScene />
           <Ribbon />
         </section>
 
