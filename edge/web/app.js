@@ -150,7 +150,7 @@ function drawFrame(packed) {
 
   const w = (line.width = line.clientWidth * devicePixelRatio), h = (line.height = 110 * devicePixelRatio);
   const c = line.getContext('2d');
-  c.strokeStyle = '#1d4ed8';
+  c.strokeStyle = '#171717';
   c.lineWidth = 1.5 * devicePixelRatio;
   c.beginPath();
   for (let i = 0; i < bins.length; i++) {

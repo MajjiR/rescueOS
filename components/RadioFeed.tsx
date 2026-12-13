@@ -70,24 +70,24 @@ export default function RadioFeed({ code }: { code: string }) {
     <div className="rf">
       <div className="rf-head">
         <div className="rf-sys">
-          <span className={`dot2 ${listener ? 'ok' : 'off'}`} />Radio listener
-          <span className={`dot2 ${feed?.audioService ? 'ok' : 'off'}`} />Cleaning
-          <span className={`dot2 ${feed?.transcription === 'sarvam' ? 'ok' : 'off'}`} />Speech
+          {listener ? (
+            <><span className="dot2 ok" />Live on {listener.channels.length} {listener.channels.length === 1 ? 'channel' : 'channels'}</>
+          ) : (
+            <>
+              <span className={`dot2 ${feed?.audioService ? 'ok' : 'off'}`} />Cleaning
+              <span className={`dot2 ${feed?.transcription === 'sarvam' ? 'ok' : 'off'}`} />Speech
+            </>
+          )}
         </div>
         <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
         <button className="pbtn soft small" disabled={sending} onClick={() => file.current?.click()}>{sending ? 'Sending…' : 'Test recording'}</button>
       </div>
-      {listener && (
-        <div className="rf-live">
-          <p>{listener.channels.length === 1 ? '1 channel' : `${listener.channels.length} channels`} live from the walkie-talkies</p>
-          {listener.channels.filter((c) => c.talking).map((c) => (
-            <div key={c.freqMhz} className="rf-talk" role="status">
-              <b>{c.name}</b> {c.radio && <span>{c.radio}</span>} <small>Talking now</small>
-              {c.words && <p>{c.words}</p>}
-            </div>
-          ))}
+      {listener?.channels.filter((c) => c.talking).map((c) => (
+        <div key={c.freqMhz} className="rf-talk" role="status">
+          <b>{c.name}</b> {c.radio && <span>{c.radio}</span>} <small>Talking now</small>
+          {c.words && <p>{c.words}</p>}
         </div>
-      )}
+      ))}
       {issues.map((s) => <p key={s} className="rf-note">{s}</p>)}
       {err && <p className="rf-note bad">{err}</p>}
 

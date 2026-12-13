@@ -15,7 +15,6 @@ as "Authorization: Bearer <key>". A browser opens /?key=<key> once and is then r
 from __future__ import annotations
 
 import json
-import mimetypes
 import queue
 import secrets
 import threading
@@ -28,7 +27,7 @@ from .engine import RadioEngine
 from .radio.channels import SAMPLE_RATES, Settings, load_presets
 
 WEB = Path(__file__).parent / "web"
-PAGES = {"/": "index.html", "/app.js": "app.js", "/app.css": "app.css"}
+PAGES = {"/": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/inter.woff2": "inter.woff2"}
 EVENTS = ("status", "frame", "words", "clip", "radios", "settings", "rescue")
 LOCAL = ("127.0.0.1", "localhost", "::1")
 
@@ -132,8 +131,8 @@ class _Handler(BaseHTTPRequestHandler):
         path = unquote(urlsplit(self.path).path)
         if path in PAGES:
             file = WEB / PAGES[path]
-            kind = mimetypes.types_map.get(file.suffix, "text/plain") if file.suffix != ".js" else "text/javascript"
-            self._reply(file.read_bytes(), f"{kind}; charset=utf-8")
+            kinds = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2"}
+            self._reply(file.read_bytes(), kinds.get(file.suffix, "text/html; charset=utf-8"))
         elif path == "/api/state":
             self._json(self.app.engine.state())
         elif path == "/api/presets":

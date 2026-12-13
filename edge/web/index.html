@@ -29,7 +29,7 @@
 <p id="notice" class="notice" hidden></p>
 
 <main>
-  <section class="band" aria-label="Frequency band">
+  <section class="panel band" aria-label="Frequency band">
     <form id="controls" class="setup-only">
       <label>Walkie-talkie
         <select id="preset"><option value="">My channels</option></select>
@@ -63,7 +63,7 @@
     <div><b id="load">–</b><span>of its time used now</span></div>
   </section>
 
-  <section class="setup-only">
+  <section class="panel setup-only">
     <h2>RescueOS command centre</h2>
     <form id="link">
       <label>Address <input type="text" id="linkUrl" placeholder="http://localhost:3000" spellcheck="false"></label>
@@ -75,16 +75,18 @@
   </section>
 
   <div class="columns">
-    <section>
-      <h2>Channels</h2>
-      <div id="channels"></div>
-      <div class="live-only">
+    <div class="stack">
+      <section class="panel">
+        <h2>Channels</h2>
+        <div id="channels"></div>
+      </section>
+      <section class="panel live-only">
         <h2>Handsets</h2>
         <div id="radios"></div>
         <p class="hint">Recognised by their exact frequency, not by voice: a good guess, not proof. Give two entries the same name to join them.</p>
-      </div>
-    </section>
-    <section class="live-only">
+      </section>
+    </div>
+    <section class="panel live-only">
       <div class="feedhead">
         <h2 id="feedTitle">All channels</h2>
         <button type="button" id="showAll" class="link" hidden>Show all channels</button>
