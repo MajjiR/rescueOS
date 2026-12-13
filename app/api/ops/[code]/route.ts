@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { placesOnMap } from '@/lib/osm';
-import { ack, addMapPlaces, broadcast, contextOf, dispatch, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot, withOp } from '@/lib/store';
+import { clearTransmissions } from '@/lib/radio';
+import { ack, addMapPlaces, broadcast, clearAll, contextOf, dispatch, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot, withOp } from '@/lib/store';
 import { translateMissing, understand, type Understood } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput, Zone } from '@/lib/types';
 
@@ -19,6 +20,7 @@ type Action =
   | { type: 'place'; name: string; at: LatLng }
   | { type: 'removePlace'; name: string }
   | { type: 'findPlaces' }
+  | { type: 'clearAll' }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
   | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
@@ -106,6 +108,10 @@ export async function POST(req: Request, { params }: Ctx) {
     case 'broadcast':
       ok = !!a.text?.trim() && broadcast(op, a.text.trim(), a.lang ?? 'en');
       break;
+    case 'clearAll':
+      ok = !op.sim; // a simulation has Restart
+      if (ok) clearAll(op);
+      break;
     case 'sim':
       ok = setSim(op, a);
       break;
@@ -119,6 +125,7 @@ export async function POST(req: Request, { params }: Ctx) {
   });
   if (!done) return notFound();
   const { ok, snap } = done.result;
+  if (ok && a?.type === 'clearAll') await clearTransmissions(snap.code);
   after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
   const zone = lookup as Zone | null;
   if (zone) after(async () => {

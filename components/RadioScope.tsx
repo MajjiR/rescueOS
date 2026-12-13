@@ -74,7 +74,7 @@ export default function RadioScope({ code }: { code: string }) {
       </div>
       {other && (
         <p className="rs-other">
-          {ear.settings.rescue_code ? <>The radios are sending to <b>{ear.settings.rescue_code}</b>.</> : 'The radios are not sending anywhere.'}
+          <span>{ear.settings.rescue_code ? <>The radios are sending to <b>{ear.settings.rescue_code}</b>.</> : 'The radios are not sending anywhere.'}</span>
           <button className="pbtn dark small" onClick={() => run(connect(code))}>Send them here</button>
         </p>
       )}

@@ -347,6 +347,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
   const [tab, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar'>('radio');
+  const [clearing, setClearing] = useState(false); // asking before everything is cleared
   const [live, setLive] = useState(true); // the live radio panel under the header
   const [placing, setPlacing] = useState<string | null>(null); // the place whose position is being set
   const [list, setList] = useState<'open' | 'resolved'>('open');
@@ -422,7 +423,18 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
               <button className={list === 'resolved' ? 'on' : ''} aria-pressed={list === 'resolved'} onClick={() => setList('resolved')}>Resolved {resolved.length}</button>
             </div>
           </div>
-          <p className="ctl-brief" role="status">{briefing(snap)}</p>
+          {clearing ? (
+            <div className="ctl-clear" role="alertdialog" aria-label="Clear everything">
+              <p><b>Clear all requests, messages and recordings?</b> The zone, places and teams stay. This cannot be undone.</p>
+              <button className="pbtn dark small" onClick={() => { void act({ type: 'clearAll' }); setClearing(false); }}>Yes, clear all</button>
+              <button className="pbtn soft small" autoFocus onClick={() => setClearing(false)}>Cancel</button>
+            </div>
+          ) : (
+            <div className="ctl-brief">
+              <p role="status">{briefing(snap)}</p>
+              {!sim && (snap.incidents.length > 0 || snap.messages.length > 0) && <button onClick={() => setClearing(true)}>Clear all</button>}
+            </div>
+          )}
           <div className="ctl-scroll" id="incidents">
             {list === 'open' ? (
               <>

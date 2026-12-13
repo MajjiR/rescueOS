@@ -568,6 +568,14 @@ export function presence(op: Op, m: { name: string; role: Role; unitId: string |
   op.members.set(m.name, { ...m, lastSeen: Date.now() });
 }
 
+/** Start clean: every request and message goes. The zone, its places, teams and people stay. */
+export function clearAll(op: Op) {
+  Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [] });
+  op.places = op.places.filter((p) => p.source !== 'heard'); // only made up for those requests
+  for (const u of op.units) Object.assign(u, { status: 'idle', pos: u.base });
+  // what has been received stays known, so a phone or radio sending again brings nothing back
+}
+
 // ---------- simulation ----------
 
 export function setSim(op: Op, patch: { running?: boolean; speed?: number; restart?: boolean }) {

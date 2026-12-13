@@ -99,6 +99,17 @@ export async function listTransmissions(code: string): Promise<Transmission[]> {
   return r.rows.map((x) => x.data);
 }
 
+/** Remove every recording of an operation. */
+export async function clearTransmissions(code: string) {
+  if (dbOn()) {
+    await ready();
+    await pool().query('delete from radio_tx where code = $1', [code]);
+    return;
+  }
+  for (const t of mem.tx.get(code) ?? []) mem.audio.delete(t.id);
+  mem.tx.delete(code);
+}
+
 export async function findTransmission(code: string, id: string): Promise<Transmission | null> {
   if (!dbOn()) return mem.tx.get(code)?.find((t: Transmission) => t.id === id) ?? null;
   await ready();
