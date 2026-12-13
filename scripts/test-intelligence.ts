@@ -257,7 +257,7 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     tell('something', { finished: [{ item: 'I999', knownBy: 'place' }], progress: ['nope'] });
 
     // the officer's orders: what is reported is what happened
-    const order = { reply: '', requests: [], send: [], finish: [], reopen: [], heardFrom: [], alertAfterSec: null, tellEveryone: null };
+    const order = { reply: '', requests: [], send: [], finish: [], reopen: [], heardFrom: [], alertAfterSec: null, tellEveryone: null, readings: [] };
     const b = op.incidents[1];
     let r = carryOut(op, 'send', { ...order, send: [{ unitId: team.id, item: b.id }, { unitId: team.id, item: b.id }], alertAfterSec: 60 });
     assert.deepEqual([r.done.length, r.failed.length, op.quietAfterSec], [2, 1, 60]);

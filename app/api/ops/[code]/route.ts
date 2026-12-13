@@ -23,10 +23,11 @@ type Action =
   | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
   | { type: 'place'; name: string; at: LatLng }
   | { type: 'removePlace'; name: string }
+  | { type: 'removeWidget'; id: string }
   | { type: 'findPlaces' }
   | { type: 'clearAll' }
   | { type: 'quietAfter'; seconds: number }
-  | { type: 'pin'; on: boolean }
+  | { type: 'pin' | 'active'; on: boolean }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
   | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
@@ -39,7 +40,7 @@ export async function GET(req: Request, { params }: Ctx) {
   // the snapshot advances any running simulation, so it is saved like a change
   const done = await withOp((await params).code, (op) => {
     const snap = snapshot(op, req.headers.get('host'), proto(req));
-    return { snap, due: openaiOn() ? planDue(op) : null, news: telegramReady() ? news(op, snap) : [] };
+    return { snap, due: openaiOn() ? planDue(op) : null, news: telegramReady() && !op.inactive ? news(op, snap) : [] };
   });
   if (!done) return notFound();
   const { snap, due } = done.result;
@@ -70,10 +71,11 @@ export async function POST(req: Request, { params }: Ctx) {
   // How a message is read is decided here, not by the phone. It may follow up something open
   // without naming the place, which only makes sense next to the open actions. The model is
   // asked before the operation is locked, so a slow answer holds nobody up.
-  let follows: Understood | null = null;
+  let follows: Understood | null = null, read: Understood | null = null;
   if (a?.type === 'say' && a.kind === 'talk' && typeof a.text === 'string') {
     const context = (await withOp(code, contextOf))?.result;
-    const u = context?.open.length ? await understand(a.text, { ...context, sender: a.from }, await englishOf(a.text)) : null;
+    const u = context && (context.open.length || context.widgets.length) ? await understand(a.text, { ...context, sender: a.from }, await englishOf(a.text)) : null;
+    read = u;
     if (u?.intent === 'resolved' || u?.intent === 'update') follows = u;
   }
 
@@ -82,8 +84,8 @@ export async function POST(req: Request, { params }: Ctx) {
   let ok = true;
   switch (a?.type) {
     case 'say':
-      if (!a.clientId || typeof a.text !== 'string' || !a.from) ok = false;
-      else say(op, { ...a, intent: follows?.intent, itemId: follows?.itemId, ...(follows ? { fields: follows.fields } : {}), english: undefined,
+      if (!a.clientId || typeof a.text !== 'string' || !a.from || op.inactive) ok = false;
+      else say(op, { ...a, intent: follows?.intent, itemId: follows?.itemId, ...(follows ? { fields: follows.fields } : {}), english: undefined, readings: read?.readings,
         // only what this server's AI read counts, and a phone confirms new requests by itself
         changes: follows?.changes && { ...follows.changes, requests: [] } });
       break;
@@ -115,11 +117,19 @@ export async function POST(req: Request, { params }: Ctx) {
       ok = typeof a.on === 'boolean';
       if (ok) op.pinned = a.on;
       break;
+    case 'active':
+      ok = typeof a.on === 'boolean';
+      if (ok) op.inactive = !a.on;
+      break;
     case 'place':
       ok = setPlace(op, a.name, a.at);
       break;
     case 'removePlace':
       ok = removePlace(op, a.name);
+      break;
+    case 'removeWidget':
+      ok = op.widgets.some((w) => w.id === a.id);
+      op.widgets = op.widgets.filter((w) => w.id !== a.id);
       break;
     case 'findPlaces':
       if (op.mapPlaces === 'looking') break;

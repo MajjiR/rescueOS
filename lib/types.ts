@@ -57,6 +57,7 @@ export type Command = {
   heardFrom: string[];
   alertAfterSec: number | null;
   tellEveryone: string | null;
+  readings: WidgetReading[];
 };
 
 /** The AI's plan for the dashboard: how things stand, what to do next, which numbers to show. */
@@ -149,7 +150,39 @@ export type Member = { name: string; role: Role; unitId: string | null; pos: Lat
  *  `center` and `radius` describe the circle around it (used for map zoom and the radar). */
 export type Zone = { center: LatLng; radius: number; polygon?: LatLng[] }; // radius in metres
 
+/** levels: an amount for each place or thing. board: a state in a word. trend: one number over time. */
+export type WidgetKind = 'levels' | 'board' | 'trend';
+/** What a widget watches. It never holds a reading. */
+export type WidgetSpec = {
+  title: string;
+  kind: WidgetKind;
+  about: string; // what belongs in it, so a message can be matched to it
+  say: string; // an example of what fills it
+  unit: string | null;
+  limit: number | null;
+  bad: 'above' | 'below'; // which side of the limit is the problem
+  names: string[]; // rows shown before anybody speaks of them
+};
+export type WidgetRow = {
+  name: string;
+  value: number | null;
+  unit: string | null;
+  status: string | null;
+  tone: 'ok' | 'warn' | 'bad' | 'none';
+  at: number | null;
+  from: string | null; // who said it last, and in which words
+  text: string | null;
+  past: [at: number, value: number][];
+};
+export type LiveWidget = WidgetSpec & { id: string; rows: WidgetRow[]; heard?: boolean }; // heard: made because somebody spoke of it
+/** A level or a state somebody said. `widget` is null when none of them fits; then `title` names a new one. */
+export type WidgetReading = { widget: string | null; title: string | null; kind: WidgetKind; unit: string | null; row: string | null; value: number | null; status: string | null; tone: WidgetRow['tone'] };
+/** A template somebody made. `base` gives it a colour and a tag. */
+export type MyTemplate = { id: string; title: string; brief: string; base: ScenarioId; units: { name: string; kind: UnitKind }[]; widgets: WidgetSpec[] };
+
 export type Snapshot = {
+  widgets: LiveWidget[];
+  active: boolean; // false: put to rest, takes no new messages
   code: string;
   zone: Zone;
   hasScript: boolean;
@@ -187,7 +220,7 @@ export type Snapshot = {
   telegram: { ready: boolean; on: boolean; bot: string | null; error: string | null; followers: number; last: { at: number; text: string; sent: number; error: string | null } | null };
 };
 
-export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone; pinned: boolean };
+export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone; pinned: boolean; active: boolean; lastAt: number };
 
 /** What a phone posts when someone speaks. */
 export type SayInput = {
@@ -204,5 +237,6 @@ export type SayInput = {
   intent?: Intent; // how the server read it; phones leave it out
   itemId?: string | null; // the open incident it is about
   english?: string | null;
+  readings?: WidgetReading[]; // levels and states for the widgets; left out, they are read by keyword
   changes?: Changes; // everything the AI read in it; used instead of the rules
 };

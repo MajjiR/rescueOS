@@ -256,7 +256,7 @@ export async function finish(tx: Transmission, text: string, lang: Lang, confirm
   const done = await withOp(tx.code, (op): Pick<Transmission, 'incidentId' | 'outcome'> => {
     say(op, {
       clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
-      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english, changes: u.changes,
+      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english, changes: u.changes, readings: u.readings,
     });
     const filed = op.reports.find((r) => r.clientId === clientId)?.incidentId;
     if (filed) return { incidentId: filed, outcome: null };
