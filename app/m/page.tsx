@@ -243,7 +243,7 @@ export default function Mobile() {
       </header>
       <p className={`voice ${voice ? 'on' : ''}`}>
         {voice === null ? '' : voice
-          ? anyLang ? 'Any language: speak, and Sarvam AI detects it' : 'Voice and understanding by Sarvam AI'
+          ? anyLang ? 'Any language: speak, and Sarvam AI detects it' : 'Voice by Sarvam AI'
           : 'Sarvam key not set — using this phone\'s built-in speech and keyword rules'}
       </p>
       {!canListen && (

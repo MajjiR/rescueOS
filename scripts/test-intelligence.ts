@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { extract, isReport } from '../lib/extract';
 import { leavesDoubt, saysClosed, saysWarning } from '../lib/intent';
 import { addMapPlaces, clearAll, createOp, dispatch, getOp, notOver, reopen, say, setPlace, snapshot } from '../lib/store';
-import { understand } from '../lib/sarvam';
+import { understand } from '../lib/mind';
 import { contextOf } from '../lib/store';
 import { soundsLike } from '../lib/sounds-like';
 import { onlyKnownNumbers, plainWords, reportFacts, spell } from '../lib/report';
-import { heardFrom, setQuietAfter } from '../lib/store';
+import { carryOut, heardFrom, planDue, setBoard, setQuietAfter } from '../lib/store';
+import { tiles } from '../lib/board';
+import { tagByWords } from '../lib/tags';
+import type { Changes } from '../lib/types';
 import { clock, watched } from '../lib/watch';
 
-delete process.env.SARVAM_API_KEY;
+for (const k of ['SARVAM_API_KEY', 'OPENAI_API_KEY', 'OPEN_AI_API_KEY']) delete process.env[k];
 
 // ---------- words that close, and words that must not ----------
 for (const t of ['Gate A is resolved', 'gate a all clear over', 'Ambulance no longer needed at gate 3', 'गेट ए का मामला हल हो गया है', 'Pump three is fixed'])
@@ -123,6 +126,14 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     assert.equal(op.incidents[0].status, 'resolved');
     addMapPlaces(op, null);
     assert.equal(op.mapPlaces, 'failed');
+    // other names lead to the same pin, and a moved zone drops names it no longer holds
+    addMapPlaces(op, [{ name: 'Apollo Clinic', kind: 'clinic', aliases: ['अपोलो क्लिनिक'], at: { lat: 12.8391, lng: 77.6645 } }]);
+    await hear(op, 'Apollo Clinic needs water');
+    assert.deepEqual([op.incidents.at(-1)!.located, contextOf(op).placeInfo['Apollo Clinic']], [true, 'clinic; also अपोलो क्लिनिक']);
+    addMapPlaces(op, [{ name: 'Lake View', at: { lat: 12.8389, lng: 77.6642 } }]);
+    op.zone = { center: { lat: 12.9, lng: 77.7 }, radius: 200 };
+    addMapPlaces(op, []);
+    assert.deepEqual(op.places.map((x) => x.name), ['Gate B', 'Campus Gate A', 'Apollo Clinic'], 'kept: set by the officer, or something was reported there');
   }
   {
     // a misheard place is used and marked, but does not close it for somebody who was not involved
@@ -189,7 +200,7 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     // two requests in one message are two tasks, said once
     const op = await open();
     const f = extract('Gate A needs a doctor');
-    say(op, { clientId: 'two', from: 'Radio (Channel 1)', role: 'responder', unitId: null, text: 'doctor at gate A and at gate B', lang: 'en', gps: null, kind: 'report', fields: f, more: [{ ...f, landmark: 'Gate B' }] });
+    say(op, { clientId: 'two', from: 'Radio (Channel 1)', role: 'responder', unitId: null, text: 'doctor at gate A and at gate B', lang: 'en', gps: null, kind: 'report', fields: f, changes: { requests: [{ fields: f, sameAs: null }, { fields: { ...f, landmark: 'Gate B' }, sameAs: null }], progress: [], finished: [], teams: [] } });
     assert.deepEqual([op.incidents.map((x) => x.fields.landmark), op.messages.length], [['Gate A', 'Gate B'], 1]);
   }
   {
@@ -216,6 +227,55 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     assert.deepEqual([clock(62_000), clock(3_729_000), spell(200_000)], ['1:02', '1:02:09', '3 min 20 sec']);
     assert.equal(onlyKnownNumbers('It took 3 min. Then 45 people left.', 'took 3 min'), 'It took 3 min.');
   }
+  {
+    // what the AI reads is checked against the operation before anything changes
+    const op = await open(), none = { requests: [], progress: [], finished: [], teams: [] };
+    const tell = (text: string, changes: Partial<Changes>, from = 'Radio (Channel 1, Radio 1)') =>
+      say(op, { clientId: `c${++n}`, from, role: 'responder', unitId: null, text, lang: 'en', gps: null, kind: 'talk', changes: { ...none, ...changes } });
+    const [team] = op.units;
+    await hear(op, 'Gate A needs a doctor', 'Radio (Channel 1, Radio 1)');
+    const i = op.incidents[0];
+    const posts = op.messages.length;
+    tell(`${team.name} is on the way to gate A`, { teams: [{ unitId: team.id, item: i.id, status: 'on the way' }] });
+    assert.deepEqual([op.dispatches[0].status, i.updates.length, op.messages.length], ['on the way', 1, posts + 1], 'noted, with no instruction sent');
+    tell('he is fine now', { finished: [{ item: i.id, knownBy: 'guess' }] }, 'Radio (Channel 9)');
+    assert.ok(i.status === 'open' && i.maybe, 'a guess asks');
+    tell('it is over', { finished: [{ item: i.id, knownBy: 'place' }] }, 'Radio (Channel 9)');
+    assert.equal(i.status, 'open', 'the place was not really said, by somebody who had no part in it');
+    tell('it is not over yet', { finished: [{ item: i.id, knownBy: 'speaker' }] });
+    assert.equal(i.status, 'open', 'doubt in the words wins');
+    const f = { ...extract('Gate B needs water'), landmark: 'Gate B' };
+    tell('Gate A is clear, gate B still needs water', { finished: [{ item: i.id, knownBy: 'place' }], requests: [{ fields: f, sameAs: null }] });
+    assert.deepEqual([op.incidents.map((x) => x.status), op.dispatches[0].status], [['resolved', 'open'], 'done'], 'one message closes one and opens another');
+    tell('please hurry with the water', { requests: [{ fields: { ...f, landmark: null }, sameAs: op.incidents[1].id }] }, 'Radio (Channel 3)');
+    assert.deepEqual([op.incidents.length, op.incidents[1].reportIds.length], [2, 2]);
+    // the AI says this is another one: the rule about one channel, one place must not join them
+    op.incidents[1].createdAt -= 60_000;
+    tell('another person at gate B needs water', { requests: [{ fields: f, sameAs: null }] }, 'Radio (Channel 3)');
+    assert.deepEqual([op.incidents.length, op.incidents[2].dupOf], [3, null], 'kept apart by meaning');
+    op.incidents.pop(); op.reports.pop();
+    tell('something', { finished: [{ item: 'I999', knownBy: 'place' }], progress: ['nope'] });
+
+    // the officer's orders: what is reported is what happened
+    const order = { reply: '', requests: [], send: [], finish: [], reopen: [], heardFrom: [], alertAfterSec: null, tellEveryone: null };
+    const b = op.incidents[1];
+    let r = carryOut(op, 'send', { ...order, send: [{ unitId: team.id, item: b.id }, { unitId: team.id, item: b.id }], alertAfterSec: 60 });
+    assert.deepEqual([r.done.length, r.failed.length, op.quietAfterSec], [2, 1, 60]);
+    r = carryOut(op, 'close', { ...order, finish: [b.id, i.id], alertAfterSec: 2 });
+    assert.deepEqual([r.done.length, r.failed.length, b.status], [1, 2, 'resolved']);
+    r = carryOut(op, 'new', { ...order, requests: [{ fields: { ...f, landmark: 'Gate C' }, sameAs: null }] });
+    assert.ok(r.done[0].startsWith('New action') && op.incidents.length === 3);
+
+    // the plan: made once per change, and the usual numbers never disappear
+    const due = planDue(op)!;
+    assert.ok(due && !planDue(op));
+    setBoard(op, { key: due.key, situation: 's', next: [], tiles: ['teams_free', 'made up', 'place:Gate C'] });
+    const s = snapshot(op, null, 'http');
+    assert.deepEqual([s.board!.fresh, tiles(s, Date.now()).map((m) => m.label).slice(0, 4)], [true, ['Open actions', 'Critical', 'Teams free', 'Open at Gate C']]);
+    carryOut(op, 'close', { ...order, finish: [op.incidents[2].id] });
+    assert.equal(snapshot(op, null, 'http').board!.fresh, false);
+  }
+  assert.deepEqual(['Mayday mayday, engine failure', 'Radio check, do you copy', 'High gas reading, methane', 'nice weather'].map(tagByWords), ['emergency', 'check', 'warning', null]);
   assert.ok(isReport('Gate B is overcrowded'));
   console.log('intelligence: all passed');
 })().catch((e) => { console.error(e); process.exit(1); });

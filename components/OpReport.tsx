@@ -35,7 +35,7 @@ export default function OpReport({ code, close }: { code: string; close: () => v
       </div>
       <article className="rp-page">
         {failed && <p>The report could not be made. Check the connection, then press Write again.</p>}
-        {!data && !failed && <p role="status">Writing the report. This takes a few seconds.</p>}
+        {!data && !failed && <p role="status">Writing the report. This takes about 10 seconds.</p>}
         {data && f && (
           <>
             <header>
@@ -83,7 +83,7 @@ export default function OpReport({ code, close }: { code: string; close: () => v
                 {f.timeline.length > ROWS && <small>The last {ROWS} of {f.timeline.length} events.</small>}
               </section>
             )}
-            <footer>Made {at(f.madeAt)} by VoiceLink OS. Times and counts come from the record. {data.words.by === 'sarvam' ? 'Summary written by Sarvam AI; check it before sharing.' : 'Summary written without AI.'}</footer>
+            <footer>Made {at(f.madeAt)} by VoiceLink OS. Times and counts come from the record. {data.words.by === 'openai' ? 'Summary written by OpenAI; check it before sharing.' : 'Summary written without AI.'}</footer>
           </>
         )}
       </article>

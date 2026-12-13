@@ -5,7 +5,7 @@ import { GET, POST, PUT } from '../app/api/radio/[code]/route';
 import { POST as callHospital } from '../app/api/fo/route';
 import { createOp, dispatch, getOp } from '../lib/store';
 
-delete process.env.SARVAM_API_KEY;
+for (const k of ['SARVAM_API_KEY', 'OPENAI_API_KEY', 'OPEN_AI_API_KEY']) delete process.env[k];
 process.env.AUDIO_SERVICE_URL = 'http://127.0.0.1:9'; // nothing is there
 const ctx = (code: string) => ({ params: Promise.resolve({ code }) });
 const url = 'http://localhost/api/radio/x';

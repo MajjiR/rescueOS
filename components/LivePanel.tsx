@@ -1,7 +1,8 @@
 'use client';
 // Live radio, opened from the dashboard's header: who is talking now, what each message
 // changed, the band itself with the names of channels and radios, and a box to add an action.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Tags, Words } from '@/components/Heard';
 import RadioScope from '@/components/RadioScope';
 import { understandText } from '@/lib/client';
 import { placeName } from '@/lib/place';
@@ -14,36 +15,47 @@ const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit'
 /** What a message did, in a few words. */
 function effect(t: Transmission, snap: Snapshot): { cls: string; label: string; detail: string } {
   if (t.stage === 'failed') return { cls: 'bad', label: 'Not understood', detail: t.error ?? '' };
-  if (t.stage === 'awaiting-text') return { cls: 'bad', label: 'Needs words', detail: 'Type what was said in the Radio tab' };
+  if (t.stage === 'awaiting-text') return { cls: 'bad', label: 'Needs words', detail: 'Type what was said in the Recordings tab' };
+  if (t.stage === 'unclear') return { cls: 'bad', label: 'Waiting for you', detail: 'Not clear enough to act on' };
   if (t.stage !== 'done') return { cls: 'busy', label: 'Reading…', detail: '' };
   const i = snap.incidents.find((x) => x.id === t.incidentId);
   const detail = i ? `${placeName(i)}${i.fields.heardAs ? ` (heard as “${i.fields.heardAs}”)` : ''} · ${i.title}` : '';
   if (t.outcome === 'resolved') return { cls: 'good', label: 'Resolved', detail };
   if (t.outcome === 'update') return { cls: 'busy', label: 'Updated', detail };
-  if (t.incidentId) return { cls: i?.priority === 1 ? 'bad' : 'warn', label: i && i.reportIds.length > 1 ? 'Added to action' : 'New action', detail };
+  // the same request again: which time this was
+  const nth = i ? snap.reports.filter((r) => r.incidentId === i.id).findIndex((r) => r.clientId.split('+')[0] === `radio-${t.id}`) + 1 : 0;
+  if (t.incidentId) return { cls: i?.priority === 1 ? 'bad' : 'warn', label: nth > 1 ? `Same request ×${nth}` : 'New action', detail };
   return { cls: '', label: 'Heard', detail: '' };
 }
 
-export default function LivePanel({ snap, act }: { snap: Snapshot; act: (a: Record<string, unknown>) => Promise<void> }) {
+export type RadioFeed = { transmissions: Transmission[]; listener: Listener | null };
+
+/** The newest recordings of an operation and who is talking, kept up to date. */
+export function useRadioFeed(code: string) {
+  const [feed, setFeed] = useState<RadioFeed | null>(null);
+  const load = useCallback(async () => {
+    const next = await fetch(`/api/radio/${code}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null), () => null);
+    if (next) setFeed(next);
+  }, [code]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stop = false;
+    const again = async () => {
+      await load();
+      if (!stop) timer = setTimeout(again, 700); // after the answer, so slow ones never pile up
+    };
+    void again();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [load]);
+  return { feed, reload: load };
+}
+
+export default function LivePanel({ snap, feed, act }: { snap: Snapshot; feed: RadioFeed | null; act: (a: Record<string, unknown>) => Promise<void> }) {
   const { code } = snap;
-  const [feed, setFeed] = useState<{ transmissions: Transmission[]; listener: Listener | null } | null>(null);
   const [text, setText] = useState('');
   const [place, setPlace] = useState('');
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let stop = false;
-    const load = async () => {
-      const next = await fetch(`/api/radio/${code}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null), () => null);
-      if (stop) return;
-      if (next) setFeed(next);
-      timer = setTimeout(load, 700); // after the answer, so slow ones never pile up
-    };
-    load();
-    return () => { stop = true; clearTimeout(timer); };
-  }, [code]);
 
   async function add() {
     setBusy(true);
@@ -75,10 +87,11 @@ export default function LivePanel({ snap, act }: { snap: Snapshot; act: (a: Reco
           return (
             <article key={t.id}>
               <header><span>{t.source}</span><time>{time(t.at)}</time></header>
-              <p>{t.transcript ?? '…'}</p>
+              <p><Words t={t} /></p>
               {t.english && <p className="lp-en">{t.english}</p>}
               <div className={`lp-did ${e.cls && `is-${e.cls}`}`}>
-                <b>{e.label}</b>
+                <Tags t={t} />
+                {e.label !== 'Heard' && <b>{e.label}</b>}
                 {e.detail && <span>{e.detail}</span>}
                 {t.stage === 'done' && !t.incidentId && t.transcript && <button onClick={() => { setText(t.english ?? t.transcript!); box.current?.focus(); }}>Make it an action</button>}
               </div>

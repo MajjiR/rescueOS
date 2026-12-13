@@ -12,7 +12,7 @@ export type ReportFacts = {
   messages: number; speakers: string[]; firstResponseMs: number | null; resolveMs: number | null; quietAfterSec: number;
   actions: ReportAction[]; timeline: { at: number; who: string; what: string }[];
 };
-export type ReportWords = { headline: string; summary: string; attention: string[]; by: 'sarvam' | 'rules' };
+export type ReportWords = { headline: string; summary: string; attention: string[]; by: 'openai' | 'rules' };
 
 const mean = (ns: number[]) => (ns.length ? Math.round(ns.reduce((a, b) => a + b, 0) / ns.length) : null);
 

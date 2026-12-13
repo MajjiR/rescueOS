@@ -1,5 +1,5 @@
+import { writeReport } from '@/lib/mind';
 import { reportFacts } from '@/lib/report';
-import { writeReport } from '@/lib/sarvam';
 import { withOp } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';

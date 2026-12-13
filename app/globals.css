@@ -785,3 +785,36 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
   .ctl-tabs button { padding-inline: 6px; font-size: 13px; }
 }
 @media (max-width: 1060px) { .ctl-stats { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------- what the AI suggests, and what it did ---------- */
+.next { margin-bottom: 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-weak); }
+.next h3 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+.next > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
+.next > div + div { border-top: 1px solid rgba(0, 0, 0, .08); }
+.next p { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text2); min-width: 0; }
+.next p b { display: block; color: var(--text); font-weight: 600; }
+.next .pbtn { flex: none; max-width: 50%; }
+.ask-answer .ask-done, .ask-answer .ask-failed { margin-top: 6px; padding: 5px 10px; border-radius: 8px; font-size: 13.5px; background: var(--ok-weak); color: var(--ok); }
+.ask-answer .ask-failed { background: var(--warn-weak); color: var(--warn); }
+.ctl-tabs { padding-inline: 8px; gap: 0; }
+.ctl-tabs button { padding-inline: 7.5px; font-size: 13px; }
+.ctl-side .ask .say { flex-wrap: wrap; }
+.ctl-side .ask .say input { flex: 1 1 100%; }
+@media (min-width: 1061px) and (max-width: 1320px) { .ctl-tabs button { padding-inline: 5px; font-size: 12.5px; } }
+
+/* ---------- the place just named ---------- */
+.mk-ring i { display: block; width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--p1); animation: ring 1.4s ease-out 6 both; }
+@keyframes ring { 0% { transform: scale(.35); opacity: 1; } 80% { transform: scale(1); opacity: .9; } 100% { transform: scale(.8); opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .mk-ring i { animation: none; } }
+.leaflet-tooltip.spot-label { background: var(--p1); color: #fff; border: 0; border-radius: 8px; padding: 4px 10px; font: 600 14px 'Inter Variable', system-ui, sans-serif; }
+.leaflet-tooltip.spot-label::before { border-top-color: var(--p1); }
+.map-all { position: absolute; z-index: 1000; top: 12px; right: 12px; }
+.c-where { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+.c-where:hover { text-decoration-color: currentColor; }
+.u-name > .c-where { font-weight: 600; }
+.c-times { flex: none; padding: 1px 8px; border-radius: 99px; background: #111; color: #fff; font-size: 12px; font-weight: 600; }
+.mk .times { position: absolute; top: -9px; right: -13px; padding: 0 5px; border-radius: 99px; background: #111; color: #fff; font-size: 10px; line-height: 16px; }
+.next h3.risk { margin: 10px 0 2px; color: var(--warn); }
+.next h3.risk:first-child { margin-top: 0; }
+.next div.risk p { color: var(--text); }
+.next div.risk .c-where { flex: none; max-width: 40%; font-size: 12.5px; color: var(--text2); }
