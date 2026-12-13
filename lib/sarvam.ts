@@ -92,23 +92,26 @@ const asked = new Set<string>();
 
 /** Give the officer an English line under anything said in Telugu or Hindi.
  *  Runs in the background; each message is tried once. */
-export function translateMissing(code: string, messages: Message[], reports: Report[]) {
+export async function translateMissing(code: string, messages: Message[], reports: Report[], save?: (code: string, messageId: string, reportId: string | null, english: string) => unknown) {
   if (!sarvamOn()) return;
+  const jobs: Promise<unknown>[] = [];
   for (const m of messages) {
     if (m.english || (m.kind !== 'report' && m.kind !== 'talk')) continue;
     if (!/[^\u0000-\u024F]/.test(m.text)) continue; // already in Latin letters, whatever language was selected
     const id = `${code}:${m.id}`;
     if (asked.has(id)) continue;
     asked.add(id);
-    toEnglish(m.text)
+    jobs.push(toEnglish(m.text)
       .then((english) => {
         if (!english) return;
         m.english = english;
         const r = reports.find((x) => x.id === m.reportId);
         if (r) r.english = english;
+        return save?.(code, m.id, m.reportId ?? null, english);
       })
-      .catch((err) => console.warn('[sarvam] translation failed:', (err as Error).message));
+      .catch((err) => console.warn('[sarvam] translation failed:', (err as Error).message)));
   }
+  return Promise.all(jobs); // so the server can stay awake until they are saved
 }
 
 // ---------- understanding (sarvam-105b) ----------

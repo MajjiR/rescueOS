@@ -1,9 +1,11 @@
-import { audioServiceUp, isAudio, listenerOf, listTransmissions, receive, setListener, type Heard } from '@/lib/radio';
+import { after } from 'next/server';
+import { audioServiceUp, isAudio, listenerOf, listTransmissions, receive, runTransmission, setListener, type Heard } from '@/lib/radio';
+import { hasOp } from '@/lib/store';
 import { sarvamOn } from '@/lib/sarvam';
-import { getOp } from '@/lib/store';
 import type { Lang } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120; // cleaning + transcription run after the 202
 
 type Ctx = { params: Promise<{ code: string }> };
 const MAX = 16_000_000;
@@ -11,10 +13,10 @@ const MAX = 16_000_000;
 /** What the radio gateway has sent to this operation, newest first. */
 export async function GET(_req: Request, { params }: Ctx) {
   const code = (await params).code.toUpperCase();
-  if (!getOp(code)) return Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
+  if (!(await hasOp(code))) return Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
   return Response.json({
-    transmissions: listTransmissions(code),
-    listener: listenerOf(code),
+    transmissions: await listTransmissions(code),
+    listener: await listenerOf(code),
     audioService: await audioServiceUp(),
     transcription: sarvamOn() ? 'sarvam' : 'none',
   });
@@ -53,13 +55,16 @@ export async function POST(req: Request, { params }: Ctx) {
   if (buf.length === 0) return Response.json({ error: 'empty audio' }, { status: 400 });
   if (buf.length > MAX) return Response.json({ error: 'audio too large' }, { status: 413 });
   if (!isAudio(mime)) return Response.json({ error: 'not an audio recording' }, { status: 415 });
-  const tx = receive(code, buf, mime, source, lang, heard);
+  const tx = await receive(code, buf, mime, source, lang, heard);
   if (!tx) return Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
+  // after() keeps the stages running on Vercel once the 202 is sent; outside a
+  // request (the tests call this handler directly) just run them in the background
+  try { after(() => runTransmission(tx)); } catch { void runTransmission(tx); }
   return Response.json(tx, { status: 202 });
 }
 
 /** The radio listener says which channels it hears and who is talking, every second or so. */
 export async function PUT(req: Request, { params }: Ctx) {
-  const ok = setListener((await params).code.toUpperCase(), await req.json().catch(() => null));
+  const ok = await setListener((await params).code.toUpperCase(), await req.json().catch(() => null));
   return ok ? Response.json({ ok }) : Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
 }

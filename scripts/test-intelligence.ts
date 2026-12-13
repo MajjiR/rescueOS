@@ -30,17 +30,17 @@ assert.equal(extract('at gate two people are hurt need ambulance').people, 2);
 assert.equal(extract('gate 3 needs ambulance').people, null, 'the number of a gate is not a number of people');
 
 // ---------- one operation ----------
-const open = () => getOp(createOp('crowd', false, { name: 'Campus', center: { lat: 12.8386, lng: 77.6644 }, radius: 500 })!)!;
+const open = async () => getOp((await createOp('crowd', false, { name: 'Campus', center: { lat: 12.8386, lng: 77.6644 }, radius: 500 }))!)!;
 let n = 0;
-async function hear(op: ReturnType<typeof open>, text: string, from = 'Radio 1') {
+async function hear(op: Awaited<ReturnType<typeof open>>, text: string, from = 'Radio 1') {
   const u = await understand(text, contextOf(op));
   say(op, { clientId: `t${++n}`, from, role: 'responder', unitId: null, text, lang: 'en', gps: null, kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId });
 }
-const item = (op: ReturnType<typeof open>, name: string) => op.incidents.filter((i) => i.fields.landmark === name);
+const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incidents.filter((i) => i.fields.landmark === name);
 
 (async () => {
   {
-    const op = open();
+    const op = await open();
     await hear(op, 'Gate A, one person fainted, we need a medical team');
     await hear(op, 'Gate B is overcrowded, people are pushing, send security');
     const [a] = item(op, 'Gate A'), [b] = item(op, 'Gate B');
@@ -67,7 +67,7 @@ const item = (op: ReturnType<typeof open>, name: string) => op.incidents.filter(
   }
   {
     // two things at one gate: "resolved" alone does not say which
-    const op = open();
+    const op = await open();
     await hear(op, 'Gate A needs a doctor');
     await hear(op, 'Gate A, the light is broken, send repair');
     const [doc, light] = item(op, 'Gate A');
@@ -84,7 +84,7 @@ const item = (op: ReturnType<typeof open>, name: string) => op.incidents.filter(
   }
   {
     // closing a different place, or nothing that is open, changes nothing
-    const op = open();
+    const op = await open();
     await hear(op, 'Gate A needs a doctor');
     await hear(op, 'Gate C is resolved');
     assert.deepEqual([op.incidents[0].status, op.incidents[0].maybe], ['open', null]);
@@ -97,7 +97,7 @@ const item = (op: ReturnType<typeof open>, name: string) => op.incidents.filter(
   }
   {
     // map places: spoken names find them, the officer's and scenario's own stay put
-    const op = open();
+    const op = await open();
     setPlace(op, 'Gate B', { lat: 12.838, lng: 77.665 });
     addMapPlaces(op, [{ name: 'Campus Gate A', at: { lat: 12.8395, lng: 77.6638 } }, { name: 'Gate B', at: { lat: 12.8399, lng: 77.6641 } }, { name: 'Far Away', at: { lat: 13.5, lng: 77 } }]);
     assert.deepEqual(op.places.map((p) => [p.name, p.source]), [['Gate B', 'officer'], ['Campus Gate A', 'map']]);
