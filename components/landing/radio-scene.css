@@ -176,3 +176,12 @@
 
 /* step pills live inside the scene frame, on their own row */
 .rs2-stage > .rs2-steps { grid-column: 1 / -1; justify-self: center; margin: 0 0 8px; }
+
+/* tidy layout: everything stays inside the frame, cards sit over their owners */
+@media (min-width: 1001px) {
+  .rs2-stage { grid-template-columns: minmax(0, 1.2fr) 28px auto 28px minmax(250px, 1fr) 28px 250px; column-gap: 10px; padding: 28px 32px 28px; min-height: 520px; overflow: hidden; }
+  .rs2-desk { display: grid; justify-items: center; }
+  .rs2-card { width: 250px; }
+  .rs2-callee { width: 250px; }
+  .rs2-call { width: 240px; right: 5px; bottom: 140px; }
+}
