@@ -1,6 +1,8 @@
-// In-memory state for the prototype: rescue operations, each joined by a code.
-// Lives on globalThis so it survives dev hot-reloads; a server restart clears it.
+// Rescue operations, each joined by a code. Stored in Postgres on AWS RDS when
+// configured (lib/db.ts), otherwise in memory on globalThis for local dev.
+// Rules stay synchronous on a loaded Op; withOp() loads, applies and saves.
 import os from 'os';
+import { dbOn, pool, ready } from './db';
 import { extract, isReport, priorityOf } from './extract';
 import { PLACES, scenarioById, type Scenario, type SimEvent } from './scenarios';
 import type {
@@ -10,7 +12,7 @@ import type {
 
 type Sim = { running: boolean; done: boolean; speed: number; clock: number; last: number; next: number };
 
-type Op = {
+export type Op = {
   code: string;
   name: string;
   scenario: Scenario;
@@ -52,7 +54,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Start an operation. With `custom`, the officer has drawn their own zone
  *  anywhere on the map: the chosen disaster type supplies the kinds of unit,
  *  placed around the new centre, and there is no script to play. */
-export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { name: string; center: LatLng; radius: number; polygon?: LatLng[] }): string | null {
+export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { name: string; center: LatLng; radius: number; polygon?: LatLng[] }): Promise<string | null> {
   const base = scenarioById(scenarioId);
   if (!base) return null;
   const drawn = custom?.polygon ? zoneFromPolygon(custom.polygon) : null;
@@ -68,12 +70,13 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { n
         units: base.units.map((u) => ({ ...u, at: [custom.center.lat + (u.at[0] - base.center[0]), custom.center.lng + (u.at[1] - base.center[1])] })),
       }
     : base;
+  if (dbOn()) await ready();
   let code = '';
   do {
     code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-  } while (ops.has(code));
+  } while (ops.has(code) || (dbOn() && (await pool().query('select 1 from ops where code = $1', [code])).rowCount));
   const now = Date.now();
-  ops.set(code, {
+  const op: Op = {
     code,
     name: `${scenario.title} · ${scenario.where.split(',')[0]}`,
     scenario,
@@ -88,7 +91,11 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { n
     seen: new Set(),
     seq: 0,
     sim: simulate && scenario.script.length ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
-  });
+  };
+  if (dbOn()) {
+    await ready();
+    await pool().query('insert into ops (code, created_at, data) values ($1, $2, $3)', [code, now, toJson(op)]);
+  } else ops.set(code, op);
   return code;
 }
 
@@ -134,10 +141,58 @@ export function setZone(op: Op, center: LatLng, radius: number, polygon?: unknow
   return true;
 }
 
-export const getOp = (code: string) => ops.get(code.toUpperCase()) ?? null;
+// ---------- persistence ----------
 
-export function listOps(): OpSummary[] {
-  return [...ops.values()]
+const toJson = (op: Op) => JSON.stringify({ ...op, members: [...op.members.entries()], seen: [...op.seen] });
+const fromJson = (d: Record<string, unknown>): Op => ({ ...(d as unknown as Op), members: new Map(d.members as [string, Member][]), seen: new Set(d.seen as string[]) });
+
+/** Load an operation, apply `fn` to it, and save it back. Rows are locked for the
+ *  whole change, so two instances never overwrite each other. */
+export async function withOp<T>(code: string, fn: (op: Op) => T): Promise<{ op: Op; result: T } | null> {
+  const key = String(code ?? '').toUpperCase();
+  if (!dbOn()) {
+    const op = ops.get(key);
+    return op ? { op, result: fn(op) } : null;
+  }
+  await ready();
+  const c = await pool().connect();
+  try {
+    await c.query('begin');
+    const r = await c.query('select data from ops where code = $1 for update', [key]);
+    if (!r.rowCount) { await c.query('rollback'); return null; }
+    const op = fromJson(r.rows[0].data);
+    const result = fn(op);
+    await c.query('update ops set data = $2, updated_at = now() where code = $1', [key, toJson(op)]);
+    await c.query('commit');
+    return { op, result };
+  } catch (e) {
+    await c.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+/** Memory mode only (local dev and tests): the live object for a code. */
+export const getOp = (code: string) => (dbOn() ? null : ops.get(String(code ?? '').toUpperCase()) ?? null);
+
+/** Read-only: does this operation exist? */
+export async function hasOp(code: string) {
+  const key = String(code ?? '').toUpperCase();
+  if (!dbOn()) return ops.has(key);
+  await ready();
+  return Boolean((await pool().query('select 1 from ops where code = $1', [key])).rowCount);
+}
+
+async function allOps(): Promise<Op[]> {
+  if (!dbOn()) return [...ops.values()];
+  await ready();
+  const r = await pool().query('select data from ops order by created_at desc limit 200');
+  return r.rows.map((x) => fromJson(x.data));
+}
+
+export async function listOps(): Promise<OpSummary[]> {
+  return (await allOps())
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((o) => ({
       code: o.code, name: o.name, scenarioId: o.scenario.id, createdAt: o.createdAt,
@@ -146,8 +201,8 @@ export function listOps(): OpSummary[] {
 }
 
 /** Operations whose zone contains this position, nearest first. */
-export function nearby(pos: LatLng): OpSummary[] {
-  return listOps()
+export async function nearby(pos: LatLng): Promise<OpSummary[]> {
+  return (await listOps())
     .filter((o) => inZone(pos, o.zone))
     .sort((a, b) => metres(pos, a.zone.center) - metres(pos, b.zone.center));
 }

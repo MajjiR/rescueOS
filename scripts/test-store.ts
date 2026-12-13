@@ -22,8 +22,8 @@ const eq = (label: string, got: unknown, want: unknown) => {
 
 type Op = NonNullable<ReturnType<typeof getOp>>;
 
-const open = (id: ScenarioId, simulate = false, custom?: Parameters<typeof createOp>[2]): Op => {
-  const code = createOp(id, simulate, custom);
+const open = async (id: ScenarioId, simulate = false, custom?: Parameters<typeof createOp>[2]): Promise<Op> => {
+  const code = await createOp(id, simulate, custom);
   if (!code) throw new Error(`createOp(${id}) returned null`);
   const op = getOp(code);
   if (!op) throw new Error(`getOp(${code}) returned null`);
@@ -45,11 +45,11 @@ const snap = (op: Op) => snapshot(op, null, 'http');
 
 /** Run with Date.now replaced by a clock the test moves by hand. */
 const realNow = Date.now;
-const withClock = (fn: (advance: (seconds: number) => void) => void) => {
+const withClock = async (fn: (advance: (seconds: number) => void) => void | Promise<void>) => {
   let now = realNow();
   Date.now = () => now;
   try {
-    fn((seconds) => { now += seconds * 1000; });
+    await fn((seconds) => { now += seconds * 1000; });
   } finally {
     Date.now = realNow;
   }
@@ -57,10 +57,11 @@ const withClock = (fn: (advance: (seconds: number) => void) => void) => {
 
 const at = (lat: number, lng: number): LatLng => ({ lat, lng });
 
+async function main() {
 // ---------- 1. operations ----------
 
 for (const s of SCENARIOS) {
-  const code = createOp(s.id, false);
+  const code = await createOp(s.id, false);
   eq(`${s.id} code is 4 characters`, typeof code === 'string' && /^[A-HJ-NP-Z2-9]{4}$/.test(code), true);
   const op = getOp(code!)!;
   eq(`${s.id} getOp ignores case`, getOp(code!.toLowerCase()) === op, true);
@@ -75,15 +76,15 @@ for (const s of SCENARIOS) {
   eq(`${s.id} has a script but is not simulated`, [sn.hasScript, sn.sim], [true, null]);
   eq(`${s.id} starts empty`, [sn.reports.length, sn.incidents.length, sn.dispatches.length, sn.messages.length], [0, 0, 0, 0]);
   eq(`${s.id} places all unchecked`, sn.counters.unchecked, s.places.length);
-  eq(`${s.id} listed`, listOps().filter((o) => o.code === code).map((o) => [o.scenarioId, o.incidents, o.reports, o.simulated]), [[s.id, 0, 0, false]]);
+  eq(`${s.id} listed`, (await listOps()).filter((o) => o.code === code).map((o) => [o.scenarioId, o.incidents, o.reports, o.simulated]), [[s.id, 0, 0, false]]);
 }
-eq('unknown scenario gives no operation', createOp('tsunami' as ScenarioId, false), null);
+eq('unknown scenario gives no operation', await createOp('tsunami' as ScenarioId, false), null);
 eq('unknown code gives no operation', getOp('????'), null);
 
 {
   // an operation drawn by the officer: units move with the centre, no script
   const base = SCENARIOS.find((s) => s.id === 'flood')!;
-  const op = open('flood', true, { name: 'Test Town, Somewhere', center: at(10, 76), radius: 1200 });
+  const op = await open('flood', true, { name: 'Test Town, Somewhere', center: at(10, 76), radius: 1200 });
   const sn = snap(op);
   eq('custom zone', sn.zone, { center: at(10, 76), radius: 1200 });
   eq('custom name', sn.name, 'Flash flood · Test Town');
@@ -128,7 +129,7 @@ eq('unknown code gives no operation', getOp('????'), null);
   eq('concave: below the bounding box is outside', inZone(xy(0.5, -0.5), zone!), false);
 
   // circle -> polygon -> circle
-  const op = open('cyclone');
+  const op = await open('cyclone');
   const start = op.zone;
   eq('setZone: starts as a circle', start.polygon, undefined);
   eq('setZone: bad polygon refused', setZone(op, start.center, 500, [at(1, 1), at(2, 2)]), false);
@@ -144,21 +145,21 @@ eq('unknown code gives no operation', getOp('????'), null);
   eq('setZone: radius has a ceiling of 50 km', op.zone.radius, 50_000);
 
   // nearby(): two operations 553 m apart in a place no other test uses
-  const a = open('flood', false, { name: 'A', center: at(10, 76), radius: 1000 });
-  const b = open('flood', false, { name: 'B', center: at(10.005, 76), radius: 1000 });
-  const mine = (pos: LatLng) => nearby(pos).map((o) => o.code).filter((c) => c === a.code || c === b.code);
-  eq('nearby: inside both, nearest first', mine(at(10.004, 76)), [b.code, a.code]);
-  eq('nearby: inside one only', mine(at(9.995, 76)), [a.code]);
-  eq('nearby: outside both', mine(at(10.02, 76)), []);
+  const a = await open('flood', false, { name: 'A', center: at(10, 76), radius: 1000 });
+  const b = await open('flood', false, { name: 'B', center: at(10.005, 76), radius: 1000 });
+  const mine = async (pos: LatLng) => (await nearby(pos)).map((o) => o.code).filter((c) => c === a.code || c === b.code);
+  eq('nearby: inside both, nearest first', await mine(at(10.004, 76)), [b.code, a.code]);
+  eq('nearby: inside one only', await mine(at(9.995, 76)), [a.code]);
+  eq('nearby: outside both', await mine(at(10.02, 76)), []);
   setZone(a, a.zone.center, 0, [at(9.99, 75.99), at(10.01, 75.99), at(10.01, 76), at(10, 76), at(10, 76.01), at(9.99, 76.01)]);
-  eq('nearby: inside a drawn zone', mine(at(9.995, 76.005)), [a.code]);
-  eq('nearby: in the cut-away corner of a drawn zone', mine(at(10.009, 76.009)), []);
+  eq('nearby: inside a drawn zone', await mine(at(9.995, 76.005)), [a.code]);
+  eq('nearby: in the cut-away corner of a drawn zone', await mine(at(10.009, 76.009)), []);
 }
 
 // ---------- 3. say ----------
 
 {
-  const op = open('cyclone');
+  const op = await open('cyclone');
   const first = input({ kind: 'report', text: 'Fishermen colony, five people, need water', fields: F({ landmark: 'Fishermen Colony', people: 5, needs: ['water'], urgency: 'medium' }), corrections: ['people'] });
   say(op, first);
   eq('report: one report, one incident, one message', [op.reports.length, op.incidents.length, op.messages.length], [1, 1, 1]);
@@ -185,14 +186,14 @@ eq('unknown code gives no operation', getOp('????'), null);
   eq('broadcast: from Command to everyone', [b.kind, b.from, b.role, b.unitId, b.text], ['talk', 'Command', 'officer', null, 'All units hold position']);
 
   // where a report goes on the map: phone GPS, else the named place, else the unit, else the centre
-  const where = open('cyclone');
+  const where = await open('cyclone');
   eq('placed at the phone', report(where, { landmark: 'Harbour Road' }, { gps: at(16.2, 81.15) }).loc, at(16.2, 81.15));
   eq('placed at the named place', report(where, { landmark: 'bandar fort' }).loc, at(16.176, 81.147));
   eq('placed at the unit', report(where, {}, { unitId: 'U5' }).loc, at(16.197, 81.13));
   eq('placed at the centre', report(where, { landmark: 'Nowhere Known' }).loc, at(16.1905, 81.1445));
 
   // the channel keeps the last 300 messages and a snapshot carries the last 80
-  const chatty = open('fire');
+  const chatty = await open('fire');
   for (let i = 1; i <= 310; i++) broadcast(chatty, `message ${i}`, 'en');
   eq('channel is capped at 300', [chatty.messages.length, chatty.messages[0].text], [300, 'message 11']);
   const sn = snap(chatty);
@@ -202,14 +203,14 @@ eq('unknown code gives no operation', getOp('????'), null);
 // ---------- 4. duplicates ----------
 
 {
-  const op = open('cyclone');
+  const op = await open('cyclone');
   const a = report(op, { landmark: 'Fishermen Colony', people: 5, needs: ['water'], qty: { water: 10 }, urgency: 'medium' });
   const b = report(op, { landmark: 'fishermen colony', people: 7, needs: ['water'], qty: { water: 4 }, urgency: 'medium' });
   eq('same place name (any case) is flagged', [a.dupOf, b.dupOf], [null, a.id]);
   eq('flagging keeps both incidents and both reports', [op.incidents.length, op.reports.length], [2, 2]);
   let sn = snap(op);
   eq('flagged duplicate is not counted twice', [sn.counters.people, sn.counters.water, sn.totals.water], [5, 1, { qty: 10, places: 1 }]);
-  eq('flagged duplicate is not listed twice', listOps().find((o) => o.code === op.code)?.incidents, 1);
+  eq('flagged duplicate is not listed twice', (await listOps()).find((o) => o.code === op.code)?.incidents, 1);
 
   // Fishermen Colony is at 16.179, 81.156; 0.0009 degrees of latitude is about 100 m
   const near = report(op, { people: 2 }, { gps: at(16.1799, 81.156) });
@@ -235,7 +236,7 @@ eq('unknown code gives no operation', getOp('????'), null);
 // ---------- 5. merge ----------
 
 {
-  const op = open('flood');
+  const op = await open('flood');
   const a = report(op, { landmark: 'Singh Nagar', people: 5, families: 2, needs: ['water', 'stretcher'], qty: { water: 10, stretcher: 1 }, urgency: 'medium' });
   const b = report(op, { landmark: 'Singh Nagar', people: 8, critical: 2, needs: ['stretcher', 'medicine'], qty: { water: 4, stretcher: 3 }, blocked: ['Budameru Bridge'], urgency: 'critical' });
   const c = report(op, { landmark: 'Singh Nagar', people: 6, needs: ['water'], qty: { water: 25 }, urgency: 'high' });
@@ -268,7 +269,7 @@ eq('unknown code gives no operation', getOp('????'), null);
 // ---------- 6. dispatch and ack ----------
 
 {
-  const op = open('flood');
+  const op = await open('flood');
   const inc = report(op, { landmark: 'Singh Nagar', people: 6, families: 2, critical: 1, needs: ['stretcher', 'water'], qty: { stretcher: 2, water: 10 }, blocked: ['Budameru Bridge'], urgency: 'critical' });
   const bare = report(op, {}, { gps: at(16.55, 80.65) });
   const before = op.messages.length;
@@ -322,17 +323,17 @@ eq('unknown code gives no operation', getOp('????'), null);
 // ---------- 7. simulation ----------
 
 for (const s of SCENARIOS) {
-  withClock((advance) => {
+  await withClock(async (advance) => {
     const steps = s.script.length;
     const last = s.script[steps - 1].t;
     const count = (key: 'say' | 'dispatch' | 'ack') => s.script.filter((e) => key in e).length;
     let sn: ReturnType<typeof snap> | null = null;
     let error: unknown = null;
     try {
-      const op = open(s.id, true);
+      const op = await open(s.id, true);
       sn = snap(op);
       eq(`sim ${s.id}: starts running at step 0`, sn.sim, { running: true, done: false, speed: 1, step: 0, steps });
-      eq(`sim ${s.id}: listed as simulated`, listOps().find((o) => o.code === op.code)?.simulated, true);
+      eq(`sim ${s.id}: listed as simulated`, (await listOps()).find((o) => o.code === op.code)?.simulated, true);
       advance(last + 1);
       sn = snap(op);
     } catch (e) {
@@ -354,9 +355,9 @@ for (const s of SCENARIOS) {
 }
 eq('Date.now restored after the simulations', Date.now, realNow);
 
-withClock((advance) => {
+await withClock(async (advance) => {
   // cyclone script lines are at t = 2, 8, 15, 22, 27, ...
-  const op = open('cyclone', true);
+  const op = await open('cyclone', true);
   const step = () => snap(op).sim!.step;
   advance(10);
   eq('sim: two lines played after 10 s', step(), 2);
@@ -396,15 +397,15 @@ withClock((advance) => {
   eq('sim: a finished script cannot be resumed', [setSim(op, { running: true }), snap(op).sim!.running, snap(op).sim!.done], [true, false, true]);
 
   // an operation created without the simulation can start it later
-  const manual = open('flood');
+  const manual = await open('flood');
   eq('sim: started on request', [setSim(manual, { running: true }), snap(manual).sim?.running, snap(manual).sim?.step], [true, true, 0]);
   advance(3);
   eq('sim: and it plays', snap(manual).sim?.step, 1);
 });
 
-withClock((advance) => {
+await withClock(async (advance) => {
   // presence: a real phone on a unit reports where the unit is
-  const op = open('flood');
+  const op = await open('flood');
   const base = snap(op).units[0].base;
   presence(op, { name: '', role: 'responder', unitId: 'U1', pos: at(1, 1) });
   eq('presence: a nameless member is ignored', snap(op).members.length, 0);
@@ -423,7 +424,7 @@ withClock((advance) => {
 // ---------- 8. counters and totals ----------
 
 {
-  const op = open('flood'); // seven places
+  const op = await open('flood'); // seven places
   const a = report(op, { landmark: 'Singh Nagar', people: 6, families: 2, critical: 1, needs: ['stretcher', 'water'], qty: { stretcher: 2, water: 10 }, blocked: ['Budameru Bridge'], urgency: 'critical' });
   const b = report(op, { landmark: 'Vambay Colony', people: 40, needs: ['water', 'food'], qty: { water: 20 }, urgency: 'medium' });
   const c = report(op, { landmark: 'Kandrika', people: 3, needs: ['medical'], urgency: 'critical' });
@@ -454,7 +455,7 @@ withClock((advance) => {
   ]);
   eq('incidents ordered by priority, then age', sn.incidents.map((i) => [i.id, i.priority]), [[a.id, 1], [c.id, 1], [d.id, 2], [b.id, 3], [e.id, 3]]);
   eq('phone links use the given protocol and port', sn.phoneUrls.every((u) => u.startsWith('https://') && u.endsWith(`:4000/m?code=${op.code}`)), true);
-  eq('listed with confirmed incidents and all reports', listOps().filter((o) => o.code === op.code).map((o) => [o.incidents, o.reports]), [[4, 5]]);
+  eq('listed with confirmed incidents and all reports', (await listOps()).filter((o) => o.code === op.code).map((o) => [o.incidents, o.reports]), [[4, 5]]);
 
   // confirming the repeat as separate counts it; resolving the first removes it
   keepSeparate(op, d.id);
@@ -468,3 +469,7 @@ withClock((advance) => {
 
 console.log(failed ? `\n${failed} of ${checks} FAILED` : `\nall passed (${checks} checks)`);
 process.exit(failed ? 1 : 0);
+
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

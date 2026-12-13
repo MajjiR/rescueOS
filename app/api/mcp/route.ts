@@ -5,7 +5,7 @@
 import { origin } from '@/lib/oauth';
 import { readKey } from '@/lib/auth';
 import { APPS } from '@/lib/os/apps';
-import { getOp, listOps, say, snapshot } from '@/lib/store';
+import { hasOp, listOps, say, snapshot, withOp } from '@/lib/store';
 import { understand } from '@/lib/sarvam';
 
 export const dynamic = 'force-dynamic';
@@ -23,18 +23,18 @@ const text = (v: unknown) => ({ content: [{ type: 'text', text: typeof v === 'st
 
 async function call(name: string, a: Record<string, unknown>, who: string) {
   if (name === 'list_apps') return text(APPS.map(({ slug, name, tagline, status }) => ({ slug, name, tagline, status })));
-  if (name === 'list_operations') return text(listOps().map(({ code, name, incidents, reports, simulated }) => ({ code, name, incidents, reports, simulated })));
-  const op = getOp(String(a.code ?? ''));
-  if (!op) return { ...text(`No operation with code ${a.code}. Call list_operations first.`), isError: true };
+  if (name === 'list_operations') return text((await listOps()).map(({ code, name, incidents, reports, simulated }) => ({ code, name, incidents, reports, simulated })));
+  const code = String(a.code ?? '');
+  if (!(await hasOp(code))) return { ...text(`No operation with code ${a.code}. Call list_operations first.`), isError: true };
   if (name === 'get_incidents') {
-    const s = snapshot(op, null, 'http');
+    const s = (await withOp(code, (op) => snapshot(op, null, 'http')))!.result;
     return text(s.incidents.filter((i) => i.status === 'open').sort((x, y) => x.priority - y.priority).map((i) => ({ id: i.id, priority: `P${i.priority}`, place: i.fields.landmark, people: i.fields.people, critical: i.fields.critical, needs: i.fields.needs, blocked: i.fields.blocked })));
   }
   if (name === 'file_report') {
     const words = String(a.text ?? '').slice(0, 1000).trim();
     if (!words) return { ...text('text is empty'), isError: true };
     const u = await understand(words);
-    say(op, { clientId: `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, from: `${String(a.from || 'Agent').slice(0, 40)} via MCP (${who})`, role: 'responder', unitId: null, text: words, lang: 'en', gps: null, kind: 'report', fields: u.fields });
+    await withOp(code, (op) => say(op, { clientId: `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, from: `${String(a.from || 'Agent').slice(0, 40)} via MCP (${who})`, role: 'responder', unitId: null, text: words, lang: 'en', gps: null, kind: 'report', fields: u.fields }));
     return text({ filed: true, understood: u.fields, note: 'Queued for an officer. Not dispatched.' });
   }
   return { ...text(`Unknown tool ${name}`), isError: true };

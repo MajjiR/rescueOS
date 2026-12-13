@@ -1,4 +1,4 @@
-import { ack, broadcast, dispatch, getOp, keepSeparate, merge, presence, resolve, say, setSim, setZone, snapshot } from '@/lib/store';
+import { ack, broadcast, dispatch, keepSeparate, merge, presence, resolve, say, setSim, setZone, snapshot, withOp } from '@/lib/store';
 import { translateMissing } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
 
@@ -22,18 +22,26 @@ const notFound = () => Response.json({ error: 'No rescue operation with this cod
 
 /** The live picture of one operation. */
 export async function GET(req: Request, { params }: Ctx) {
-  const op = getOp((await params).code);
-  if (!op) return notFound();
-  const snap = snapshot(op, req.headers.get('host'), proto(req));
-  translateMissing(snap.code, snap.messages, snap.reports);
-  return Response.json(snap);
+  // the snapshot advances any running simulation, so it is saved like a change
+  const done = await withOp((await params).code, (op) => snapshot(op, req.headers.get('host'), proto(req)));
+  if (!done) return notFound();
+  translateMissing(done.result.code, done.result.messages, done.result.reports, saveEnglish);
+  return Response.json(done.result);
 }
+
+/** Background translations land after the response, so they are saved separately. */
+const saveEnglish = (code: string, messageId: string, reportId: string | null, english: string) =>
+  withOp(code, (op) => {
+    const m = op.messages.find((x) => x.id === messageId);
+    if (m) m.english = english;
+    const r = reportId ? op.reports.find((x) => x.id === reportId) : null;
+    if (r) r.english = english;
+  }).catch((e) => console.warn('[store] could not save translation:', (e as Error).message));
 
 /** Everything that changes an operation. Replies with the new picture. */
 export async function POST(req: Request, { params }: Ctx) {
-  const op = getOp((await params).code);
-  if (!op) return notFound();
   const a = (await req.json().catch(() => null)) as Action | null;
+  const done = await withOp((await params).code, (op) => {
   let ok = true;
   switch (a?.type) {
     case 'say':
@@ -70,7 +78,10 @@ export async function POST(req: Request, { params }: Ctx) {
     default:
       ok = false;
   }
-  const snap = snapshot(op, req.headers.get('host'), proto(req));
-  translateMissing(snap.code, snap.messages, snap.reports);
+  return { ok, snap: snapshot(op, req.headers.get('host'), proto(req)) };
+  });
+  if (!done) return notFound();
+  const { ok, snap } = done.result;
+  translateMissing(snap.code, snap.messages, snap.reports, saveEnglish);
   return Response.json({ ok, snap }, { status: ok ? 200 : 400 });
 }

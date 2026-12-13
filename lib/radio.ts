@@ -2,7 +2,7 @@
 // the Python audio service, transcribed, understood, and filed as a report in the
 // operation. Every stage is recorded so the command centre can show what happened,
 // and a stage that cannot run says so instead of pretending it did.
-import { getOp, say } from './store';
+import { hasOp, say, withOp } from './store';
 import { sarvamOn, speechToText, toEnglish, understand } from './sarvam';
 import type { Fields, Lang } from './types';
 
@@ -65,8 +65,8 @@ const toLang = (code: string): Lang => (code.startsWith('te') ? 'te' : code.star
 
 /** Accept a recording. Returns at once; the stages run in the background and the
  *  command centre polls the transmission to watch them. */
-export function receive(code: string, raw: Buffer, rawType: string, source: string, lang: Lang | null): Transmission | null {
-  if (!getOp(code)) return null;
+export async function receive(code: string, raw: Buffer, rawType: string, source: string, lang: Lang | null): Promise<Transmission | null> {
+  if (!(await hasOp(code))) return null;
   const id = `T${++db.seq}`;
   const tx: Transmission = {
     id, code, at: Date.now(), source, bytes: raw.length, stage: 'cleaning',
@@ -133,14 +133,16 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   tx.understoodBy = u.source;
   if (lang !== 'en') tx.english = await toEnglish(text).catch(() => null);
 
-  const op = getOp(tx.code);
-  if (!op) return fail(tx, 'The operation no longer exists.');
   const clientId = `radio-${tx.id}`;
-  say(op, {
-    clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
-    kind: u.isReport ? 'report' : 'talk', fields: u.isReport ? u.fields : undefined,
+  const done = await withOp(tx.code, (op) => {
+    say(op, {
+      clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
+      kind: u.isReport ? 'report' : 'talk', fields: u.isReport ? u.fields : undefined,
+    });
+    return op.reports.find((r) => r.clientId === clientId)?.incidentId ?? null;
   });
-  tx.incidentId = op.reports.find((r) => r.clientId === clientId)?.incidentId ?? null;
+  if (!done) return fail(tx, 'The operation no longer exists.');
+  tx.incidentId = done.result;
   tx.stage = 'done';
 }
 

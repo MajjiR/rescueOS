@@ -91,7 +91,7 @@ const asked = new Set<string>();
 
 /** Give the officer an English line under anything said in Telugu or Hindi.
  *  Runs in the background; each message is tried once. */
-export function translateMissing(code: string, messages: Message[], reports: Report[]) {
+export function translateMissing(code: string, messages: Message[], reports: Report[], save?: (code: string, messageId: string, reportId: string | null, english: string) => unknown) {
   if (!sarvamOn()) return;
   for (const m of messages) {
     if (m.english || (m.kind !== 'report' && m.kind !== 'talk')) continue;
@@ -105,6 +105,7 @@ export function translateMissing(code: string, messages: Message[], reports: Rep
         m.english = english;
         const r = reports.find((x) => x.id === m.reportId);
         if (r) r.english = english;
+        save?.(code, m.id, m.reportId ?? null, english);
       })
       .catch((err) => console.warn('[sarvam] translation failed:', (err as Error).message));
   }

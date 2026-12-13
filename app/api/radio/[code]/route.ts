@@ -43,7 +43,7 @@ export async function POST(req: Request, { params }: Ctx) {
   }
   if (buf.length === 0) return Response.json({ error: 'empty audio' }, { status: 400 });
   if (buf.length > MAX) return Response.json({ error: 'audio too large' }, { status: 413 });
-  const tx = receive(code, buf, mime, source, lang);
+  const tx = await receive(code, buf, mime, source, lang);
   if (!tx) return Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
   return Response.json(tx, { status: 202 });
 }

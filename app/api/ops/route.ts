@@ -4,7 +4,7 @@ import type { LatLng, ScenarioId } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  return Response.json(listOps());
+  return Response.json(await listOps());
 }
 
 /** Start a rescue operation. Returns the code responders join with. */
@@ -22,6 +22,6 @@ export async function POST(req: Request) {
       ? { name, center: { lat: z.center!.lat, lng: z.center!.lng }, radius: Number(z.radius) }
       : undefined;
   if (zone?.polygon && !zoneFromPolygon(zone.polygon)) return Response.json({ error: 'a polygon needs at least 3 points' }, { status: 400 });
-  const code = body?.scenarioId ? createOp(body.scenarioId, !!body.simulate, zone) : null;
+  const code = body?.scenarioId ? await createOp(body.scenarioId, !!body.simulate, zone) : null;
   return code ? Response.json({ code }) : Response.json({ error: 'unknown scenario' }, { status: 400 });
 }
