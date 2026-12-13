@@ -33,3 +33,8 @@ edge/build
 
 .vercel
 .dev.log
+
+# copies of .env
+env.txt
+*.env
+env*.txt
