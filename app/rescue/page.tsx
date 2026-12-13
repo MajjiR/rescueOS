@@ -720,16 +720,16 @@ function NextSteps({ snap, act, onShow }: { snap: Snapshot; act: Act; onShow: (i
   return (
     <section className="next" aria-label="Suggested next steps">
       {steps.length > 0 && <h3>Suggested by AI</h3>}
-      {steps.map((s) => (
-        <div key={s.item}>
+      {steps.map((s, i) => (
+        <div key={`${s.item}-${i}`}>{/* two teams may be suggested for one task */}
           <p><b>{s.inc.title}{s.inc.fields.landmark && !s.inc.title.includes(s.inc.fields.landmark) ? `, ${s.inc.fields.landmark}` : ''}</b> {s.why}</p>
           {s.unit && <button className="pbtn dark small" onClick={() => act({ type: 'dispatch', incidentId: s.item, unitId: s.unit!.id })}>Send {s.unit.name}</button>}
         </div>
       ))}
       {risks.length > 0 && <h3 className="risk">What could happen</h3>}
-      {risks.map((r) => {
+      {risks.map((r, i) => {
         const inc = open(r.item);
-        return <div key={r.what} className="risk"><p>{r.what}</p>{inc && (inc.located || inc.fields.landmark) && <button className="c-where" onClick={() => onShow(inc)}>{inc.fields.landmark ?? 'Show'}</button>}</div>;
+        return <div key={`${r.item}-${i}`} className="risk"><p>{r.what}</p>{inc && (inc.located || inc.fields.landmark) && <button className="c-where" onClick={() => onShow(inc)}>{inc.fields.landmark ?? 'Show'}</button>}</div>;
       })}
     </section>
   );
