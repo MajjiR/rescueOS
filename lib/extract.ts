@@ -6,8 +6,9 @@
 // This is the fallback path. An AI model can replace `extract` when a key is
 // set; the read-back and correction steps stay the same either way.
 
+import { leavesDoubt, saysClosed, saysNeed, saysProgress } from './intent';
 import { PLACES } from './scenarios';
-import type { AckStatus, FieldKey, Fields, Need, Urgency } from './types';
+import type { AckStatus, FieldKey, Fields, Intent, Need, Urgency } from './types';
 
 const nfc = (s: string) => s.normalize('NFC').toLowerCase();
 export const tokenize = (s: string) =>
@@ -90,11 +91,51 @@ const isPlaceType = (t: string) =>
 
 const titleCase = (s: string) => s.replace(/(^|\s)(\p{L})/gu, (_, sp, ch) => sp + ch.toUpperCase());
 
+// "gate A", "pump 3", "sector four": names every site uses, known or not
+const SPOTS: Record<string, string> = Object.fromEntries(
+  'gate|sector|block|zone|level|shaft|tunnel|stage|hall|platform|pump|pier|dock|tower|stand|checkpoint|entrance|exit|parking|tent|booth|building|pit'
+    .split('|').map((w) => [w, w[0].toUpperCase() + w.slice(1)]).concat([['गेट', 'Gate'], ['గేట్', 'Gate'], ['గేటు', 'Gate']]),
+);
+const LETTERS: Record<string, string> = { 'ए': 'A', 'बी': 'B', 'सी': 'C', 'डी': 'D', 'ఏ': 'A', 'ఎ': 'A', 'బి': 'B', 'సి': 'C', 'డి': 'D' };
+const AFTER_ARTICLE = K('man|woman|person|child|boy|girl|fire|fight|patient|crowd|group|lot|few|medical|team|big|small|huge|large');
+
+function spotLabel(t: string[], i: number): string | null {
+  const w = t[i];
+  if (!w) return null;
+  if (w === 'a') return tokHas(t[i + 1], AFTER_ARTICLE) ? null : 'A';
+  if (/^[b-z]$/.test(w)) return w.toUpperCase();
+  if (LETTERS[w]) return LETTERS[w];
+  if (/^\d{1,3}$/.test(w)) return String(Number(w));
+  // "at gate two people fell": a spoken number followed by people counts the people
+  const n = parseNum(w);
+  return n && !n.people && n.n <= 30 && !tokHas(t[i + 1], PEOPLE) ? String(n.n) : null;
+}
+
 type PlaceHit = { start: number; end: number; name: string; blocked: boolean };
 
-function findPlaces(t: string[]): PlaceHit[] {
+function findPlaces(t: string[], known: string[]): PlaceHit[] {
   const hits: PlaceHit[] = [];
   const used = new Array(t.length).fill(false);
+
+  // 0. places of this operation, whole words only, longest first
+  const mine = known.map((name) => ({ name, toks: tokenize(name) })).filter((p) => p.toks.length).sort((a, b) => b.toks.length - a.toks.length);
+  for (const { name, toks } of mine)
+    for (let i = 0; i + toks.length <= t.length; i++) {
+      if (toks.some((a, j) => used[i + j] || t[i + j] !== a) || (toks.at(-1) === 'a' && tokHas(t[i + toks.length], AFTER_ARTICLE))) continue;
+      hits.push({ start: i, end: i + toks.length - 1, name, blocked: false });
+      toks.forEach((_, j) => (used[i + j] = true));
+    }
+
+  // 0b. "gate A", "gate number 3"
+  for (let i = 0; i < t.length - 1; i++) {
+    const spot = SPOTS[t[i]];
+    if (!spot || used[i]) continue;
+    const at = /^(number|no|नंबर|నంబర్)$/.test(t[i + 1]) ? i + 2 : i + 1;
+    const label = used[at] ? null : spotLabel(t, at);
+    if (!label) continue;
+    hits.push({ start: i, end: at, name: `${spot} ${label}`, blocked: false });
+    for (let j = i; j <= at; j++) used[j] = true;
+  }
 
   // 1. known places, longest alias first; the last word may carry an ending (వీధిలో)
   for (let i = 0; i < t.length; i++) {
@@ -136,7 +177,7 @@ function findPlaces(t: string[]): PlaceHit[] {
 
 const NEED_WORDS: [Need, string[]][] = [
   ['rescue', K('trapped|stuck|stranded|evacuat*|buried|rubble|fanse|phanse|फंसे|फँसे|फंसा|फँसा|मलबे|చిక్కుకు|శిథిలాల')],
-  ['medical', K('doctor|injur*|bleed*|medical|hurt|fracture*|unconscious|wound*|burn*|burns|fever|breathe|breathing|ghayal|डॉक्टर|घायल|खून|बेहोश|बुखार|सांस|డాక్టర్|గాయ|వైద్య|రక్త|స్పృహ|జ్వర|ఊపిరి')],
+  ['medical', K('doctor|fainted|injur*|bleed*|medical|hurt|fracture*|unconscious|wound*|burn*|burns|fever|breathe|breathing|ghayal|डॉक्टर|घायल|खून|बेहोश|बुखार|सांस|డాక్టర్|గాయ|వైద్య|రక్త|స్పృహ|జ్వర|ఊపిరి')],
   ['ambulance', K('ambulance*|एम्बुलेंस|एंबुलेंस|అంబులెన్స్')],
   ['stretcher', K('stretcher*|स्ट्रेचर|స్ట్రెచర్')],
   ['wheelchair', K('wheelchair*|wheel chair|व्हीलचेयर|వీల్ చైర్|వీల్చైర్')],
@@ -148,11 +189,14 @@ const NEED_WORDS: [Need, string[]][] = [
   ['shelter', K('shelter|tent*|आश्रय|ఆశ్రయ')],
   ['blankets', K('blanket*|कंबल|దుప్పట్ల')],
   ['fire', K('fire|smoke|flames|आग|धुआं|दमकल|మంటలు|పొగ|అగ్ని')],
+  ['security', K('security|guards|fight|fighting|theft|stolen|weapon|suspicious|सिक्योरिटी|सुरक्षा|సెక్యూరిటీ')],
+  ['crowd', K('crowd control|crowd is building|crowd building|crowd is growing|overcrowded|stampede|pushing|भीड़ बढ*|भीड़ नियंत्रण|రద్దీ పెరు')],
+  ['repair', K('repair|broken|sparking|leaking|power cut|no power|not working|मरम्मत|మరమ్మతు')],
   ['airlift', K('airlift*|helicopter*|chopper|हेलीकॉप्टर|హెలికాప్టర్')],
 ];
 const needOfToken = (t: string | undefined) => NEED_WORDS.find(([, kws]) => tokHas(t, kws))?.[0] ?? null;
 
-const CRITICAL = K('unconscious|not breathing|cannot breathe|cant breathe|bleed*|drown*|critical|dying|heart attack|serious|severe*|buried|smoke|बेहोश|खून|डूब|गंभीर|सांस|స్పృహ|రక్త|సీరియస్|ఊపిరి|విషమ');
+const CRITICAL = K('unconscious|fainted|collapsed|stampede|not breathing|cannot breathe|cant breathe|bleed*|drown*|critical|dying|heart attack|serious|severe*|buried|smoke|बेहोश|खून|डूब|गंभीर|सांस|స్పృహ|రక్త|సీరియస్|ఊపిరి|విషమ');
 const HIGH = K('trapped|stuck|stranded|urgent*|emergency|immediately|quick*|elderly|child*|kid*|baby|infant|pregnant|injur*|stretcher*|rising|roof*|fire|burn*|burns|fracture*|fever|jaldi|जल्दी|फंसे|फँसे|बुजुर्ग|बच्च|गर्भवती|घायल|तुरंत|स्ट्रेचर|बुखार|आग|త్వరగా|చిక్కుకు|వృద్ధ|పిల్లల|గర్భ|వెంటనే|స్ట్రెచర్|జ్వర|మంటలు');
 const CRITICAL_COUNT = K('critical|serious|unconscious|dying|गंभीर|बेहोश|సీరియస్|విషమ');
 
@@ -182,9 +226,9 @@ type Analysis = {
   meaningful: boolean;
 };
 
-function analyse(text: string): Analysis {
+function analyse(text: string, known: string[] = []): Analysis {
   const t = tokenize(text);
-  const places = findPlaces(t);
+  const places = findPlaces(t, known);
   // "boat two", "ambulance 108" name a unit; they are not a need or a count
   const callsign = new Set<number>();
   t.forEach((tok, i) => {
@@ -255,10 +299,19 @@ function analyse(text: string): Analysis {
   return { fields, places, firstNumber, level, meaningful };
 }
 
-export const extract = (text: string): Fields => analyse(text).fields;
+/** `known`: the names of this operation's own places. */
+export const extract = (text: string, known?: string[]): Fields => analyse(text, known).fields;
 
 /** A report, or just talk on the channel? */
-export const isReport = (text: string): boolean => analyse(text).meaningful;
+export const isReport = (text: string, known?: string[]): boolean => analyse(text, known).meaningful;
+
+/** What a message does, by the rules alone. */
+export function intentOf(text: string, known?: string[]): Intent {
+  if (saysClosed(text)) return 'resolved';
+  if (saysProgress(text) && !saysNeed(text)) return 'update';
+  if (isReport(text, known)) return 'report';
+  return leavesDoubt(text) ? 'update' : 'talk';
+}
 
 export const EMPTY_FIELDS: Fields = {
   landmark: null, people: null, families: null, critical: null, needs: [], qty: {}, blocked: [], urgency: 'low',

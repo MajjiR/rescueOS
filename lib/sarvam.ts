@@ -4,9 +4,10 @@
 // not set or a call fails. The key never leaves the server.
 //
 // API reference: https://docs.sarvam.ai
-import { EMPTY_FIELDS, extract, isReport } from './extract';
+import { EMPTY_FIELDS, extract, intentOf } from './extract';
+import { saysWarning } from './intent';
 import { PLACES } from './scenarios';
-import { NEEDS, type Fields, type Lang, type Message, type Need, type Report, type Urgency } from './types';
+import { NEEDS, type Fields, type Intent, type Lang, type Message, type Need, type Report, type Urgency } from './types';
 
 const BASE = 'https://api.sarvam.ai';
 const LOCALE: Record<Lang, string> = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' };
@@ -112,10 +113,17 @@ export function translateMissing(code: string, messages: Message[], reports: Rep
 
 // ---------- understanding (sarvam-105b) ----------
 
-const SYSTEM = `You read short spoken messages from a disaster rescue operation in India. They may be in Telugu, Hindi, English or a mix.
+/** What is already known in the operation the message belongs to. */
+export type Context = { about: string; places: string[]; open: { id: string; place: string | null; title: string }[] };
+
+const system = (c?: Context) => `You read short radio messages from one live operation in India${c ? ` (${c.about})` : ''}. They may be in Hindi, Telugu, Marathi, Kannada, English or a mix.
 Reply with one JSON object and nothing else:
 {
-  "is_report": boolean,        // true if it carries rescue information (people, needs, a blocked route). false for chatter, greetings, questions, status replies.
+  "kind": "request" | "warning" | "update" | "resolved" | "talk",
+                               // request: something is needed or somebody must act. warning: a danger or a growing problem. update: progress on an open item.
+                               // resolved: it plainly says something is over, fixed or no longer needed. talk: greetings, tests, questions, anything else.
+  "task": string | null,       // for request or warning: a headline in English, at most 8 words, e.g. "Send a medical team", "Gas reading is high"
+  "item": string | null,       // the id of the open item this message is about, or null
   "landmark": string | null,   // the place the speaker is reporting about, in English letters. null if none is named.
   "people": number | null,     // number of individual people mentioned
   "families": number | null,   // number of families or households
@@ -128,17 +136,26 @@ Reply with one JSON object and nothing else:
 Rules:
 - "fire" means a fire crew is needed. "rescue" means people are trapped, stuck or buried. "medical" means a doctor or first aid.
 - urgency is critical for unconscious, not breathing, heavy bleeding, buried or drowning; high for trapped, injured, elderly, children, pregnant or fire; medium when there are other needs; low otherwise.
+- "security" means guards or police are needed. "crowd" means crowding or crowd control. "repair" means something is broken or leaking.
+- "not resolved", "almost done", "under control" and "will be fixed" are update, never resolved. "Water is finished" or "पानी खत्म हो गया" means it ran out: that is a request.
 - Never invent a number. Use null when it was not said.
-- If a place matches one of these known places, use that exact spelling: ${PLACES.map((p) => p.name).join('; ')}.`;
+- Write places like "Gate A" or "Pump 3" in that form.
+- If a place matches one of these known places, use that exact spelling: ${(c?.places.length ? c.places : PLACES.map((p) => p.name)).join('; ')}.${
+  c?.open.length ? `\nOpen items:\n${c.open.map((o) => `${o.id}: ${o.place ?? 'place not given'}, ${o.title}`).join('\n')}` : ''}`;
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 100_000 ? Math.round(v) : null);
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : null);
 
-export type Understood = { fields: Fields; isReport: boolean; source: 'sarvam' | 'rules' };
+export type Understood = { fields: Fields; isReport: boolean; intent: Intent; itemId: string | null; source: 'sarvam' | 'rules' };
 
 /** The model's answer, checked field by field. Anything malformed falls back to the rules. */
-export async function understand(spokenText: string): Promise<Understood> {
-  const rules: Understood = { fields: extract(spokenText), isReport: isReport(spokenText), source: 'rules' };
+export async function understand(spokenText: string, context?: Context): Promise<Understood> {
+  const ruled = intentOf(spokenText, context?.places);
+  const fieldsByRule = extract(spokenText, context?.places);
+  if (saysWarning(spokenText)) fieldsByRule.warning = true;
+  const rules: Understood = {
+    fields: fieldsByRule, isReport: ruled === 'report', intent: ruled, itemId: null, source: 'rules',
+  };
   if (!sarvamOn()) return rules;
   try {
     const out = await call('/v1/chat/completions', {
@@ -150,7 +167,7 @@ export async function understand(spokenText: string): Promise<Understood> {
         temperature: 0.1,
         max_tokens: 400,
         response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: spokenText.slice(0, 1500) }],
+        messages: [{ role: 'system', content: system(context) }, { role: 'user', content: spokenText.slice(0, 1500) }],
       }),
     }, 12_000);
     const raw = String(out.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '');
@@ -165,26 +182,33 @@ export async function understand(spokenText: string): Promise<Understood> {
         if (!needs.includes(k as Need)) needs.push(k as Need);
       }
     }
+    const isKind = ['request', 'warning', 'update', 'resolved', 'talk'].includes(j.kind);
+    const intent: Intent = !isKind ? rules.intent : j.kind === 'request' || j.kind === 'warning' ? 'report' : j.kind;
     // a known place keeps its exact name so it lands on the right map pin
     const named = text(j.landmark);
-    const known = named ? PLACES.find((p) => p.name.toLowerCase() === named.toLowerCase()) : undefined;
+    const own = named ? context?.places.find((p) => p.toLowerCase() === named.toLowerCase()) : undefined;
+    const known = named && !own ? PLACES.find((p) => p.name.toLowerCase() === named.toLowerCase()) : undefined;
     const fields: Fields = {
       ...EMPTY_FIELDS,
-      landmark: known?.name ?? rules.fields.landmark ?? named,
-      people: num(j.people),
-      families: num(j.families),
-      critical: num(j.critical),
+      landmark: own ?? known?.name ?? rules.fields.landmark ?? named,
+      // zero means nobody was mentioned, not a count
+      people: num(j.people) || null,
+      families: num(j.families) || null,
+      critical: num(j.critical) || null,
       needs,
       qty,
       blocked: (Array.isArray(j.blocked) ? j.blocked : []).map(text).filter((b: string | null): b is string => !!b).slice(0, 6)
         .map((b: string) => PLACES.find((p) => p.name.toLowerCase() === b.toLowerCase())?.name ?? b),
       urgency: (['critical', 'high', 'medium', 'low'] as Urgency[]).includes(j.urgency) ? j.urgency : rules.fields.urgency,
     };
+    if (text(j.task)) fields.task = text(j.task);
+    if (j.kind === 'warning' || rules.fields.warning) fields.warning = true;
     // never rank a case lower than the keyword rules would, and a critical person is always critical
     const rank: Urgency[] = ['low', 'medium', 'high', 'critical'];
     if (rank.indexOf(rules.fields.urgency) > rank.indexOf(fields.urgency)) fields.urgency = rules.fields.urgency;
     if (fields.critical) fields.urgency = 'critical';
-    return { fields, isReport: typeof j.is_report === 'boolean' ? j.is_report : rules.isReport, source: 'sarvam' };
+    const itemId = context?.open.some((o) => o.id === j.item) ? (j.item as string) : null;
+    return { fields, isReport: intent === 'report', intent, itemId, source: 'sarvam' };
   } catch (err) {
     console.warn('[sarvam] understanding failed, using keyword rules:', (err as Error).message);
     return rules;
