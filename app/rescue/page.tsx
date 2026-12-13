@@ -78,7 +78,7 @@ export default function CommandCentre() {
     <div className={`shell${code ? ' op' : ''}`}>
       <aside className="sidebar">
         <div className="sb-head">
-          <div className="sb-title"><a href="/" title="About VoiceLink OS" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← Home</a>VoiceLink<span>OS</span></div>
+          <div className="sb-title"><a href="/" title="About VoiceLink OS" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← Home</a>VoiceLink <span>OS</span></div>
           <span className="pill">Prototype</span>
         </div>
         <nav>
@@ -96,12 +96,8 @@ export default function CommandCentre() {
           <button title="How it works" className="sb-item" onClick={() => go('home', 'how')}><Icon name="info" />How it works</button>
         </nav>
         {voice !== null && (
-          <p className={`sb-foot ${voice ? 'on' : ''}`}>
-            {voice ? (
-              <><b>Sarvam AI connected.</b> Speech-to-text, spoken replies, translation to English and understanding of reports all run on Sarvam. Live hands-free mode uses the phone&apos;s own recognition.</>
-            ) : (
-              <><b>Fallback mode.</b> SARVAM_API_KEY is not set, so speech uses the phone&apos;s built-in recognition and understanding uses keyword rules. Add the key to switch on Sarvam AI.</>
-            )}
+          <p className={`sb-status ${voice ? 'on' : ''}`} title={voice ? 'Speech, translation and understanding are on' : 'No speech key set: using the phone\'s own recognition'}>
+            <i />{voice ? 'Voice AI on' : 'Basic voice mode'}
           </p>
         )}
       </aside>
