@@ -8,7 +8,7 @@ import Reveal from '@/components/landing/Reveal';
 import Ribbon from '@/components/landing/Ribbon';
 import RadioScene from '@/components/landing/RadioScene';
 import ModuleScene from '@/components/landing/ModuleScene';
-import { Dongle } from '@/components/landing/Dongle';
+import Dongle3D from '@/components/landing/Dongle3D';
 import GroupIntel from '@/components/landing/GroupIntel';
 import '@/components/landing/module.css';
 import NavBar from '@/components/landing/NavBar';
@@ -134,21 +134,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="lp-sec mk" id="module" data-rv>
-          <div className="mk-grid">
-            <div className="mk-art"><Dongle size={1.5} /><div className="mk-ring" aria-hidden="true"><i /><i /><i /></div></div>
-            <div>
-              <p className="lp-kicker">The hardware</p>
-              <h2>One small module. Every walkie-talkie in range.</h2>
-              <p className="mk-sub">Inside is a software-defined radio chip that can tune the frequencies walkie-talkies use. Your crews keep talking the way they always have. The module listens, hands free, and sends what it hears to VoiceOS.</p>
-              <ul className="mk-list">
-                <li><b>Works with the radios you own</b><span>No new handsets, no changes to the radios, no cables to them.</span></li>
-                <li><b>Wireless</b><span>It picks the radios up over the air, like another radio on the channel.</span></li>
-                <li><b>Just USB</b><span>Plug it into a laptop or a small PC at the control room. That is the setup.</span></li>
-              </ul>
-            </div>
-          </div>
-        </section>
+        <Dongle3D />
 
         <section className="lp-sec" id="how" data-rv>
           <p className="lp-kicker">From the field to a decision</p>
