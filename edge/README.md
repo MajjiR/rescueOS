@@ -1,4 +1,4 @@
-# RescueOS Ear: walkie-talkies to words
+# VoiceLink OS radio listener: walkie-talkies to words
 
 Listens to many walkie-talkie channels at once with one RTL-SDR dongle, records
 each transmission, cleans it and transcribes it. Use the dashboard, or build on
@@ -44,7 +44,7 @@ python -m edge --demo     no dongle: simulated handsets replay your own recorded
 
 Only this computer can open the dashboard, unless you let others in (see Python SDK).
 
-## Connect it to RescueOS
+## Connect it to the command centre
 
 In Radio setup, enter the address of the command centre and the operation's join code.
 From then on its Radio tab shows which channels are live and who is talking, and every
@@ -92,7 +92,7 @@ def heard(clip):
     if clip["status"] == "transcribed":
         print(clip["channelName"], clip.get("radioName"), clip["text"])
 
-connect(engine, "http://localhost:3000", "E3BR")  # optional: send to RescueOS
+connect(engine, "http://localhost:3000", "E3BR")  # optional: send to the command centre
 engine.run()
 ```
 
