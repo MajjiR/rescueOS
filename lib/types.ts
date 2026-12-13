@@ -184,6 +184,7 @@ export type Snapshot = {
   totals: Partial<Record<Need, { qty: number; places: number }>>;
   sim: { running: boolean; done: boolean; speed: number; step: number; steps: number } | null;
   phoneUrls: string[];
+  telegram: { ready: boolean; on: boolean; bot: string | null; error: string | null; followers: number; last: { at: number; text: string; sent: number; error: string | null } | null };
 };
 
 export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone; pinned: boolean };
