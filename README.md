@@ -16,6 +16,8 @@ turns it into one live dashboard: what is needed, where, how urgent it is, and w
 It is made for any team that works by radio: events, hospitals, police, fire crews, air bases, oil rigs,
 factories and disaster relief.
 
+**[Website](https://voicelinkos.vercel.app)** · **[Try the guided demo](https://voicelinkos.vercel.app/demo)**, about two minutes, nothing to install
+
 Built for the Scaler × Wispr Flow hackathon.
 
 **And this is what it turns the talk into:**

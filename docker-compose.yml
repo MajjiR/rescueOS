@@ -1,5 +1,5 @@
-# Start RescueOS with one command:  docker compose up --build
-# Then open http://localhost:3000  (command centre)  and  http://localhost:3000/m  (phone page).
+# Start VoiceLink OS with one command:  docker compose up --build
+# Then open http://localhost:3000/rescue  (command centre)  and  http://localhost:3000/m  (phone page).
 # No keys and no .env file are needed. To switch on the AI, put SARVAM_API_KEY and
 # OPENAI_API_KEY in a .env file next to this one (see .env.example); they are passed through.
 services:

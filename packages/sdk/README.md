@@ -2,8 +2,10 @@
 
 Open-source (MIT) client for VoiceLink OS: send field reports in, read structured operations out.
 
+It is not on npm yet. Install it from a copy of this repository:
+
 ```bash
-npm install @voicelinkos/sdk
+npm install ./voicelink-os/packages/sdk
 ```
 
 ```ts
