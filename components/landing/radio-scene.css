@@ -127,3 +127,7 @@
 .rs2-call p { margin: 10px 12px 0; } .rs2-call p.them { margin: 8px 12px 12px 36px; }
 .rs2-call p small { display: block; font-size: 10px; opacity: .65; margin-bottom: 2px; }
 .rs2-call-h { display: none; }
+
+/* sound toggle */
+.rs2-voice { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px auto; padding: 6px 12px; border-radius: 999px; border: 1px solid #e5e5e3; background: #fff; font: inherit; font-size: 13px; color: #3f3f46; cursor: pointer; float: right; }
+.rs2-voice[aria-pressed='true'] { background: #1b1b1f; color: #fff; border-color: #1b1b1f; }

@@ -3,7 +3,7 @@
 // 1) a field worker raises a walkie-talkie and speaks (in their own language),
 // 2) the call travels to VoiceOS, which turns it into a structured incident,
 // 3) an officer at a desk reads it and taps Approve. Illustrative, loops.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import VoiceMark from '@/components/VoiceMark';
 import { CAST, Organiser, type Kind } from './Characters';
 
@@ -17,12 +17,40 @@ const CALLS: Call[] = [
 
 const AGENTS: [string, string][] = [['Claude', 'claude'], ['Gemini', 'googlegemini'], ['Grok', 'x'], ['Cursor', 'cursor'], ['Mistral', 'mistralai'], ['Llama', 'meta']];
 
+// Browser speech (free, no key). Off until the visitor asks, since browsers only allow speech after a click.
+const LANG_VOICE: Record<string, string> = { Hindi: 'hi-IN', Telugu: 'te-IN', English: 'en-IN' };
+function speak(text: string, lang: string) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = LANG_VOICE[lang] ?? 'en-IN';
+  u.rate = 1.02;
+  const v = window.speechSynthesis.getVoices().find((x) => x.lang === u.lang) ?? window.speechSynthesis.getVoices().find((x) => x.lang.startsWith(u.lang.slice(0, 2)));
+  if (v) u.voice = v;
+  window.speechSynthesis.speak(u);
+}
+
 const STEPS = ['Someone speaks', 'VoiceOS understands', 'Organiser approves', 'Agent calls and confirms'];
 
 export default function RadioScene() {
   const [n, setN] = useState(0);
   const [step, setStep] = useState(0); // 0 talk, 1 understand, 2 approve, 3 calling, 4 confirmed
   const c = CALLS[n];
+  const [voice, setVoice] = useState(false);
+  const voiceRef = useRef(false);
+  voiceRef.current = voice;
+
+  // speak each stage as it starts: the caller, then the agent's call and the reply
+  useEffect(() => {
+    if (!voiceRef.current) return;
+    window.speechSynthesis?.cancel();
+    if (step === 0) speak(c.said, c.lang);
+    if (step === 3) speak(c.ask, 'English');
+    if (step === 4) speak(c.reply, 'English');
+  }, [step, n, c]);
+
+  useEffect(() => {
+    if (!voice) window.speechSynthesis?.cancel();
+  }, [voice]);
 
   useEffect(() => {
     const d = [2800, 1800, 1600, 3800, 2200][step];
@@ -35,6 +63,9 @@ export default function RadioScene() {
 
   return (
     <div className="rs2">
+      <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
+        <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
+      </button>
       <ol className="rs2-steps">
         {STEPS.map((s, i) => <li key={s} className={i === Math.min(step, 3) ? 'on' : i < step ? 'done' : ''}><b>{i + 1}</b>{s}</li>)}
       </ol>
