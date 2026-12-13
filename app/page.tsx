@@ -29,6 +29,24 @@ const POINTS = [
   ['A small SDK', 'Send audio in, get structured events out, from any app you build.'],
 ] as const;
 
+const AGENT_LOGOS: [string, string | null][] = [
+  ['Claude', 'claude'], ['ChatGPT', null], ['Gemini', 'googlegemini'], ['Grok', 'x'], ['Cursor', 'cursor'], ['Perplexity', 'perplexity'],
+  ['Mistral', 'mistralai'], ['Llama', 'meta'], ['Ollama', 'ollama'], ['Hugging Face', 'huggingface'], ['LangChain', 'langchain'], ['Anthropic', 'anthropic'],
+];
+const CHANNEL_LOGOS: [string, string | null][] = [
+  ['Walkie-talkie', null], ['Phone call', null], ['WhatsApp', 'whatsapp'], ['Telegram', 'telegram'], ['Raspberry Pi', 'raspberrypi'], ['Web and mobile', null],
+  ['Python', 'python'], ['TypeScript', 'typescript'], ['Next.js', 'nextdotjs'], ['Vercel', 'vercel'], ['Docker', 'docker'], ['Google Cloud', 'googlecloud'],
+];
+
+function Logo({ name, icon }: { name: string; icon: string | null }) {
+  return (
+    <span className="lp-logo-i">
+      {icon ? <img src={`/logos/${icon}.svg`} alt="" width={20} height={20} /> : <i>{name[0]}</i>}
+      {name}
+    </span>
+  );
+}
+
 /** The demo video: an embed URL, else /public/demo.mp4, else a placeholder. */
 function DemoVideo() {
   const embed = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL?.trim();
@@ -54,7 +72,7 @@ export default function Landing() {
             <a href="#apps">Apps</a>
             <a href="#demo">Demo</a>
             <a href="#how">How it works</a>
-            <a href="#platform">Platform</a>
+            <a href="#build">Build</a>
             <a href="#pricing">Pricing</a>
           </nav>
           <div className="lp-head-cta">
@@ -76,6 +94,12 @@ export default function Landing() {
             <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
             <a className="lp-pill lg" href="#demo">Watch the demo</a>
           </div>
+        </section>
+
+        <section className="lp-logos" aria-label="Works with">
+          <p>Works with the agents and channels you already use</p>
+          <div className="lp-marquee"><div>{[...AGENT_LOGOS, ...AGENT_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
+          <div className="lp-marquee rev"><div>{[...CHANNEL_LOGOS, ...CHANNEL_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
         </section>
 
         <section className="lp-sec" id="apps">
@@ -113,6 +137,40 @@ export default function Landing() {
             ))}
           </div>
           <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
+        </section>
+
+        <section className="lp-sec" id="build">
+          <div className="lp-build">
+            <div>
+              <p className="lp-plan-k">Voice AI for any operation</p>
+              <h2>Build your own OS</h2>
+              <p className="lp-build-sub">
+                Six apps are only the start. A warehouse, a hospital ward, a port, a farm: any team that talks on radios or phones
+                can have its own voice-powered OS. Describe your units and your reports, and VoiceOS handles the hearing, the
+                understanding and the approvals.
+              </p>
+              <ol className="lp-build-steps">
+                <li><b>Define it</b><span>Name your OS, its units and what a report looks like.</span></li>
+                <li><b>Feed it voice</b><span>Radios, calls, WhatsApp voice notes or your own app via the SDK.</span></li>
+                <li><b>Connect agents</b><span>Claude, ChatGPT, Gemini or Grok read it over MCP. People approve.</span></li>
+              </ol>
+              <a className="lp-pill dark lg" href="/login">Start building</a>
+            </div>
+            <div className="lp-build-code">
+              <div className="lp-build-bar"><i /><i /><i /><span>warehouse-os.ts</span></div>
+              <pre>{`import { VoiceOS } from '@voiceos/sdk';
+
+const vos = new VoiceOS({ apiKey: process.env.VOICEOS_KEY });
+
+// a forklift driver's radio call, from any channel
+await vos.report('WH01',
+  'Aisle 7, pallet fell, one worker hurt, need first aid', 'Forklift 3');
+
+// your dashboard, or your agent, reads it back structured
+const [top] = await vos.incidents('WH01');
+// { priority: 'P1', place: 'Aisle 7', needs: ['first aid'] }`}</pre>
+            </div>
+          </div>
         </section>
 
         <section className="lp-sec" id="pricing">
