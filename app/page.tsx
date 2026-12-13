@@ -1,732 +1,231 @@
-'use client';
-// Command centre: start a rescue operation, then watch and direct it.
-import { useEffect, useRef, useState } from 'react';
-import AskBox from '@/components/AskBox';
-import OpMap, { UNIT_ICON } from '@/components/OpMap';
-import ZonePicker from '@/components/ZonePicker';
-import { useOp, useVoiceStatus } from '@/lib/client';
-import { needText } from '@/lib/phrases';
-import { SCENARIOS } from '@/lib/scenarios';
-import { listen, sttSupported, type Listening } from '@/lib/speech';
-import type { Incident, LatLng, Message, Need, OpSummary, Report, ScenarioId, Snapshot, Unit, UnitKind } from '@/lib/types';
+// VoiceOS portal: the front door to every voice-powered app (RescueOS, PoliceOS, FireOS, ...).
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import type { Metadata } from 'next';
+import { APPS } from '@/lib/os/apps';
+import VoiceMark from '@/components/VoiceMark';
+import LiveDemo from '@/components/landing/LiveDemo';
+import Reveal from '@/components/landing/Reveal';
+import Ribbon from '@/components/landing/Ribbon';
+import BuyButton from './BuyButton';
+import './landing.css';
 
-const SCENARIO_TAG: Record<ScenarioId, string> = { cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic' };
-const UNIT_KIND: Record<UnitKind, string> = { team: 'Team', boat: 'Boat', ambulance: 'Ambulance', airlift: 'Helicopter', fire: 'Fire engine', supply: 'Supplies' };
+export const dynamic = 'force-dynamic'; // so a demo video dropped into /public shows without a rebuild
 
-const ago = (t: number, now: number) => {
-  const s = Math.max(0, Math.round((now - t) / 1000));
-  return s < 5 ? 'now' : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
+export const metadata: Metadata = {
+  title: 'VoiceOS · voice in, operations out',
+  description: 'One voice platform, a dashboard for every kind of operation: rescue, police, fire, events, industry and mining.',
 };
-const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
 
-// ---------- icons (simple line drawings) ----------
+const STEPS = [
+  ['Capture', 'Radio, phone or app. Speech comes in from wherever people already talk.'],
+  ['Clean and transcribe', 'Noisy audio is cleaned and written down in the speaker\'s own language.'],
+  ['Understand', 'Place, people, needs and urgency are pulled out into a structured record.'],
+  ['A person decides', 'An officer reviews and approves. Nothing is acted on without a yes.'],
+] as const;
 
-const ICONS = {
-  home: 'M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5',
-  zone: 'M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21zM12 13a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
-  play: 'M7 4.5v15l12-7.5z',
-  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-  map: 'M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20',
-  units: 'M2.5 7h11v9h-11zM13.5 10h4l3 3v3h-7M6.5 18.5a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5zM17 18.5a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5z',
-  channel: 'M4 5h16v11H9l-5 4z',
-  phone: 'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2',
-  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5h.01',
-  plus: 'M12 5v14M5 12h14',
-  arrow: 'M12 19V5M6 11l6-6 6 6',
-} as const;
+const POINTS = [
+  ['One platform', 'Every app shares the same voice pipeline, so a new one is mostly a new dashboard.'],
+  ['Built for noisy audio', 'Made for walkie-talkies and bad networks, not studio microphones.'],
+  ['Many languages', 'Telugu, Hindi and English today, with an English line for the reader.'],
+  ['Human in the loop', 'Dispatch, escalation and calls always wait for an approval.'],
+  ['Always auditable', 'Raw audio, cleaned audio, transcript and decision are kept side by side.'],
+  ['A small SDK', 'Send audio in, get structured events out, from any app you build.'],
+] as const;
 
-function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {
+const AGENT_LOGOS: [string, string | null][] = [
+  ['Claude', 'claude'], ['ChatGPT', null], ['Gemini', 'googlegemini'], ['Grok', 'x'], ['Cursor', 'cursor'], ['Perplexity', 'perplexity'],
+  ['Mistral', 'mistralai'], ['Llama', 'meta'], ['Ollama', 'ollama'], ['Hugging Face', 'huggingface'], ['LangChain', 'langchain'], ['Anthropic', 'anthropic'],
+];
+const CHANNEL_LOGOS: [string, string | null][] = [
+  ['Walkie-talkie', null], ['Phone call', null], ['WhatsApp', 'whatsapp'], ['Telegram', 'telegram'], ['Raspberry Pi', 'raspberrypi'], ['Web and mobile', null],
+  ['Python', 'python'], ['TypeScript', 'typescript'], ['Next.js', 'nextdotjs'], ['Vercel', 'vercel'], ['Docker', 'docker'], ['Google Cloud', 'googlecloud'],
+];
+
+function Logo({ name, icon }: { name: string; icon: string | null }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={ICONS[name]} />
-    </svg>
+    <span className="lp-logo-i">
+      {icon ? <img src={`/logos/${icon}.svg`} alt="" width={20} height={20} /> : <i>{name[0]}</i>}
+      {name}
+    </span>
   );
 }
 
-// ---------- shell ----------
-
-type View = 'home' | 'zone';
-
-export default function CommandCentre() {
-  const [code, setCode] = useState<string | null>(null);
-  const [view, setView] = useState<View>('home');
-  const [zoneName, setZoneName] = useState('');
-  const voice = useVoiceStatus();
-  const [notice, setNotice] = useState(true); // the no-key popup, shown once per visit
-
-  useEffect(() => {
-    setCode(new URLSearchParams(window.location.search).get('op')?.toUpperCase() ?? null);
-  }, []);
-
-  const open = (next: string | null) => {
-    setCode(next);
-    setView('home');
-    window.history.replaceState(null, '', next ? `/?op=${next}` : '/');
-    window.scrollTo(0, 0);
-  };
-  const go = (v: View, anchor?: string) => {
-    setCode(null);
-    setView(v);
-    window.history.replaceState(null, '', '/');
-    setTimeout(() => (anchor ? document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' }) : window.scrollTo(0, 0)), 60);
-  };
-  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
+/** The demo video: an embed URL, else /public/demo.mp4, else a placeholder. */
+function DemoVideo() {
+  const embed = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL?.trim();
+  const hasFile = existsSync(path.join(process.cwd(), 'public', 'demo.mp4'));
+  if (embed) return <iframe className="lp-video" src={embed} title="VoiceOS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
+  if (hasFile) return <video className="lp-video" src="/demo.mp4" poster="/demo-poster.jpg" controls playsInline preload="metadata" />;
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div className="sb-head">
-          <div className="sb-title">Rescue<span>OS</span></div>
-          <span className="pill">Prototype</span>
+    <div className="lp-video lp-video-empty">
+      <span className="lp-play"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></span>
+      <b>Demo video</b>
+      <small>A radio call to a dispatched unit, in two minutes</small>
+    </div>
+  );
+}
+
+export default function Landing() {
+  return (
+    <div className="lp">
+      <header className="lp-head">
+        <div className="lp-head-in">
+          <a className="lp-logo" href="/"><VoiceMark size={22} />VoiceOS</a>
+          <nav>
+            <a href="#apps">Apps</a>
+            <a href="#demo">Demo</a>
+            <a href="#how">How it works</a>
+            <a href="#build">Build</a>
+            <a href="#pricing">Pricing</a>
+          </nav>
+          <div className="lp-head-cta">
+            <a className="lp-pill" href="/login">Sign in</a>
+            <a className="lp-pill dark" href="/login">Get started</a>
+          </div>
         </div>
-        <nav>
-          <button className={`sb-item ${!code && view === 'home' ? 'on' : ''}`} onClick={() => go('home')}><Icon name="home" />Operations</button>
+      </header>
 
-          <div className="sb-sec">Start</div>
-          <button className={`sb-item ${!code && view === 'zone' ? 'on' : ''}`} onClick={() => go('zone')}><Icon name="zone" />Create a rescue zone</button>
-          <button className="sb-item" onClick={() => go('home', 'scenarios')}><Icon name="play" />Scenario simulations</button>
-
-          {code && (
-            <>
-              <div className="sb-sec">This operation</div>
-              <button className="sb-item on" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon name="home" />Overview <span className="pill mono">{code}</span></button>
-              <button className="sb-item" onClick={() => jump('ask')}><Icon name="info" />Ask</button>
-              <button className="sb-item" onClick={() => jump('incidents')}><Icon name="list" />Incidents</button>
-              <button className="sb-item" onClick={() => jump('radar')}><Icon name="zone" />Radar</button>
-              <button className="sb-item" onClick={() => jump('map')}><Icon name="map" />Map and zone</button>
-              <button className="sb-item" onClick={() => jump('units')}><Icon name="units" />Units</button>
-              <button className="sb-item" onClick={() => jump('channel')}><Icon name="channel" />Channel</button>
-            </>
-          )}
-
-          <div className="sb-sec">Field</div>
-          <a className="sb-item" href={code ? `/m?code=${code}` : '/m'} target="_blank"><Icon name="phone" />Responder phone</a>
-          <a className="sb-item" href={code ? `/m?code=${code}&role=victim` : '/m?role=victim'} target="_blank"><Icon name="phone" />Resident phone <span className="pill green">Help</span></a>
-
-          <div className="sb-sec">More</div>
-          <button className="sb-item" onClick={() => go('home', 'how')}><Icon name="info" />How it works</button>
-        </nav>
-        {voice !== null && (
-          <p className={`sb-foot ${voice ? 'on' : ''}`}>
-            {voice ? (
-              <><b>Sarvam AI connected.</b> Speech-to-text, spoken replies, translation to English and understanding of reports all run on Sarvam. Live hands-free mode uses the phone&apos;s own recognition.</>
-            ) : (
-              <><b>Fallback mode.</b> SARVAM_API_KEY is not set, so speech uses the phone&apos;s built-in recognition and understanding uses keyword rules. Add the key to switch on Sarvam AI.</>
-            )}
+      <main>
+        <section className="lp-hero">
+          <VoiceMark size={100} variant="intro" className="lp-hero-mark" />
+          <p className="lp-eyebrow">The voice operating system</p>
+          <h1 className="lp-h1"><span>Voice in.</span> <em>Operations out.</em></h1>
+          <p className="lp-sub">
+            VoiceOS turns spoken reports into structured work a person can approve. One platform, with a dashboard
+            for every kind of operation.
           </p>
-        )}
-      </aside>
-
-      {voice === false && notice && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="No API key found">
-          <div className="modal-box">
-            <span className="tag sim">Fallback mode</span>
-            <h2>No API key found</h2>
-            <p>
-              RescueOS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
-              understanding uses built-in keyword rules.
-            </p>
-            <p>
-              The quickest way to see it work is to <b>play a simulation</b>: a scripted rescue operation with reports in three
-              languages, duplicates, dispatch and a live map.
-            </p>
-            <p className="modal-small">To switch on Sarvam AI, put SARVAM_API_KEY in a .env file (see .env.example) and restart.</p>
-            <div className="row">
-              <button className="pbtn dark" onClick={() => { setNotice(false); go('home', 'scenarios'); }}>Play a simulation</button>
-              <button className="pbtn soft" onClick={() => setNotice(false)}>Continue</button>
-            </div>
+          <div className="lp-cta">
+            <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
+            <a className="lp-pill lg" href="#demo">Watch the demo</a>
           </div>
-        </div>
-      )}
-      <div className="main">
-        {code ? (
-          <Operation code={code} leave={() => open(null)} />
-        ) : view === 'zone' ? (
-          <NewZone initialName={zoneName} open={open} back={() => go('home')} />
-        ) : (
-          <Landing open={open} newZone={(name) => { setZoneName(name); go('zone'); }} />
-        )}
-      </div>
-    </div>
-  );
-}
+          <Ribbon />
+        </section>
 
-// ---------- start screen ----------
+        <section className="lp-logos lp-dark" aria-label="Works with">
+          <p>Works with the agents and channels you already use</p>
+          <div className="lp-marquee"><div>{[...AGENT_LOGOS, ...AGENT_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
+          <div className="lp-marquee rev"><div>{[...CHANNEL_LOGOS, ...CHANNEL_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
+        </section>
 
-async function startOp(body: Record<string, unknown>): Promise<string | null> {
-  const res = await fetch('/api/ops', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  return (await res.json().catch(() => null))?.code ?? null;
-}
+        <section className="lp-sec lp-live" id="live" data-rv>
+          <p className="lp-kicker">Live, as it happens</p>
+          <h2 className="lp-h2">From a crackling radio <em>to a decision</em></h2>
+          <LiveDemo />
+        </section>
 
-function Landing({ open, newZone }: { open: (code: string) => void; newZone: (name: string) => void }) {
-  const [ops, setOps] = useState<OpSummary[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [filter, setFilter] = useState<ScenarioId | 'all'>('all');
-  const [name, setName] = useState('');
-
-  useEffect(() => {
-    const load = () => fetch('/api/ops', { cache: 'no-store' }).then((r) => r.json()).then(setOps).catch(() => {});
-    load();
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
-  }, []);
-
-  const start = async (scenarioId: ScenarioId, simulate: boolean) => {
-    setBusy(true);
-    try {
-      const code = await startOp({ scenarioId, simulate });
-      if (code) open(code);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <header className="topbar">
-        <span className="tb-title">Operations</span>
-        <span className="grow" />
-        <a className="pbtn soft" href="/m" target="_blank">Open phone page</a>
-        <button className="pbtn dark" onClick={() => newZone('')}><Icon name="plus" size={15} />Create rescue zone</button>
-      </header>
-
-      <section className="hero">
-        <h1>Start a rescue operation</h1>
-        <p>
-          Every phone becomes a rescue walkie-talkie with group intelligence. People speak in Telugu, Hindi or English;
-          you see one live picture and dispatch from it.
-        </p>
-        <form className="promptbox" onSubmit={(e) => { e.preventDefault(); newZone(name.trim()); }}>
-          <textarea
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); newZone(name.trim()); } }}
-            placeholder="Name the area that needs help, for example “Machilipatnam coast”. Next you draw the rescue zone on the map; phones inside it can join straight away."
-            aria-label="Name of the area"
-          />
-          <button className="send" aria-label="Draw the zone"><Icon name="arrow" size={18} /></button>
-        </form>
-      </section>
-
-      <section className="block" id="scenarios">
-        <div className="block-head">
-          <h2>Scenario templates</h2>
-          <div className="tabs">
-            {(['all', ...SCENARIOS.map((s) => s.id)] as (ScenarioId | 'all')[]).map((f) => (
-              <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'all' ? 'All' : SCENARIO_TAG[f]}</button>
-            ))}
-          </div>
-        </div>
-        <div className="scenarios">
-          {SCENARIOS.filter((s) => filter === 'all' || s.id === filter).map((s) => (
-            <article key={s.id} className="scenario">
-              <span className={`tile ${s.id}`}>{SCENARIO_TAG[s.id].slice(0, 2)}</span>
-              <h3>{s.title}</h3>
-              <small>{s.where}</small>
-              <p>{s.brief}</p>
-              <div className="row">
-                <button className="pbtn dark small" disabled={busy} onClick={() => start(s.id, true)}>Play simulation</button>
-                <button className="pbtn soft small" disabled={busy} onClick={() => start(s.id, false)}>Start live</button>
-              </div>
-            </article>
-          ))}
-        </div>
-        <p className="note">
-          <b>Play simulation</b> runs a scripted operation so you can watch the whole flow without a team. The voices are scripted;
-          the extraction, grouping and dispatch are the real code. <b>Start live</b> opens an empty operation for real phones.
-        </p>
-      </section>
-
-      {ops.length > 0 && (
-        <section className="block">
-          <div className="block-head"><h2>Running operations</h2></div>
-          <div className="oplist">
-            {ops.map((o) => (
-              <button key={o.code} className="oprow" onClick={() => open(o.code)}>
-                <span className="code">{o.code}</span>
-                <span className="grow">{o.name}</span>
-                <small>{o.incidents} incidents · {o.reports} reports · {o.zone.polygon ? 'polygon zone' : `zone ${km(o.zone.radius)}`}{o.simulated ? ' · simulation' : ''}</small>
-              </button>
+        <section className="lp-sec" id="apps" data-rv>
+          <h2>Apps on VoiceOS</h2>
+          <div className="lp-apps">
+            {APPS.map((a) => (
+              <a key={a.slug} href={a.href} data-rv className="lp-app" style={{ ['--ac' as string]: a.accent }}>
+                <span className="lp-tile">{a.name[0]}</span>
+                <h3>{a.name}<em>{a.status === 'live' ? 'Live' : 'Prototype'}</em></h3>
+                <p>{a.blurb}</p>
+              </a>
             ))}
           </div>
         </section>
-      )}
 
-      <section className="block" id="how">
-        <div className="block-head"><h2>How it works</h2></div>
-        <ol className="steps">
-          <li><b>Create a rescue zone.</b> Draw it on the map, or start from a scenario. You get a 4-character code.</li>
-          <li><b>People join from their phones.</b> Anyone inside the zone sees the active rescue and joins with one tap; others use the code.</li>
-          <li><b>They speak.</b> Hold to talk, hands-free live mode, or tap it in. The phone reads back what it understood before sending.</li>
-          <li><b>You see it here</b> on the map and in the queue, with duplicates grouped, and dispatch a team, boat, ambulance or helicopter.</li>
-          <li><b>The unit hears the task</b> and replies received, on the way, reached, done.</li>
-        </ol>
-      </section>
-    </>
-  );
-}
-
-// ---------- draw a zone ----------
-
-function NewZone({ initialName, open, back }: { initialName: string; open: (code: string) => void; back: () => void }) {
-  const [name, setName] = useState(initialName);
-  const [scenarioId, setScenarioId] = useState<ScenarioId>('flood');
-  const [center, setCenter] = useState<LatLng | null>(null);
-  const [radius, setRadius] = useState(2000);
-  const [shape, setShape] = useState<'circle' | 'polygon'>('circle');
-  const [points, setPoints] = useState<LatLng[]>([]);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const locate = () => {
-    setError('');
-    if (!navigator.geolocation) return setError('This browser cannot give a position. Click the map instead.');
-    navigator.geolocation.getCurrentPosition(
-      (p) => setCenter({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => setError('Position not available. Click the map instead.'),
-    );
-  };
-
-  const create = async () => {
-    if (shape === 'circle' && !center) return setError('Click the map to place the centre of the zone.');
-    if (shape === 'polygon' && points.length < 3) return setError('Click at least three points on the map to outline the zone.');
-    setBusy(true);
-    const zone = shape === 'polygon' ? { name: name.trim() || 'Rescue zone', polygon: points } : { name: name.trim() || 'Rescue zone', center, radius };
-    const code = await startOp({ scenarioId, simulate: false, zone }).catch(() => null);
-    setBusy(false);
-    if (code) open(code);
-    else setError('Could not create the zone. Is the server running?');
-  };
-
-  return (
-    <>
-      <header className="topbar">
-        <span className="tb-title">Create a rescue zone</span>
-        <span className="grow" />
-        <button className="pbtn soft" onClick={back}>Cancel</button>
-        <button className="pbtn dark" disabled={busy} onClick={create}>Create zone and start</button>
-      </header>
-      <div className="zonegrid">
-        <div className="zoneform">
-          <p className="lead">Draw the area the rescue covers. Phones inside it see this rescue and can join without a code. Everyone else joins with the code.</p>
-          <label>Area name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="for example, Machilipatnam coast" />
-          </label>
-          <label>Type of disaster
-            <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value as ScenarioId)}>
-              {SCENARIOS.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-            </select>
-            <small>Sets which kinds of unit are available: {SCENARIOS.find((s) => s.id === scenarioId)!.units.map((u) => u.name).join(', ')}.</small>
-          </label>
-          <label>Shape of the zone
-            <div className="tabs boxed">
-              <button type="button" className={shape === 'circle' ? 'on' : ''} onClick={() => { setShape('circle'); setError(''); }}>Circle</button>
-              <button type="button" className={shape === 'polygon' ? 'on' : ''} onClick={() => { setShape('polygon'); setError(''); }}>Polygon</button>
-            </div>
-          </label>
-          {shape === 'circle' ? (
-            <>
-              <label>Radius: {km(radius)}
-                <input type="range" min={300} max={15000} step={100} value={radius} onChange={(e) => setRadius(Number(e.target.value))} />
-              </label>
-              <div className="row">
-                <button className="pbtn soft small" onClick={locate}>Use my location</button>
-                <small>{center ? `Centre ${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}` : 'No centre yet — click the map'}</small>
-              </div>
-            </>
-          ) : (
-            <>
-              <small>Zoom in to the area, then click each corner of the zone in order. Three or more points make a zone.</small>
-              <div className="row">
-                <button className="pbtn soft small" disabled={!points.length} onClick={() => setPoints(points.slice(0, -1))}>Undo last point</button>
-                <button className="pbtn soft small" disabled={!points.length} onClick={() => setPoints([])}>Clear</button>
-                <small>{points.length} point{points.length === 1 ? '' : 's'}</small>
-              </div>
-            </>
-          )}
-          {error && <p className="warn">{error}</p>}
-        </div>
-        <ZonePicker shape={shape} center={center} radius={radius} points={points}
-          onClick={(p) => { setError(''); if (shape === 'polygon') setPoints((cur) => [...cur, p]); else setCenter(p); }} />
-      </div>
-    </>
-  );
-}
-
-// ---------- one operation ----------
-
-function Operation({ code, leave }: { code: string; leave: () => void }) {
-  const { snap, status, act } = useOp(code, 1200);
-  const [now, setNow] = useState(0);
-  const [moving, setMoving] = useState(false);
-  const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
-  useEffect(() => setNow(Date.now()), [snap]);
-
-  if (status === 'missing')
-    return (
-      <>
-        <header className="topbar"><span className="tb-title">Operation {code}</span></header>
-        <p className="empty">No rescue operation with code <b>{code}</b>. The server may have restarted.</p>
-        <button className="pbtn soft" onClick={leave}>All operations</button>
-      </>
-    );
-  if (!snap) return <p className="empty">Connecting…</p>;
-
-  const queue = snap.incidents.filter((i) => i.status === 'open' && !i.dupOf);
-  const resolved = snap.incidents.filter((i) => i.status === 'resolved');
-  const c = snap.counters;
-  const totals = Object.entries(snap.totals) as [Need, { qty: number; places: number }][];
-  const sim = snap.sim;
-  // where phones should go: this address, or in development the computer's Wi-Fi address
-  const local = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
-  const phoneUrl =
-    (local && process.env.NODE_ENV === 'development' && snap.phoneUrls[0]) ||
-    (typeof window !== 'undefined' ? `${window.location.origin}/m?code=${snap.code}` : '');
-
-  return (
-    <>
-      <header className="topbar">
-        <span className={`stag ${snap.scenarioId}`}>{SCENARIO_TAG[snap.scenarioId]}</span>
-        <span className="tb-title">{snap.name}</span>
-        {status === 'offline' && <span className="offline">Server unreachable</span>}
-        <span className="grow" />
-        <span className="join">Join code <span className="code">{snap.code}</span></span>
-        <a className="pbtn soft" href={`/m?code=${snap.code}`} target="_blank" title={phoneUrl}>Open phone page</a>
-      </header>
-
-      <div className="simbar">
-        {sim ? (
-          <>
-            <span className="tag sim">Simulation</span>
-            <span>{sim.done ? 'Finished' : sim.running ? 'Playing' : 'Paused'} · step {sim.step} of {sim.steps}</span>
-            <progress max={sim.steps} value={sim.step} />
-            <span className="grow" />
-            {!sim.done && <button className="pbtn soft small" onClick={() => act({ type: 'sim', running: !sim.running })}>{sim.running ? 'Pause' : 'Play'}</button>}
-            <div className="tabs">
-              {[1, 2, 4].map((x) => <button key={x} className={sim.speed === x ? 'on' : ''} onClick={() => act({ type: 'sim', speed: x })}>{x}×</button>)}
-            </div>
-            <button className="pbtn soft small" onClick={() => act({ type: 'sim', restart: true })}>Restart</button>
-          </>
-        ) : (
-          <>
-            <span className="tag live">Live</span>
-            <span>
-              {snap.members.length} connected. Phones inside the zone can join directly; others use code <b>{snap.code}</b>
-              {phoneUrl && <> at <span className="url">{phoneUrl}</span></>}.
-            </span>
-            <span className="grow" />
-            {snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scripted scenario here</button>}
-          </>
-        )}
-      </div>
-
-      <section className="counters">
-        <Counter n={c.critical} label="Critical" tone="p1" />
-        <Counter n={c.people} label="People" />
-        <Counter n={c.families} label="Families" />
-        <Counter n={c.medical} label="Medical" />
-        <Counter n={c.food} label="Food" />
-        <Counter n={c.water} label="Water" />
-        <Counter n={c.blocked} label="Blocked routes" tone="p2" />
-        <Counter n={c.unchecked} label="Unchecked areas" />
-        <Counter n={c.resolved} label="Resolved" tone="ok" />
-      </section>
-
-      {totals.length > 0 && (
-        <div className="totals">
-          <b>Still needed</b>
-          {totals.map(([n, t]) => (
-            <span key={n} className="chip need">{needText(n, t.qty || undefined, 'en')} <small>{t.places} {t.places > 1 ? 'places' : 'place'}</small></span>
-          ))}
-        </div>
-      )}
-
-      <div className="cols">
-        <section id="incidents">
-          <div className="block-head"><h2>Incidents</h2><small>{queue.length} open · {snap.reports.length} reports</small></div>
-          {queue.length === 0 && <p className="empty">No open incidents. Reports appear here as people speak.</p>}
-          {queue.map((inc) => <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act} />)}
-          {resolved.length > 0 && (
-            <details className="resolved">
-              <summary>Resolved ({resolved.length})</summary>
-              {resolved.map((inc) => (
-                <div key={inc.id} className="res-row">{inc.fields.landmark ?? 'GPS position'} <small>{inc.reportIds.length} reports kept</small></div>
-              ))}
-            </details>
-          )}
+        <section className="lp-sec" id="demo" data-rv>
+          <h2>See it in action</h2>
+          <DemoVideo />
         </section>
 
-        <section>
-          <div className="block-head" id="ask"><h2>Ask</h2><small>questions about this operation, typed or spoken</small></div>
-          <AskBox snap={snap} />
-          <Radar snap={snap} />
-          <div className="block-head" id="map"><h2>Map</h2><small>{snap.zone.center.lat.toFixed(3)}, {snap.zone.center.lng.toFixed(3)}</small></div>
-          <OpMap
-            snap={snap}
-            draft={draft ?? undefined}
-            onPick={
-              draft ? (p) => setDraft((cur) => [...(cur ?? []), p])
-              : moving ? (p) => { act({ type: 'zone', center: p, radius: snap.zone.radius }); setMoving(false); }
-              : undefined
-            }
-          />
-          <div className="zonebar">
-            <b>Rescue zone</b>
-            {draft ? (
-              <>
-                <span className="grow">Click each corner on the map · {draft.length} point{draft.length === 1 ? '' : 's'}</span>
-                <button className="pbtn soft small" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo</button>
-                <button className="pbtn dark small" disabled={draft.length < 3} onClick={() => { act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius, polygon: draft }); setDraft(null); }}>Finish</button>
-                <button className="pbtn soft small" onClick={() => setDraft(null)}>Cancel</button>
-              </>
-            ) : snap.zone.polygon ? (
-              <>
-                <span className="grow">Polygon, {snap.zone.polygon.length} points</span>
-                <button className="pbtn soft small" onClick={() => setDraft([])}>Redraw polygon</button>
-                <button className="pbtn soft small" onClick={() => act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius })}>Use a circle</button>
-              </>
-            ) : (
-              <>
-                <input type="range" min={300} max={15000} step={100} value={snap.zone.radius} aria-label="Zone radius"
-                  onChange={(e) => act({ type: 'zone', center: snap.zone.center, radius: Number(e.target.value) })} />
-                <span>{km(snap.zone.radius)}</span>
-                <button className={`pbtn small ${moving ? 'dark' : 'soft'}`} onClick={() => setMoving(!moving)}>{moving ? 'Click the map…' : 'Move centre'}</button>
-                <button className="pbtn soft small" onClick={() => { setMoving(false); setDraft([]); }}>Draw polygon</button>
-              </>
-            )}
-          </div>
-          <div className="legend">
-            <span><i className="dot p1" />P1</span><span><i className="dot p2" />P2</span><span><i className="dot p3" />P3</span><span><i className="dot p4" />P4</span>
-            <span><i className="dot blockedx" />Blocked route</span><span><i className="dot person" />Responder</span><span><i className="dot volunteer" />Volunteer</span><span><i className="dot victim" />Resident</span><span><i className="sq" />Unit</span><span><i className="ring" />Zone</span>
-          </div>
-
-          <div className="block-head" id="units"><h2>Units</h2></div>
-          <div className="units">
-            {snap.units.map((u) => {
-              const d = snap.dispatches.filter((x) => x.unitId === u.id && x.status !== 'done').pop();
-              const inc = d && snap.incidents.find((i) => i.id === d.incidentId);
-              return (
-                <div key={u.id} className="unit">
-                  <span className="u-icon">{UNIT_ICON[u.kind]}</span>
-                  <span className="u-name"><b>{u.name}</b><small>{inc ? `to ${inc.fields.landmark ?? 'GPS position'}` : UNIT_KIND[u.kind]}</small></span>
-                  <span className={`status s-${u.status.replace(/ /g, '-')}`}>{u.status}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          <Channel snap={snap} now={now} act={act} />
+        <section className="lp-sec" id="how" data-rv>
+          <h2>How it works</h2>
+          <ol className="lp-steps">
+            {STEPS.map(([t, d], i) => (
+              <li key={t}><span>{i + 1}</span><h3>{t}</h3><p>{d}</p></li>
+            ))}
+          </ol>
         </section>
-      </div>
-    </>
-  );
-}
 
-// ---------- radar: who is active, and where inside the zone ----------
+        <section className="lp-sec" id="platform" data-rv>
+          <h2>The platform underneath</h2>
+          <div className="lp-points">
+            {POINTS.map(([t, d]) => (
+              <div key={t}><h3>{t}</h3><p>{d}</p></div>
+            ))}
+          </div>
+          <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
+        </section>
 
-function Radar({ snap }: { snap: Snapshot }) {
-  const count = (role: string) => snap.members.filter((m) => m.role === role).length;
-  const open = snap.incidents.filter((i) => i.status === 'open' && !i.dupOf);
-  const c = snap.zone.center;
-  const k = Math.cos((c.lat * Math.PI) / 180);
-  // position inside the zone, as a fraction of its radius; anything outside sits on the rim
-  const plot = (p: LatLng) => {
-    let x = ((p.lng - c.lng) * 111_320 * k) / snap.zone.radius;
-    let y = (-(p.lat - c.lat) * 110_540) / snap.zone.radius;
-    const d = Math.hypot(x, y);
-    if (d > 1) { x /= d; y /= d; }
-    return { x: x * 96, y: y * 96, outside: d > 1 };
-  };
-
-  return (
-    <>
-      <div className="block-head" id="radar"><h2>Radar</h2><small>who is active inside the zone · range {km(snap.zone.radius)}</small></div>
-      <div className="radar">
-        <svg viewBox="-104 -104 208 208" role="img" aria-label="Radar of people and requests in the zone">
-          {[32, 64, 96].map((r) => <circle key={r} className="r-ring" r={r} />)}
-          <line className="r-ring" x1={-96} x2={96} /><line className="r-ring" y1={-96} y2={96} />
-          {snap.sim?.running !== false && <path className="r-sweep" d="M0 0 L0 -96 A96 96 0 0 1 48 -83 Z" />}
-          {open.map((i) => {
-            const p = plot(i.loc);
-            return (
-              <circle key={i.id} className={`r-inc p${i.priority}`} cx={p.x} cy={p.y} r={6}>
-                <title>{`P${i.priority} ${i.fields.landmark ?? 'GPS position'} — ${i.fields.needs.map((n) => needText(n, i.fields.qty[n], 'en')).join(', ') || 'no needs stated'}`}</title>
-              </circle>
-            );
-          })}
-          {snap.members.filter((m) => m.pos).map((m) => {
-            const p = plot(m.pos!);
-            return (
-              <circle key={m.name} className={`r-dot ${m.role}`} cx={p.x} cy={p.y} r={3.4} opacity={p.outside ? 0.45 : 1}>
-                <title>{`${m.name} (${ROLE_NAME[m.role]})`}</title>
-              </circle>
-            );
-          })}
-        </svg>
-        <div className="r-stats">
-          <div className="r-stat"><i className="dot person" /><b>{count('responder')}</b><span>Rescuers active</span></div>
-          <div className="r-stat"><i className="dot volunteer" /><b>{count('volunteer')}</b><span>Volunteers joined</span></div>
-          <div className="r-stat"><i className="dot victim" /><b>{count('victim')}</b><span>Residents asking for help</span></div>
-          <div className="r-stat"><i className="sq" /><b>{snap.units.filter((u) => u.status !== 'idle').length}/{snap.units.length}</b><span>Units on a task</span></div>
-          <div className="r-stat"><i className="dot p1" /><b>{open.length}</b><span>Open requests</span></div>
-          <small>Hover a dot on the radar or a pin on the map to see who it is and what they asked for.</small>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function Counter({ n, label, tone }: { n: number; label: string; tone?: string }) {
-  return (
-    <div className={`counter ${n > 0 && tone ? tone : ''}`}>
-      <div className="n">{n}</div>
-      <div className="l">{label}</div>
-    </div>
-  );
-}
-
-const ROLE_NAME = { responder: 'Responder', volunteer: 'Volunteer', victim: 'Resident', officer: 'Command', system: 'System' } as const;
-
-function ReportLine({ r, now }: { r: Report; now: number }) {
-  return (
-    <li>
-      <span className="lang">{r.lang}</span>
-      <span>
-        <b>{r.from}</b> <span className={`role ${r.role}`}>{ROLE_NAME[r.role]}</span> “{r.transcript}”
-        {r.english && <span className="en"> = {r.english}</span>}
-        {r.corrections.map((x, i) => <em key={i}> · corrected: “{x}”</em>)}
-        <small> {ago(r.at, now)}{r.gps ? ` · GPS ${r.gps.lat.toFixed(4)}, ${r.gps.lng.toFixed(4)}` : ''}</small>
-      </span>
-    </li>
-  );
-}
-
-// which kinds of unit suit which needs
-const SUITS: Record<UnitKind, Need[]> = {
-  ambulance: ['ambulance', 'medical', 'stretcher', 'oxygen'],
-  boat: ['boat', 'rescue'],
-  airlift: ['airlift'],
-  fire: ['fire'],
-  supply: ['food', 'water', 'blankets', 'medicine', 'oxygen', 'shelter', 'wheelchair'],
-  team: ['rescue', 'wheelchair', 'stretcher', 'medical', 'medicine'],
-};
-const dist = (a: Unit, i: Incident) => Math.hypot(a.pos.lat - i.loc.lat, a.pos.lng - i.loc.lng);
-
-function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; now: number; act: (a: Record<string, unknown>) => void }) {
-  const f = inc.fields;
-  const reports = snap.reports.filter((r) => r.incidentId === inc.id);
-  const dups = snap.incidents.filter((i) => i.dupOf === inc.id);
-  const here = snap.dispatches.filter((d) => d.incidentId === inc.id);
-  const unitName = (id: string) => snap.units.find((u) => u.id === id)?.name ?? id;
-
-  // free units, best match for the needs first, then nearest
-  const fits = (u: Unit) => (SUITS[u.kind].some((n) => f.needs.includes(n)) ? 0 : 1);
-  const free = snap.units.filter((u) => u.status === 'idle').sort((a, b) => fits(a) - fits(b) || dist(a, inc) - dist(b, inc));
-  const [unitId, setUnitId] = useState('');
-  const pick = free.some((u) => u.id === unitId) ? unitId : free[0]?.id ?? '';
-
-  return (
-    <article className={`card p${inc.priority}`}>
-      <div className="row">
-        <span className={`badge p${inc.priority}`}>P{inc.priority}</span>
-        <h3>{f.landmark ?? 'GPS position'}</h3>
-        <small>{inc.loc.lat.toFixed(4)}, {inc.loc.lng.toFixed(4)}</small>
-        <span className="grow" />
-        <small>{ago(inc.createdAt, now)}</small>
-      </div>
-      <div className="chips">
-        {f.people != null && <span className="chip">{f.people} people</span>}
-        {f.families != null && <span className="chip">{f.families} families</span>}
-        {f.critical != null && <span className="chip u-critical">{f.critical} critical</span>}
-        <span className={`chip u-${f.urgency}`}>{f.urgency}</span>
-        {f.needs.map((n) => <span key={n} className="chip need">{needText(n, f.qty[n], 'en')}</span>)}
-        {f.blocked.map((b) => <span key={b} className="chip blk">Blocked: {b}</span>)}
-      </div>
-
-      <details className="orig">
-        <summary>Original reports ({reports.length})</summary>
-        <ul>{reports.map((r) => <ReportLine key={r.id} r={r} now={now} />)}</ul>
-      </details>
-
-      {dups.length > 0 && (
-        <div className="dups">
-          <div className="dups-h">Likely duplicates ({dups.length}) — confirm each merge</div>
-          {dups.map((d) => (
-            <div key={d.id} className="dup">
-              <ul>{snap.reports.filter((r) => r.incidentId === d.id).map((r) => <ReportLine key={r.id} r={r} now={now} />)}</ul>
-              <div className="dup-btns">
-                <button className="pbtn dark small" onClick={() => act({ type: 'merge', incidentId: d.id })}>Merge</button>
-                <button className="pbtn soft small" onClick={() => act({ type: 'separate', incidentId: d.id })}>Keep separate</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="row dispatch">
-        {here.map((d) => (
-          <span key={d.id} className={`status s-${d.status.replace(/ /g, '-')}`}>{unitName(d.unitId)}: {d.status}</span>
-        ))}
-        <span className="grow" />
-        {free.length > 0 ? (
-          <>
-            <select value={pick} onChange={(e) => setUnitId(e.target.value)} aria-label="Unit to dispatch">
-              {free.map((u) => <option key={u.id} value={u.id}>{u.name}{fits(u) === 0 ? ' (best match)' : ''}</option>)}
-            </select>
-            <button className="pbtn dark small" onClick={() => act({ type: 'dispatch', incidentId: inc.id, unitId: pick })}>Dispatch</button>
-          </>
-        ) : (
-          <small>All units busy</small>
-        )}
-        <button className="pbtn soft small" title="Close this incident" onClick={() => act({ type: 'resolve', incidentId: inc.id })}>Resolve</button>
-      </div>
-    </article>
-  );
-}
-
-// ---------- channel ----------
-
-const KIND_NAME: Record<Message['kind'], string> = { report: 'Report', talk: 'Talk', ack: 'Status', dispatch: 'Dispatch' };
-
-function Channel({ snap, now, act }: { snap: Snapshot; now: number; act: (a: Record<string, unknown>) => void }) {
-  const [text, setText] = useState('');
-  const [hearing, setHearing] = useState(false);
-  const session = useRef<Listening | null>(null);
-  const [canListen, setCanListen] = useState(false);
-  useEffect(() => setCanListen(sttSupported()), []);
-
-  const send = (t: string) => {
-    if (t.trim()) act({ type: 'broadcast', text: t.trim(), lang: 'en' });
-    setText('');
-  };
-  const holdStart = () => {
-    setHearing(true);
-    session.current = listen('en', { hold: true, onInterim: setText, onDone: (t) => { setHearing(false); send(t); } });
-  };
-
-  return (
-    <>
-      <div className="block-head" id="channel"><h2>Channel</h2><small>everything said in this operation · {snap.members.length} people</small></div>
-      <form className="say" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message all phones from Command…" aria-label="Message to all phones" />
-        {canListen && (
-          <button type="button" className={`pbtn small ${hearing ? 'dark' : 'soft'}`} onPointerDown={holdStart} onPointerUp={() => session.current?.stop()}>Hold to speak</button>
-        )}
-        <button className="pbtn dark small">Send</button>
-      </form>
-      <div className="feed">
-        {snap.messages.length === 0 && <p className="empty">Nothing said yet.</p>}
-        {[...snap.messages].reverse().map((m) => (
-          <div key={m.id} className={`msg r-${m.role}`}>
-            <span className={`k k-${m.kind}`}>{KIND_NAME[m.kind]}</span>
+        <section className="lp-sec" id="build" data-rv>
+          <div className="lp-build">
             <div>
-              <b>{m.from}</b> <small>{ago(m.at, now)}{m.simulated ? ' · simulated' : ''}</small>
-              <p>{m.text}</p>
-              {m.english && <p className="en">{m.english}</p>}
+              <p className="lp-plan-k">Voice AI for any operation</p>
+              <h2>Build your own OS</h2>
+              <p className="lp-build-sub">
+                Six apps are only the start. A warehouse, a hospital ward, a port, a farm: any team that talks on radios or phones
+                can have its own voice-powered OS. Describe your units and your reports, and VoiceOS handles the hearing, the
+                understanding and the approvals.
+              </p>
+              <ol className="lp-build-steps">
+                <li><b>Define it</b><span>Name your OS, its units and what a report looks like.</span></li>
+                <li><b>Feed it voice</b><span>Radios, calls, WhatsApp voice notes or your own app via the SDK.</span></li>
+                <li><b>Connect agents</b><span>Claude, ChatGPT, Gemini or Grok read it over MCP. People approve.</span></li>
+              </ol>
+              <a className="lp-pill dark lg" href="/login">Start building</a>
+            </div>
+            <div className="lp-build-code">
+              <div className="lp-build-bar"><i /><i /><i /><span>warehouse-os.ts</span></div>
+              <pre>{`import { VoiceOS } from '@voiceos/sdk';
+
+const vos = new VoiceOS({ apiKey: process.env.VOICEOS_KEY });
+
+// a forklift driver's radio call, from any channel
+await vos.report('WH01',
+  'Aisle 7, pallet fell, one worker hurt, need first aid', 'Forklift 3');
+
+// your dashboard, or your agent, reads it back structured
+const [top] = await vos.incidents('WH01');
+// { priority: 'P1', place: 'Aisle 7', needs: ['first aid'] }`}</pre>
             </div>
           </div>
-        ))}
-      </div>
-    </>
+        </section>
+
+        <section className="lp-sec" id="pricing" data-rv>
+          <h2>Build it yourself, or let us run it</h2>
+          <div className="lp-plans">
+            <div className="lp-plan">
+              <p className="lp-plan-k">Open source</p>
+              <h3>VoiceOS SDK</h3>
+              <p className="lp-price">Free <small>MIT licence</small></p>
+              <ul>
+                <li>@voiceos/sdk for TypeScript and JavaScript</li>
+                <li>The MCP server: list_apps, list_operations, get_incidents, file_report</li>
+                <li>Self-host the pipeline and the dashboards</li>
+                <li>Bring your own speech keys</li>
+              </ul>
+              <div className="lp-npm"><code>npm install @voiceos/sdk</code></div>
+              <a className="lp-pill lg" href="/login">Get an API key</a>
+            </div>
+            <div className="lp-plan pro">
+              <p className="lp-plan-k">Managed</p>
+              <h3>VoiceOS Cloud</h3>
+              <p className="lp-price">Buy once <small>hosted for you</small></p>
+              <ul>
+                <li>All six agent OS apps, hosted and kept up to date</li>
+                <li>Audio cleaning and Indian-language speech included</li>
+                <li>Connect Claude, ChatGPT, Gemini and Grok in minutes</li>
+                <li>Priority support from the team</li>
+              </ul>
+              <BuyButton />
+              <p className="lp-plan-note">Secure checkout by Dodo Payments.</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="lp-final" data-rv>
+          <h2>See it run in two minutes.</h2>
+          <p>No keys needed. Every dashboard plays a scripted scenario.</p>
+          <a className="lp-pill dark lg" href="/login">Get started free</a>
+        </section>
+      </main>
+
+      <Reveal />
+      <footer className="lp-foot"><span className="lp-foot-brand"><VoiceMark size={16} />VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
+    </div>
   );
 }

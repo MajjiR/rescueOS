@@ -15,3 +15,7 @@ PLAN.md
 
 # recorded demo footage
 demo-clips
+
+.venv/
+__pycache__/
+.vercel

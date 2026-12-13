@@ -1,0 +1,34 @@
+.au { min-height: 100dvh; display: grid; grid-template-columns: 1.1fr 1fr; background: #fff; color: var(--text); }
+.au h1, .au h2 { text-transform: none; margin: 0; color: var(--text); }
+.au-art { position: relative; margin: 12px; border-radius: 28px; overflow: hidden; padding: 32px 40px; display: flex; flex-direction: column;
+  background: radial-gradient(80% 70% at 30% 0%, rgba(244, 160, 100, .45), transparent 70%), radial-gradient(70% 70% at 90% 100%, rgba(120, 140, 245, .35), transparent 70%), #f6f4f2; }
+.au-logo { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+.au-logo:hover { text-decoration: none; }
+.au-stage { position: relative; flex: 1; min-height: 360px; display: grid; place-items: center; }
+.au-core { width: 128px; height: 128px; border-radius: 50%; display: grid; place-content: center; text-align: center; background: #1b1b1f; color: #fff; box-shadow: 0 0 0 14px rgba(255, 255, 255, .55), 0 0 0 30px rgba(255, 255, 255, .28), 0 24px 60px rgba(30, 30, 60, .25); }
+.au-core span { font-weight: 600; font-size: 16px; letter-spacing: -.02em; }
+.au-core small { font-size: 11px; color: rgba(255, 255, 255, .6); letter-spacing: .12em; }
+.au-orb { position: absolute; left: 50%; top: 50%; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, .9); box-shadow: 0 6px 20px rgba(20, 20, 40, .08); font-size: 14px; font-weight: 500; white-space: nowrap;
+  --a: calc(var(--i) * 60deg); transform: translate(-50%, -50%) rotate(var(--a)) translateY(-170px) rotate(calc(-1 * var(--a))); animation: au-float 6s ease-in-out infinite; animation-delay: calc(var(--i) * -1s); }
+.au-orb i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+@keyframes au-float { 50% { margin-top: -8px; } }
+.au-copy h2 { font-size: 30px; font-weight: 500; letter-spacing: -.03em; margin-bottom: 8px; }
+.au-copy p { color: var(--text2); max-width: 440px; margin: 0; line-height: 1.6; }
+
+.au-form { display: grid; place-items: center; padding: 40px 24px; }
+.au-box { width: 100%; max-width: 380px; display: grid; }
+.au-box h1 { font-size: 30px; font-weight: 550; letter-spacing: -.03em; }
+.au-sub { color: var(--mute); margin: 6px 0 32px; }
+.au-box label { font-size: 13.5px; font-weight: 500; margin-bottom: 8px; }
+.au-box input { height: 48px; border-radius: 12px; border: 1px solid var(--line2); padding: 0 16px; font: inherit; font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.au-box input:focus { border-color: #1b1b1f; box-shadow: 0 0 0 4px rgba(27, 27, 31, .08); }
+.au-box button { margin-top: 16px; height: 50px; border-radius: 999px; border: 0; background: #1b1b1f; color: #fff; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.au-box button:hover { background: #333339; }
+.au-box button:disabled { opacity: .6; cursor: wait; }
+.au-err { color: var(--p1); font-size: 13.5px; margin: 10px 0 0; }
+.au-note { margin: 16px 0 0; font-size: 13px; color: var(--text2); background: #f6f4f2; border-radius: 12px; padding: 10px 14px; }
+.au-legal { margin: 24px 0 0; font-size: 12px; color: var(--mute); line-height: 1.5; }
+
+@media (prefers-reduced-motion: reduce) { .au-orb { animation: none; } }
+@media (max-width: 900px) { .au { grid-template-columns: 1fr; } .au-art { min-height: 0; } .au-stage { min-height: 300px; } .au-orb { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-120px) rotate(calc(-1 * var(--a))); } }
+.au-core .vm { color: #fff; margin: 0 auto 6px; }
