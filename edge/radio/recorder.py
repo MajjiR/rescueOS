@@ -13,6 +13,7 @@ from .dsp import AUDIO_RATE, BLOCK_SEC, Blocks
 from .identity import find_tone
 
 ECHO_DB = 10.0
+SURE_BLOCKS = round(0.3 / BLOCK_SEC)
 
 
 class Recorder:
@@ -48,6 +49,11 @@ class Recorder:
     def so_far(self) -> np.ndarray:
         """The transmission up to now, for words on screen while somebody is talking."""
         return np.concatenate(self.audio[: len(self.audio) - self.quiet])
+
+    @property
+    def sure(self) -> bool:
+        """Long enough to be somebody talking, and to tell an echo from the real thing."""
+        return len(self.snr) >= SURE_BLOCKS and not self.is_echo()
 
     def compare(self, mine: Blocks, other: Blocks, other_id: str) -> None:
         """A handset close to the dongle also appears, weaker, on channels it is not using.

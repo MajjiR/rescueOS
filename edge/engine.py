@@ -253,11 +253,11 @@ class RadioEngine:
         info = {
             "id": recorder.channel.id,
             "snr": round(max(0.0, float(b.snr_db.mean())), 1),
-            "talking": bool(b.open.any()),
+            "talking": bool(b.open.any()) and recorder.sure,
             "seconds": round(recorder.seconds, 1),
         }
         if recorder.seconds:
-            info["echo"] = recorder.is_echo()
+            info["echo"], info["sure"] = recorder.is_echo(), recorder.sure
             if (offset := recorder.offset_hz()) is not None:
                 radio, _ = self.radios.find(recorder.channel.freq_hz, offset)
                 info["radio"] = radio.name if radio else "New handset"

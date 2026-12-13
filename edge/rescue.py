@@ -123,7 +123,7 @@ class Link:
         said = []
         for c in list(self.engine.heard):
             now = self._live.get(c.id, {})
-            talking = bool(now.get("seconds")) and not now.get("echo")
+            talking = bool(now.get("seconds")) and now.get("sure", True) and not now.get("echo")
             said.append({
                 "name": c.name, "freqMhz": c.freq_hz / 1e6, "talking": talking,
                 "radio": now.get("radio") if talking else None, "words": self._words.get(c.id) if talking else None,

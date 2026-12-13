@@ -48,13 +48,17 @@ class FirDecimator:
 
 
 class Squelch:
-    """Open while the channel is well above its own noise floor.
+    """Open while the channel is well above its own noise floor and somebody is transmitting.
+
+    An FM transmitter sends at a steady strength. Noise, and what a strong handset spills onto
+    other channels, jumps about: loud, but nobody talking there.
 
     The floor follows the channel: it drops quickly and rises slowly, so
     starting up while somebody is talking corrects itself when they stop.
     """
 
     WARMUP = 64  # blocks, about half a second
+    STEADY, STILL_STEADY = 0.35, 0.45  # spread of the strength within a block; noise is about 0.52
 
     def __init__(self, open_db: float) -> None:
         self.open_db = open_db
@@ -63,14 +67,14 @@ class Squelch:
         self.is_open = False
         self._warmup: list[float] = []
 
-    def update(self, power_db: float) -> bool:
+    def update(self, power_db: float, spread: float = 0.0) -> bool:
         if self.floor_db is None:
             self._warmup.append(power_db)
             if len(self._warmup) >= self.WARMUP:
                 self.floor_db = float(np.percentile(self._warmup, 20))
             return False
         above = power_db - self.floor_db
-        self.is_open = above >= (self.close_db if self.is_open else self.open_db)
+        self.is_open = (above >= self.close_db and spread < self.STILL_STEADY) if self.is_open else (above >= self.open_db and spread < self.STEADY)
         if above < 0:
             self.floor_db += 0.2 * above
         elif not self.is_open:
@@ -165,9 +169,11 @@ class ChannelReceiver:
     def process(self, z: np.ndarray, noise_db: np.ndarray | float = 0.0) -> Blocks:
         """`noise_db` is band_noise() of the same chunk. A handset close to the dongle lowers the
         noise of every channel while it talks; measured against it, the noise returning is no signal."""
-        power = 10.0 * np.log10(np.mean(np.abs(z.reshape(-1, BLOCK_MID)) ** 2, axis=1) + 1e-12)
+        strength = np.abs(z.reshape(-1, BLOCK_MID))
+        power = 10.0 * np.log10(np.mean(strength**2, axis=1) + 1e-12)
+        spread = strength.std(axis=1) / (strength.mean(axis=1) + 1e-9)
         level = power - noise_db
-        opens = [self.squelch.update(float(p)) for p in level]
+        opens = [self.squelch.update(float(p), float(s)) for p, s in zip(level, spread)]
         floor = self.squelch.floor_db
         snr = level - floor if floor is not None else np.zeros(len(power))
 
