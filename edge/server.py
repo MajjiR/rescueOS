@@ -1,0 +1,180 @@
+"""The dashboard, and the same data for other programs over HTTP.
+
+    GET  /api/state              everything, once
+    GET  /api/events             everything, live (Server-Sent Events, named as in engine.py)
+    GET  /api/presets            walkie-talkie presets
+    POST /api/settings           change channels, band, gain, vocabulary or stt; send only what changes
+    POST /api/radios             {"id", "name"} to name a handset, {"id", "forget": true} to remove it
+    POST /api/transcribe         {"id"} to try a clip again
+    GET  /clips/<id>.wav         audio; <id>.clean.wav is the cleaned version
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import queue
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from .engine import RadioEngine
+from .radio.channels import SAMPLE_RATES, Settings, load_presets
+
+WEB = Path(__file__).parent / "web"
+PAGES = {"/": "index.html", "/app.js": "app.js", "/app.css": "app.css"}
+EVENTS = ("status", "frame", "words", "clip", "radios", "settings")
+LOCAL = ("127.0.0.1", "localhost", "::1")
+
+
+class Dashboard:
+    def __init__(self, engine: RadioEngine, host: str = "127.0.0.1", port: int = 8730, save_to: Path | None = None) -> None:
+        """`save_to` keeps changes made in the dashboard for the next start."""
+        self.engine = engine
+        self.save_to = save_to
+        self.presets = load_presets()
+        self.viewers: set[queue.Queue] = set()
+        self.lock = threading.Lock()
+        for event in EVENTS:
+            engine.on(event, lambda data, event=event: self._send(event, data))
+        handler = type("Handler", (_Handler,), {"app": self, "local_only": host in LOCAL})
+        self.http = ThreadingHTTPServer((host, port), handler)
+        self.http.daemon_threads = True
+        self.url = f"http://{'127.0.0.1' if host in LOCAL else host}:{self.http.server_port}"
+
+    def start(self) -> None:
+        threading.Thread(target=self.http.serve_forever, name="dashboard", daemon=True).start()
+
+    def stop(self) -> None:
+        self.http.shutdown()
+        self.http.server_close()
+
+    def _send(self, event: str, data: dict) -> None:
+        message = f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
+        with self.lock:
+            viewers = list(self.viewers)
+        for q in viewers:
+            try:
+                q.put_nowait(message)
+            except queue.Full:
+                pass  # a stalled browser tab misses frames; it catches up from /api/state
+
+    def change(self, patch: dict) -> dict:
+        settings = Settings.from_dict({**self.engine.settings.to_dict(), **patch})
+        settings.tuning()  # raises if it cannot work, before anything changes
+        self.engine.configure(settings)
+        if self.save_to:
+            self.save_to.parent.mkdir(parents=True, exist_ok=True)
+            self.save_to.write_text(json.dumps(settings.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        self._send("settings", settings.to_dict())
+        return settings.to_dict()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    app: Dashboard
+    local_only: bool
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_) -> None:
+        pass
+
+    def _allowed(self) -> bool:
+        # stops another website from reaching this server through the visitor's browser
+        host = urlsplit(f"//{self.headers.get('Host', '')}").hostname
+        if self.local_only and host not in LOCAL:
+            self._json({"error": "open this on localhost"}, 403)
+            return False
+        return True
+
+    def _reply(self, body: bytes, kind: str, status: int = 200) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data, status: int = 200) -> None:
+        self._reply(json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
+
+    def do_GET(self) -> None:
+        if not self._allowed():
+            return
+        path = unquote(urlsplit(self.path).path)
+        if path in PAGES:
+            file = WEB / PAGES[path]
+            kind = mimetypes.types_map.get(file.suffix, "text/plain") if file.suffix != ".js" else "text/javascript"
+            self._reply(file.read_bytes(), f"{kind}; charset=utf-8")
+        elif path == "/api/state":
+            self._json(self.app.engine.state())
+        elif path == "/api/presets":
+            self._json({"presets": self.app.presets, "rates": SAMPLE_RATES})
+        elif path == "/api/events":
+            self._events()
+        elif path.startswith("/clips/") and path.endswith(".wav"):
+            root = self.app.engine.clips.resolve()
+            file = (root / path.removeprefix("/clips/")).resolve()
+            if file.is_relative_to(root) and file.is_file():
+                self._reply(file.read_bytes(), "audio/wav")
+            else:
+                self._json({"error": "no such clip"}, 404)
+        else:
+            self._json({"error": "not found"}, 404)
+
+    def _events(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        q: queue.Queue[bytes] = queue.Queue(maxsize=64)
+        with self.app.lock:
+            self.app.viewers.add(q)
+        try:
+            while True:
+                try:
+                    self.wfile.write(q.get(timeout=10))
+                except queue.Empty:
+                    self.wfile.write(b": still here\n\n")
+        except OSError:
+            pass  # the tab was closed
+        finally:
+            with self.app.lock:
+                self.app.viewers.discard(q)
+            self.close_connection = True
+
+    def do_POST(self) -> None:
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or int(length) > 200_000:
+            self.close_connection = True
+            return self._json({"error": "too large, or no Content-Length"}, 413)
+        raw = self.rfile.read(int(length))  # read even if refused, or the browser sees a broken connection
+        if not self._allowed():
+            return
+        # browsers may not send JSON to another site without asking first, so this blocks forged requests
+        if self.headers.get_content_type() != "application/json":
+            return self._json({"error": "send application/json"}, 415)
+        try:
+            body = json.loads(raw)
+            if not isinstance(body, dict):
+                raise ValueError("send a JSON object")
+            result = self._post(self.path, body)
+        except (TypeError, ValueError, KeyError) as exc:
+            return self._json({"error": str(exc)}, 400)
+        self._json(result if result is not None else {"error": "not found"}, 200 if result is not None else 404)
+
+    def _post(self, path: str, body: dict) -> dict | None:
+        engine = self.app.engine
+        if path == "/api/settings":
+            return self.app.change(body)
+        if path == "/api/radios":
+            radios = engine.radios
+            done = radios.forget(str(body["id"])) if body.get("forget") else radios.rename(str(body["id"]), str(body["name"]))
+            listed = {"radios": radios.as_list()}
+            self.app._send("radios", listed)
+            return listed if done else None
+        if path == "/api/transcribe":
+            clip = next((c for c in engine.recent if c["id"] == body["id"]), None)
+            return engine.transcribe(engine.clips / f"{clip['id']}.json") if clip and clip.get("cleanAudio") else None
+        return None

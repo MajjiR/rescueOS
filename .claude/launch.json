@@ -28,6 +28,27 @@
         "cd .next/standalone && PORT=3001 HOSTNAME=127.0.0.1 node server.js"
       ],
       "port": 3001
+    },
+    {
+      "name": "rescueos-ear",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "edge"
+      ],
+      "port": 8730
+    },
+    {
+      "name": "rescueos-ear-demo",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "edge",
+        "--demo",
+        "--port",
+        "8731"
+      ],
+      "port": 8731
     }
   ]
 }

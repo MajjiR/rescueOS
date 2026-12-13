@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RescueOS Ear</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>RescueOS <span>Ear</span></h1>
+  <span id="status" class="pill" role="status">Connecting</span>
+  <div class="grow"></div>
+  <label>Transcribe with
+    <select id="stt">
+      <option value="auto">Cloud, then this computer</option>
+      <option value="cloud">Cloud only</option>
+      <option value="local">This computer only</option>
+      <option value="off">Off</option>
+    </select>
+  </label>
+</header>
+<p id="notice" class="notice" hidden></p>
+
+<main>
+  <section class="band" aria-label="Frequency band">
+    <form id="controls">
+      <label>Walkie-talkie
+        <select id="preset"><option value="">My channels</option></select>
+      </label>
+      <label>Centre, MHz <input id="centre" type="number" step="0.0005" min="24" max="1766" inputmode="decimal"></label>
+      <label>Band width
+        <select id="rate"></select>
+      </label>
+      <label>Gain <output id="gainText"></output>
+        <input id="gain" type="range" min="0" max="50" step="0.1">
+      </label>
+      <button type="submit">Tune</button>
+      <button type="button" id="auto" class="quiet" title="Choose the band that fits all the channels">Fit to channels</button>
+    </form>
+    <div id="scope">
+      <canvas id="line" height="110" aria-label="Signal strength across the band"></canvas>
+      <div id="marks"></div>
+      <canvas id="fall" aria-label="Waterfall: signal strength over the last seconds, newest at the top"></canvas>
+      <div id="axis"></div>
+      <div id="tip" hidden></div>
+    </div>
+    <p class="hint">Click a signal to add it as a channel. Darker means stronger; the newest moment is at the top.</p>
+  </section>
+
+  <section class="facts" aria-label="Capacity">
+    <div><b id="listening">0</b><span>channels listening</span></div>
+    <div><b id="narrow">0</b><span>would fit in this band at 12.5 kHz</span></div>
+    <div><b id="wide">0</b><span>would fit at 25 kHz</span></div>
+    <div><b id="computer">–</b><span>this computer can handle, estimated</span></div>
+    <div><b id="load">–</b><span>of its time used now</span></div>
+  </section>
+
+  <div class="columns">
+    <section>
+      <h2>Channels</h2>
+      <div id="channels"></div>
+      <h2>Handsets</h2>
+      <p class="hint">Told apart by their exact frequency and tone, not by voice. A good guess, not proof. Give two entries the same name to join them.</p>
+      <div id="radios"></div>
+    </section>
+    <section>
+      <h2>What is being said</h2>
+      <div id="feed" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

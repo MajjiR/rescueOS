@@ -1,0 +1,91 @@
+/* Same look as the command centre: light, calm, colour kept for meaning. Green is only for talking. */
+:root {
+  --line: #ebebea; --line2: #dcdcda; --surface2: #f6f6f5;
+  --text: #171717; --text2: #3d3d3d; --mute: #6b6b6b;
+  --accent: #1d4ed8; --ok: #067647; --ok-weak: #ecfdf3; --ok-line: #75e0a7;
+  --warn: #93370d; --warn-weak: #fffaeb; --warn-line: #fedf89;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #fff; color: var(--text); font: 14px/1.5 'Inter Variable', Inter, 'Nirmala UI', 'Noto Sans Kannada', 'Noto Sans Telugu', system-ui, 'Segoe UI', sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+h1 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+h1 span { color: var(--accent); }
+h2 { margin: 22px 0 8px; font-size: 14px; }
+.grow { flex: 1; }
+.hint { margin: 6px 0; color: var(--mute); font-size: 12.5px; max-width: 70ch; }
+
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+main { max-width: 1440px; margin: 0 auto; padding: 16px 24px 48px; }
+.pill { border: 1px solid var(--line2); border-radius: 999px; padding: 1px 10px; font-size: 12.5px; font-weight: 600; color: var(--text2); }
+.pill.listening { background: var(--ok-weak); border-color: var(--ok-line); color: var(--ok); }
+.pill.problem { background: var(--warn-weak); border-color: var(--warn-line); color: var(--warn); }
+.notice { margin: 12px 24px 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-weak); border: 1px solid var(--warn-line); color: var(--warn); }
+
+label { color: var(--mute); font-size: 12.5px; }
+select, input[type=number], input[type=text] { border: 1px solid var(--line2); border-radius: 8px; padding: 6px 9px; background: #fff; color: var(--text); font-size: 14px; }
+button { border: 1px solid var(--accent); border-radius: 8px; padding: 6px 13px; background: var(--accent); color: #fff; font-weight: 500; cursor: pointer; white-space: nowrap; }
+button.quiet { background: #fff; border-color: var(--line2); color: var(--text2); }
+button.quiet:hover { background: var(--surface2); }
+button.link { border: 0; background: none; padding: 0 2px; color: var(--accent); font-size: 12.5px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#controls { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+#controls label { display: grid; gap: 3px; }
+#controls select { max-width: 300px; }
+#controls input[type=number] { width: 130px; font-family: var(--mono); }
+#gain { width: 150px; height: 34px; margin: 0; accent-color: var(--accent); }
+#gainText { color: var(--text); }
+#controls label:has(#gain) { grid-template-columns: auto 1fr; column-gap: 6px; }
+#gain { grid-column: 1 / -1; }
+
+#scope { position: relative; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; cursor: crosshair; }
+#scope canvas { display: block; width: 100%; }
+#line { height: 110px; }
+#fall { height: 240px; border-top: 1px solid var(--line); }
+#marks { position: absolute; inset: 0 0 24px; pointer-events: none; }
+.mark { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #a3a3a3; }
+.mark b { position: absolute; top: 4px; left: 3px; font-size: 11px; font-weight: 600; color: var(--text2); background: #ffffffd9; border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+.mark.low b { top: 22px; }
+.mark.talking { border-left: 2px solid var(--ok); }
+.mark.talking b { background: var(--ok); color: #fff; }
+#axis { position: relative; height: 24px; border-top: 1px solid var(--line); font: 11px/24px var(--mono); color: var(--mute); }
+#axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+#tip { position: absolute; top: 60px; padding: 3px 8px; border-radius: 6px; background: var(--text); color: #fff; font-size: 12px; pointer-events: none; white-space: nowrap; z-index: 2; }
+
+.facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 14px 0 4px; padding: 12px 0; border-block: 1px solid var(--line); }
+.facts div { display: flex; align-items: baseline; gap: 6px; }
+.facts b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.facts span { color: var(--mute); font-size: 12.5px; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+@media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); gap: 0; } main, header { padding-inline: 14px; } }
+
+#channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
+.channel { border: 1px solid var(--line2); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+.channel .top { display: flex; align-items: baseline; gap: 6px; }
+.channel strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel .freq { font: 12px var(--mono); color: var(--mute); }
+.channel .now { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 12.5px; color: var(--mute); }
+.channel .meter { height: 4px; margin-top: 7px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.channel .meter i { display: block; height: 100%; width: 0; background: #a3a3a3; }
+.channel.talking { background: var(--ok-weak); border-color: var(--ok); }
+.channel.talking .now { color: var(--ok); font-weight: 600; }
+.channel.talking .meter i { background: var(--ok); }
+.channel.out { background: var(--surface2); }
+
+.radio { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.radio input { width: 150px; }
+.radio small { flex: 1; min-width: 180px; color: var(--mute); font-size: 12.5px; }
+
+.clip { border-bottom: 1px solid var(--line); padding: 11px 0; }
+.clip .who { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; font-size: 12.5px; color: var(--mute); }
+.clip .who strong { color: var(--text); font-size: 14px; }
+.clip .said { margin: 2px 0 5px; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.clip .said.none { color: var(--mute); font-size: 14px; }
+.unsure { margin: 0 0 5px; font-size: 12.5px; color: var(--warn); }
+.clip .how { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12.5px; color: var(--mute); }
+.clip.live { border: 1px solid var(--ok); background: var(--ok-weak); border-radius: 10px; padding: 11px 13px; margin-bottom: 8px; }
+.clip.live .who strong { color: var(--ok); }
+.empty { color: var(--mute); }
