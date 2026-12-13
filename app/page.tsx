@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Metadata } from 'next';
 import { APPS } from '@/lib/os/apps';
+import BuyButton from './BuyButton';
 import './landing.css';
 
 export const dynamic = 'force-dynamic'; // so a demo video dropped into /public shows without a rebuild
@@ -54,10 +55,11 @@ export default function Landing() {
             <a href="#demo">Demo</a>
             <a href="#how">How it works</a>
             <a href="#platform">Platform</a>
+            <a href="#pricing">Pricing</a>
           </nav>
           <div className="lp-head-cta">
-            <a className="lp-pill dark" href="/rescue">Open RescueOS</a>
-            <a className="lp-pill" href="#apps">Explore apps</a>
+            <a className="lp-pill" href="/login">Sign in</a>
+            <a className="lp-pill dark" href="/login">Get started</a>
           </div>
         </div>
       </header>
@@ -113,10 +115,42 @@ export default function Landing() {
           <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
         </section>
 
+        <section className="lp-sec" id="pricing">
+          <h2>Build it yourself, or let us run it</h2>
+          <div className="lp-plans">
+            <div className="lp-plan">
+              <p className="lp-plan-k">Open source</p>
+              <h3>VoiceOS SDK</h3>
+              <p className="lp-price">Free <small>MIT licence</small></p>
+              <ul>
+                <li>@voiceos/sdk for TypeScript and JavaScript</li>
+                <li>The MCP server: list_apps, list_operations, get_incidents, file_report</li>
+                <li>Self-host the pipeline and the dashboards</li>
+                <li>Bring your own speech keys</li>
+              </ul>
+              <div className="lp-npm"><code>npm install @voiceos/sdk</code></div>
+              <a className="lp-pill lg" href="/login">Get an API key</a>
+            </div>
+            <div className="lp-plan pro">
+              <p className="lp-plan-k">Managed</p>
+              <h3>VoiceOS Cloud</h3>
+              <p className="lp-price">Buy once <small>hosted for you</small></p>
+              <ul>
+                <li>All six agent OS apps, hosted and kept up to date</li>
+                <li>Audio cleaning and Indian-language speech included</li>
+                <li>Connect Claude, ChatGPT, Gemini and Grok in minutes</li>
+                <li>Priority support from the team</li>
+              </ul>
+              <BuyButton />
+              <p className="lp-plan-note">Secure checkout by Dodo Payments.</p>
+            </div>
+          </div>
+        </section>
+
         <section className="lp-final">
           <h2>See it run in two minutes.</h2>
           <p>No keys needed. Every dashboard plays a scripted scenario.</p>
-          <a className="lp-pill dark lg" href="#apps">Pick an app</a>
+          <a className="lp-pill dark lg" href="/login">Get started free</a>
         </section>
       </main>
 

@@ -16,6 +16,7 @@
     "@radix-ui/react-scroll-area": "^1.4.3",
     "@radix-ui/react-slot": "^1.5.3",
     "@radix-ui/react-tabs": "^1.2.4",
+    "@voiceos/sdk": "file:packages/sdk",
     "clsx": "^2.1.1",
     "leaflet": "^1.9.4",
     "next": "^16.4.6",

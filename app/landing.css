@@ -57,7 +57,24 @@
 
 .lp-foot { max-width: 1160px; margin: 72px auto 0; padding: 24px 24px 40px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 13.5px; color: var(--mute); }
 
-@media (max-width: 900px) {
+.lp-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.lp-plan { border: 1px solid var(--line); border-radius: 24px; padding: 32px; display: flex; flex-direction: column; background: #fff; }
+.lp-plan.pro { background: radial-gradient(80% 90% at 100% 0%, rgba(244, 160, 100, .22), transparent 70%), radial-gradient(70% 80% at 0% 100%, rgba(120, 140, 245, .18), transparent 70%), #fff; border-color: var(--line2); }
+.lp-plan-k { margin: 0 0 6px; font-size: 13px; color: var(--mute); }
+.lp-plan h3 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.lp-price { font-size: 30px; font-weight: 500; letter-spacing: -.03em; margin: 12px 0 18px; }
+.lp-price small { font-size: 14px; color: var(--mute); letter-spacing: 0; margin-left: 6px; }
+.lp-plan ul { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 10px; font-size: 14.5px; color: var(--text2); }
+.lp-plan li { padding-left: 24px; position: relative; }
+.lp-plan li::before { content: '✓'; position: absolute; left: 0; color: var(--ok); font-weight: 600; }
+.lp-npm { margin: auto 0 14px; background: #17171b; color: #e8e8ea; border-radius: 12px; padding: 12px 16px; font-family: var(--mono); font-size: 13px; }
+.lp-plan .lp-pill { width: 100%; margin-top: auto; }
+.lp-plan.pro .lp-pill { border: 0; cursor: pointer; font-family: inherit; }
+.lp-plan.pro .lp-pill:disabled { opacity: .6; }
+.lp-plan-note, .lp-buy-msg { margin: 10px 0 0; font-size: 12.5px; color: var(--mute); text-align: center; }
+.lp-buy-msg { color: var(--warn); }
+
+@media (max-width: 900px) { .lp-plans { grid-template-columns: 1fr; }
   .lp-head nav { display: none; } .lp-head-in { grid-template-columns: 1fr auto; }
   .lp-apps, .lp-points { grid-template-columns: 1fr 1fr; } .lp-steps { grid-template-columns: 1fr 1fr; }
 }
@@ -66,3 +83,4 @@
   .lp-apps, .lp-points, .lp-steps { grid-template-columns: 1fr; }
   .lp-hero { padding: 64px 20px 72px; } .lp-sec { padding: 56px 20px 0; }
 }
+.lp-npm code { background: none; color: inherit; padding: 0; font: inherit; }
