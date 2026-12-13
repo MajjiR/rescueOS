@@ -8,6 +8,9 @@ First-principles design:
   suppressed while real 6-12.5 kHz analog walkie-talkie carriers stand out.
 - Captures a 3-sweep max-hold baseline so intermittent local interference is
   ignored, and flushes stale USB buffer samples after every PLL retune.
+
+Run from the repository root:  python -m edge.radio.scan
+Put the frequency it finds in edge/config/channels.yaml.
 """
 
 from __future__ import annotations
@@ -25,9 +28,7 @@ try:
 except ImportError as exc:
     print(
         f"Missing dependency: {exc}\n"
-        "Install requirements with:\n"
-        "  python -m pip install pyrtlsdr numpy\n"
-        "Also ensure 64-bit rtlsdr.dll and libusb-1.0.dll are in this folder or on PATH.",
+        "Run: pip install -r edge/requirements.txt",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -129,7 +130,7 @@ def main() -> None:
     parser.add_argument("--baseline-sweeps", type=int, default=3, help="Silent baseline sweeps (default: 3)")
     parser.add_argument("--max-sweeps", type=int, default=0, help="Stop after N sweeps (0 = run until duration/Ctrl+C)")
     parser.add_argument("--duration", type=float, default=0.0, help="Stop after S seconds (0 = unlimited)")
-    parser.add_argument("--log", type=str, default="logs/walkie_hits.log", help="Log file path")
+    parser.add_argument("--log", type=str, default=str(Path(__file__).parent.parent / "logs" / "walkie_hits.log"), help="Log file path")
     args = parser.parse_args()
 
     if args.start_mhz is not None and args.stop_mhz is not None:
