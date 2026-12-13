@@ -5,8 +5,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { dbOn, pool, ready } from './db';
 import { contextOf, hasOp, say, withOp } from './store';
-import { sarvamOn, speechToText, toEnglish, understand } from './sarvam';
-import type { Fields, Lang } from './types';
+import { mustCheck, understand } from './mind';
+import { englishOf, sarvamOn, speechToText } from './sarvam';
+import type { Fields, Lang, Reading } from './types';
 
 export type CleanReport = {
   duration_in_s: number;
@@ -20,7 +21,7 @@ export type CleanReport = {
   speech_found: boolean;
 };
 
-export type Stage = 'cleaning' | 'transcribing' | 'awaiting-text' | 'understanding' | 'done' | 'failed';
+export type Stage = 'cleaning' | 'transcribing' | 'awaiting-text' | 'understanding' | 'unclear' | 'done' | 'failed';
 
 export type Transmission = {
   id: string;
@@ -37,7 +38,8 @@ export type Transmission = {
   lang: Lang | null;
   fields: Fields | null;
   isReport: boolean | null;
-  understoodBy: 'sarvam' | 'rules' | null;
+  understoodBy: 'openai' | 'rules' | null;
+  reading?: Reading | null; // missing on recordings from before it was kept
   incidentId: string | null;
   outcome: 'resolved' | 'update' | null; // what it did to something already open
   error: string | null;
@@ -97,6 +99,17 @@ export async function listTransmissions(code: string): Promise<Transmission[]> {
   await ready();
   const r = await pool().query('select data from radio_tx where code = $1 order by at desc limit $2', [code, MAX_KEPT]);
   return r.rows.map((x) => x.data);
+}
+
+/** Remove every recording of an operation. */
+export async function clearTransmissions(code: string) {
+  if (dbOn()) {
+    await ready();
+    await pool().query('delete from radio_tx where code = $1', [code]);
+    return;
+  }
+  for (const t of mem.tx.get(code) ?? []) mem.audio.delete(t.id);
+  mem.tx.delete(code);
 }
 
 export async function findTransmission(code: string, id: string): Promise<Transmission | null> {
@@ -219,25 +232,31 @@ async function run(tx: Transmission, lang: Lang | null) {
 }
 
 /** Words are known (heard or typed): understand them and file the report. */
-export async function finish(tx: Transmission, text: string, lang: Lang) {
+export async function finish(tx: Transmission, text: string, lang: Lang, confirmed = false) {
   tx.stage = 'understanding';
   tx.transcript = text;
   tx.lang = lang;
   await save(tx);
-  const before = await withOp(tx.code, contextOf);
-  const u = await understand(text, before?.result);
+  // Sarvam turns other languages into English; OpenAI then reads both
+  const [before, english] = await Promise.all([withOp(tx.code, contextOf), englishOf(text)]);
+  tx.english = english;
+  const u = await understand(text, before?.result && { ...before.result, sender: `Radio (${tx.source})`, confirmed }, english);
   tx.fields = u.fields;
   tx.isReport = u.isReport;
   tx.understoodBy = u.source;
-  // judged by the letters: Marathi, Kannada and others arrive here too
-  if (/[^\u0000-\u024F\u2000-\u206F]/.test(text)) tx.english = await toEnglish(text).catch(() => null);
+  tx.reading = u.reading;
+  if (!confirmed && mustCheck(u)) {
+    // too unclear to act on: nothing is filed until somebody checks it, or it is said again
+    tx.stage = 'unclear';
+    return save(tx);
+  }
 
   const clientId = `radio-${tx.id}`;
   const at = Date.now();
   const done = await withOp(tx.code, (op): Pick<Transmission, 'incidentId' | 'outcome'> => {
     say(op, {
       clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
-      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english,
+      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english, changes: u.changes,
     });
     const filed = op.reports.find((r) => r.clientId === clientId)?.incidentId;
     if (filed) return { incidentId: filed, outcome: null };
@@ -249,25 +268,48 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   Object.assign(tx, done.result);
   tx.stage = 'done';
   await save(tx);
+  if (tx.incidentId) await saidAgain(tx);
+}
+
+const REPEAT_MS = 5 * 60_000;
+
+/** A clear message settles the unclear ones just before it on the same channel: that was them, said again. */
+async function saidAgain(tx: Transmission) {
+  const channel = (t: Transmission) => t.source.split(',')[0];
+  for (const t of await listTransmissions(tx.code)) {
+    if (t.stage !== 'unclear' || channel(t) !== channel(tx) || t.at > tx.at || tx.at - t.at > REPEAT_MS) continue;
+    t.stage = 'done';
+    await save(t);
+  }
+}
+
+/** The officer has checked an unclear message: the right words, or null to leave it. */
+export async function settle(code: string, id: string, text: string | null) {
+  const tx = await claim(code, id, 'unclear', text ? 'understanding' : 'done');
+  if (!tx) return null;
+  if (text) await finish(tx, text, 'en', true);
+  return tx;
+}
+
+/** Take a waiting recording, so two officers answering at once cannot file it twice. */
+async function claim(code: string, id: string, from: Stage, to: Stage): Promise<Transmission | null> {
+  if (dbOn()) {
+    await ready();
+    const r = await pool().query(`update radio_tx set data = jsonb_set(data, '{stage}', to_jsonb($4::text)) where code = $1 and id = $2 and data->>'stage' = $3 returning data`, [code, id, from, to]);
+    return r.rows[0]?.data ?? null;
+  }
+  const tx = await findTransmission(code, id);
+  if (tx?.stage !== from) return null;
+  tx.stage = to;
+  return tx;
 }
 
 /** The officer types what was said, when nothing transcribed it. */
 export async function typeTranscript(code: string, id: string, text: string) {
   if (!text.trim()) return null;
-  let tx: Transmission | null;
-  if (dbOn()) {
-    // claim it atomically, so two officers typing at once cannot file it twice
-    await ready();
-    const r = await pool().query(
-      `update radio_tx set data = jsonb_set(data, '{stage}', '"understanding"') where code = $1 and id = $2 and data->>'stage' = 'awaiting-text' returning data`,
-      [code, id]);
-    tx = r.rows[0]?.data ?? null;
-  } else {
-    tx = await findTransmission(code, id);
-    if (tx?.stage !== 'awaiting-text') tx = null;
-  }
+  const tx = await claim(code, id, 'awaiting-text', 'understanding');
   if (!tx) return null;
   tx.transcriptBy = 'typed';
-  await finish(tx, text.trim().slice(0, 1500), tx.lang ?? 'en');
+  await finish(tx, text.trim().slice(0, 1500), tx.lang ?? 'en', true);
   return tx;
 }

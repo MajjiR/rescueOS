@@ -1,3 +1,5 @@
+import type { Tag, Topic } from './tags';
+
 export type Lang = 'en' | 'hi' | 'te';
 
 export const NEEDS = [
@@ -12,6 +14,7 @@ export type FieldKey = 'landmark' | 'people' | 'needs' | 'blocked' | 'urgency';
 
 export type Fields = {
   landmark: string | null;
+  heardAs?: string; // the words, when the place is a guess because they only sounded like it
   people: number | null;
   families: number | null;
   critical: number | null; // how many are in a critical state
@@ -26,6 +29,39 @@ export type Fields = {
 /** What a message does: opens something, reports progress, closes it, or none of these. */
 export type Intent = 'report' | 'update' | 'resolved' | 'talk';
 
+/** How well a message was heard, and what kind it is. Without the AI there is only a tag. */
+export type Reading = {
+  tag: Tag;
+  topic: Topic | null;
+  confidence: 'high' | 'medium' | 'low' | null;
+  doubtful: { heard: string; maybe: string[] }[]; // words that were probably misheard, and what they could be
+  likely: string | null; // the whole message as it was most likely said
+  sayAgain: string | null; // what to ask back on the radio
+};
+
+/** What the AI says a message changes. The store checks each one before making it. */
+export type Changes = {
+  requests: { fields: Fields; sameAs: string | null }[]; // sameAs: the open incident it only repeats
+  progress: string[];
+  finished: { item: string; knownBy: 'place' | 'speaker' | 'guess' }[];
+  teams: { unitId: string; item: string; status: 'dispatched' | 'on the way' | 'reached' }[];
+};
+
+/** What the AI makes of the officer's own words. */
+export type Command = {
+  reply: string;
+  requests: Changes['requests'];
+  send: { unitId: string; item: string }[];
+  finish: string[];
+  reopen: string[];
+  heardFrom: string[];
+  alertAfterSec: number | null;
+  tellEveryone: string | null;
+};
+
+/** The AI's plan for the dashboard: how things stand, what to do next, which numbers to show. */
+export type Board = { key: string; situation: string; next: { item: string; unitId: string | null; why: string }[]; risks?: { what: string; item: string | null }[]; tiles: string[] }; // risks: what could happen
+
 /** Something that happened to an incident after it was reported. */
 export type Update = { at: number; from: string; text: string; english?: string | null; kind: 'update' | 'resolved' | 'reopened' };
 
@@ -36,7 +72,7 @@ export type LatLng = { lat: number; lng: number };
 export type Role = 'responder' | 'volunteer' | 'victim' | 'officer' | 'system';
 export type AckStatus = 'dispatched' | 'received' | 'on the way' | 'reached' | 'done';
 export type UnitKind = 'team' | 'boat' | 'ambulance' | 'airlift' | 'fire' | 'supply';
-export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic' | 'crowd' | 'medical' | 'mining' | 'police';
+export type ScenarioId = 'cyclone' | 'flood' | 'earthquake' | 'fire' | 'pandemic' | 'crowd' | 'medical' | 'mining' | 'police' | 'aviation' | 'oilrig' | 'industry';
 
 /** Everything said in an operation lands in the channel. */
 export type Message = {
@@ -85,6 +121,7 @@ export type Incident = {
   warning: boolean;
   updates: Update[];
   maybe: { from: string; text: string } | null; // may have been reported over; the officer decides
+  heardAt?: number; // the officer heard from the team some other way: the silence timer starts again
 };
 
 export type Unit = {
@@ -121,13 +158,16 @@ export type Snapshot = {
   center: LatLng;
   zoom: number;
   createdAt: number;
+  now: number; // the server's clock, which every time in here is measured by
+  quietAfterSec: number; // a team silent for longer than this raises an alert
+  board: (Board & { fresh: boolean }) | null; // fresh: nothing has changed since it was planned
   reports: Report[];
   incidents: Incident[];
   dispatches: Dispatch[];
   units: Unit[];
   messages: Message[];
   members: Member[];
-  places: { name: string; at: LatLng; state: 'blocked' | 'reported' | 'unchecked'; source: PlaceSource }[];
+  places: { name: string; at: LatLng; state: 'blocked' | 'reported' | 'unchecked'; source: PlaceSource; kind?: string }[];
   mapPlaces: 'none' | 'looking' | 'found' | 'empty' | 'failed'; // looking for places on OpenStreetMap
   counters: {
     critical: number;
@@ -146,7 +186,7 @@ export type Snapshot = {
   phoneUrls: string[];
 };
 
-export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone };
+export type OpSummary = { code: string; name: string; scenarioId: ScenarioId; createdAt: number; incidents: number; reports: number; simulated: boolean; zone: Zone; pinned: boolean };
 
 /** What a phone posts when someone speaks. */
 export type SayInput = {
@@ -163,4 +203,5 @@ export type SayInput = {
   intent?: Intent; // how the server read it; phones leave it out
   itemId?: string | null; // the open incident it is about
   english?: string | null;
+  changes?: Changes; // everything the AI read in it; used instead of the rules
 };

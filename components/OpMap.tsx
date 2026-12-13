@@ -24,14 +24,20 @@ function incidentTip(i: Incident, snap: Snapshot) {
   return `<b>${esc(i.title)}</b><br>P${i.priority} · ${esc(placeName(i))}${counts ? `<br>${counts}` : ''}${needs ? `<br><b>Needs:</b> ${esc(needs)}` : ''}${said}<br><small>${i.located ? `${i.loc.lat.toFixed(4)}, ${i.loc.lng.toFixed(4)} · ` : ''}${i.reportIds.length} report${i.reportIds.length > 1 ? 's' : ''}</small>`;
 }
 
-/** `onPick`: when set, the next click on the map reports its position (used to move the zone). */
-export default function OpMap({ snap, onPick, draft }: { snap: Snapshot; onPick?: (p: LatLng) => void; draft?: LatLng[] }) {
+/** A place to point at. `key` changes each time it should be pointed at again. */
+export type Spot = { at: LatLng; name: string; key: number; guess?: boolean };
+
+/** `onPick`: when set, the next click on the map reports its position (used to move the zone).
+ *  `spot`: fly there and ring it; without one the whole zone is shown. */
+export default function OpMap({ snap, onPick, draft, spot }: { snap: Snapshot; onPick?: (p: LatLng) => void; draft?: LatLng[]; spot?: Spot | null }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const layer = useRef<any>(null);
   const leaflet = useRef<any>(null);
   const zone = useRef<any>(null);
   const fitted = useRef('');
+  const shown = useRef<any>(null); // the outline of the zone
+  const ring = useRef<any>(null);
   const pick = useRef(onPick);
   useEffect(() => {
     pick.current = onPick;
@@ -77,6 +83,7 @@ export default function OpMap({ snap, onPick, draft }: { snap: Snapshot; onPick?
     const shape = snap.zone.polygon
       ? L.polygon(snap.zone.polygon.map((p) => [p.lat, p.lng]), style).addTo(zone.current)
       : L.circle([snap.zone.center.lat, snap.zone.center.lng], { ...style, radius: snap.zone.radius }).addTo(zone.current);
+    shown.current = shape;
     // show the whole zone whenever it is new or has changed
     const sig = JSON.stringify(snap.zone);
     if (fitted.current !== sig) {
@@ -90,6 +97,24 @@ export default function OpMap({ snap, onPick, draft }: { snap: Snapshot; onPick?
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(snap.zone), JSON.stringify(draft ?? null), ready]);
+
+  // somebody named a place: go there and ring it
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const L = leaflet.current, m = map.current;
+    ring.current?.remove();
+    ring.current = null;
+    if (!spot) {
+      if (shown.current) m.fitBounds(shown.current.getBounds(), { padding: [18, 18] });
+      return;
+    }
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    m.flyTo([spot.at.lat, spot.at.lng], Math.max(m.getZoom(), 18), { animate: !still, duration: 0.9 });
+    ring.current = L.marker([spot.at.lat, spot.at.lng], { icon: L.divIcon({ html: '<i></i>', className: 'mk-ring', iconSize: [64, 64], iconAnchor: [32, 32] }), interactive: false, zIndexOffset: -100 })
+      .bindTooltip(esc(spot.name) + (spot.guess ? ' <i>position not known, approximate</i>' : ''), { permanent: true, direction: 'top', offset: [0, -30], className: 'spot-label' })
+      .addTo(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot?.key, ready]);
 
   // redraw markers only when something on the map has changed
   useEffect(() => {
@@ -112,7 +137,7 @@ export default function OpMap({ snap, onPick, draft }: { snap: Snapshot; onPick?
       const guess = p.source === 'heard';
       const open = busy.get(p.name);
       L.marker([p.at.lat, p.at.lng], { icon: icon(p.state === 'blocked' ? '✕' : '', `place ${p.state}${guess ? ' guess' : ''}${open ? ` busy p${open}` : ''}`, p.state === 'blocked' ? 20 : guess || open ? 16 : 10), interactive: true, zIndexOffset: -500 })
-        .bindTooltip(esc(p.name) + (guess ? ' <i>approximate</i>' : ''), { permanent: p.source !== 'map' || !!open, direction: 'bottom', className: `place-label ${p.state}`, offset: [0, 4] })
+        .bindTooltip(esc(p.name) + (p.kind ? ` <small>${esc(p.kind)}</small>` : '') + (guess ? ' <i>approximate</i>' : ''), { permanent: p.source !== 'map' || !!open, direction: 'bottom', className: `place-label ${p.state}`, offset: [0, 4] })
         .addTo(g);
     }
 
@@ -133,7 +158,7 @@ export default function OpMap({ snap, onPick, draft }: { snap: Snapshot; onPick?
     for (const i of snap.incidents) {
       if (i.dupOf) continue;
       const resolved = i.status === 'resolved';
-      L.marker([i.loc.lat, i.loc.lng], { icon: icon(resolved ? '✓' : `P${i.priority}`, resolved ? 'inc done' : `inc p${i.priority}`, resolved ? 22 : 30), zIndexOffset: resolved ? 0 : 500 - i.priority * 50 })
+      L.marker([i.loc.lat, i.loc.lng], { icon: icon(resolved ? '✓' : `P${i.priority}${i.reportIds.length > 1 ? `<b class="times">×${i.reportIds.length}</b>` : ''}`, resolved ? 'inc done' : `inc p${i.priority}`, resolved ? 22 : 30), zIndexOffset: resolved ? 0 : 500 - i.priority * 50 })
         .bindTooltip(incidentTip(i, snap), { direction: 'top', offset: [0, -12], className: 'inc-tip' })
         .addTo(g);
     }

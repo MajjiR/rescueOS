@@ -10,6 +10,7 @@
 
 client.py wraps this for Python. From another computer every request needs the access key,
 as "Authorization: Bearer <key>". A browser opens /?key=<key> once and is then remembered.
+On this computer, the pages of the command centre it is connected to may use it as well.
 """
 
 from __future__ import annotations
@@ -30,6 +31,18 @@ WEB = Path(__file__).parent / "web"
 PAGES = {"/": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/inter.woff2": "inter.woff2"}
 EVENTS = ("status", "frame", "words", "clip", "radios", "settings", "rescue")
 LOCAL = ("127.0.0.1", "localhost", "::1")
+
+
+def _same_site(a: str, b: str) -> bool:
+    """Same scheme, host and port. This computer has several names."""
+    def site(url: str) -> tuple:
+        u = urlsplit(url)
+        return u.scheme, "localhost" if u.hostname in LOCAL else u.hostname, u.port or {"http": 80, "https": 443}.get(u.scheme)
+
+    try:
+        return bool(b) and site(a) == site(b)
+    except ValueError:  # a port that is not a number
+        return False
 
 
 class Dashboard:
@@ -101,6 +114,21 @@ class _Handler(BaseHTTPRequestHandler):
         self._json({"error": "an access key is needed; the listener shows it when it starts"}, 401)
         return False
 
+    def _site_headers(self) -> None:
+        """Lets the pages of the connected command centre read the answer, and no other website."""
+        origin = self.headers.get("Origin", "")
+        if origin and _same_site(origin, self.app.engine.settings.rescue_url):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Vary", "Origin")
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self._site_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _signing_in(self) -> bool:
         """/?key=... remembers the key in a cookie and takes it out of the address bar."""
         url = urlsplit(self.path)
@@ -119,6 +147,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self._site_headers()
         self.end_headers()
         self.wfile.write(body)
 
@@ -153,6 +182,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
+        self._site_headers()
         self.send_header("Connection", "close")
         self.end_headers()
         q: queue.Queue[bytes] = queue.Queue(maxsize=64)

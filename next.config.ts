@@ -12,6 +12,8 @@ const config: NextConfig = {
   output: 'standalone', // small self-contained server for Docker
   allowedDevOrigins: ["127.0.0.1", ...lanIps],
   devIndicators: false,
+  // the demo runs the same engine in the visitor's browser, where these do not exist
+  turbopack: { resolveAlias: Object.fromEntries(['pg', 'os', 'node:fs', 'node:path'].map((m) => [m, { browser: './lib/demo/none.ts' }])) },
   // the RDS certificate is read at runtime, so ship it with every server route
   outputFileTracingIncludes: { '/**': ['./lib/rds-ca.pem'] },
   async rewrites() {

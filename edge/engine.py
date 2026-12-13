@@ -39,7 +39,7 @@ from .audio.clean import clean
 from .clips import DEFAULT_DIR, read_meta, read_wav, recent, write_meta
 from .pipeline import clean_file
 from .radio.channels import Channel, Settings, capacity
-from .radio.dsp import AUDIO_RATE, CHUNK_SEC, ChannelBank, ChannelReceiver, power_spectrum
+from .radio.dsp import AUDIO_RATE, CHUNK_SEC, ChannelBank, ChannelReceiver, band_noise, power_spectrum
 from .radio.identity import Radios
 from .radio.recorder import Recorder
 from .radio.source import RtlSource, SourceError
@@ -205,9 +205,10 @@ class RadioEngine:
                 t0 = time.perf_counter()
                 now = datetime.now().astimezone()
                 spectrum = power_spectrum(iq, SPECTRUM_BINS)
+                noise = band_noise(iq)
                 wide = bank.process(iq)
                 t1 = time.perf_counter()
-                blocks = [receiver.process(z) for receiver, z in zip(receivers, wide)]
+                blocks = [receiver.process(z, noise) for receiver, z in zip(receivers, wide)]
                 talking = [i for i, b in enumerate(blocks) if b.open.any()]
                 for i in talking:
                     for j in talking:
@@ -252,11 +253,11 @@ class RadioEngine:
         info = {
             "id": recorder.channel.id,
             "snr": round(max(0.0, float(b.snr_db.mean())), 1),
-            "talking": bool(b.open.any()),
+            "talking": bool(b.open.any()) and recorder.sure,
             "seconds": round(recorder.seconds, 1),
         }
         if recorder.seconds:
-            info["echo"] = recorder.is_echo()
+            info["echo"], info["sure"] = recorder.is_echo(), recorder.sure
             if (offset := recorder.offset_hz()) is not None:
                 radio, _ = self.radios.find(recorder.channel.freq_hz, offset)
                 info["radio"] = radio.name if radio else "New handset"

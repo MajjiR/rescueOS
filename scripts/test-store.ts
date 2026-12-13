@@ -72,7 +72,7 @@ for (const s of SCENARIOS) {
   eq(`${s.id} unit ids`, sn.units.map((u) => u.id), s.units.map((_, i) => `U${i + 1}`));
   eq(`${s.id} units all idle`, sn.units.every((u) => u.status === 'idle'), true);
   eq(`${s.id} units at base`, sn.units.map((u) => u.pos), s.units.map((u) => at(u.at[0], u.at[1])));
-  eq(`${s.id} zone`, sn.zone, { center: at(s.center[0], s.center[1]), radius: s.id === 'fire' ? 800 : s.id === 'crowd' ? 500 : 2500 });
+  eq(`${s.id} zone`, sn.zone, { center: at(s.center[0], s.center[1]), radius: s.radius ?? (s.id === 'fire' ? 800 : s.id === 'crowd' ? 500 : 2500) });
   eq(`${s.id} is not simulated`, [sn.hasScript, sn.sim], [s.script.length > 0, null]);
   eq(`${s.id} starts empty`, [sn.reports.length, sn.incidents.length, sn.dispatches.length, sn.messages.length], [0, 0, 0, 0]);
   eq(`${s.id} places all unchecked`, sn.counters.unchecked, s.places.length);

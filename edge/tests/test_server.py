@@ -56,6 +56,20 @@ def test_other_websites_cannot_use_it(app):
     assert call(app, "/api/settings", {"gain_db": 1}, **{"Content-Type": "text/plain"})[0] == 415
 
 
+def test_only_the_connected_command_centre_may_read_it(app):
+    def allowed(origin):
+        request = urllib.request.Request(app.url + "/api/settings", method="OPTIONS", headers={"Origin": origin})
+        with urllib.request.urlopen(request, timeout=5) as r:
+            return r.headers["Access-Control-Allow-Origin"]
+
+    assert allowed("http://localhost:3000") is None  # not connected to anything yet
+    call(app, "/api/settings", {"rescue_url": "http://localhost:3000", "rescue_code": "AB12"})
+    assert allowed("http://localhost:3000") == "http://localhost:3000"
+    assert allowed("http://127.0.0.1:3000") == "http://127.0.0.1:3000"
+    for other in ("http://localhost:4000", "https://localhost:3000", "http://localhost.evil.example:3000", "null", "http://x:y"):
+        assert allowed(other) is None
+
+
 def test_other_computers_need_the_key(app):
     app.key = "secret"
     elsewhere = {"Host": "192.168.1.20:8730"}

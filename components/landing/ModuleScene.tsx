@@ -5,12 +5,12 @@ import { Dongle } from './Dongle';
 import { Walkie } from './Peeps';
 
 const RADIOS = [
-  { x: 9, y: 16, ch: 'CH 1', who: 'Rescue boat 2', said: 'Six people on a roof, Singh Nagar' },
-  { x: 10, y: 52, ch: 'CH 3', who: 'Fire crew A', said: 'Need a water tanker at gate 4' },
-  { x: 13, y: 84, ch: 'CH 5', who: 'Rig deck', said: 'Gas reading high near pump 2' },
-  { x: 87, y: 14, ch: 'CH 7', who: 'Medic team', said: 'Two critical, need stretchers' },
-  { x: 90, y: 50, ch: 'CH 9', who: 'Crowd control', said: 'Gate B crowded, open gate C' },
-  { x: 84, y: 84, ch: 'CH 12', who: 'Security', said: 'Lost child at the east stand' },
+  { x: 10, y: 15, ch: 'CH 1', who: 'Rescue boat 2', said: 'Six people on a roof, Singh Nagar' },
+  { x: 10, y: 44, ch: 'CH 3', who: 'Fire crew A', said: 'Need a water tanker at gate 4' },
+  { x: 10, y: 73, ch: 'CH 5', who: 'Rig deck', said: 'Gas reading high near pump 2' },
+  { x: 90, y: 15, ch: 'CH 7', who: 'Medic team', said: 'Two critical, need stretchers' },
+  { x: 90, y: 44, ch: 'CH 9', who: 'Crowd control', said: 'Gate B crowded, open gate C' },
+  { x: 90, y: 73, ch: 'CH 12', who: 'Security', said: 'Lost child at the east stand' },
 ];
 
 export default function ModuleScene() {
@@ -27,7 +27,7 @@ export default function ModuleScene() {
     <div className="ms">
       <svg className="ms-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {RADIOS.map((p, i) => (
-          <line key={i} x1={p.x} y1={p.y} x2="50" y2="54" className={i === on ? 'on' : ''} />
+          <line key={i} x1={p.x} y1={p.y} x2="50" y2="46" className={i === on ? 'on' : ''} />
         ))}
       </svg>
       <div className="ms-rings" aria-hidden="true"><i /><i /><i /></div>

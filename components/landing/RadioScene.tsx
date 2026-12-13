@@ -144,7 +144,7 @@ export default function RadioScene() {
         {/* officer + screen */}
         <div className="rs2-desk">
           <div className={`rs2-card ${step >= 1 ? 'in' : ''} ${step === 4 ? 'rs2-ok' : ''}`} key={n}>
-            <div className="rs2-win"><i /><i /><i /><span>RescueOS · Needs approval</span></div>
+            <div className="rs2-win"><i /><i /><i /><span>VoiceLink OS · Needs approval</span></div>
             <div className="rs2-card-h"><span>From {c.name} · {c.lang} · just now</span><em>{c.tags[0]}</em></div>
             <b>{c.title}</b>
             <div className="rs2-tags">{c.tags.slice(1).map((t) => <span key={t}>{t}</span>)}</div>

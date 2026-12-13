@@ -2,6 +2,7 @@
 // Radio tab: every walkie-talkie recording, newest first. Each shows what was
 // said and what was understood; the audio, cleaning figures and pipeline steps
 // are one click away.
+import { Tags, Words } from '@/components/Heard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { needText } from '@/lib/phrases';
 import { GlassBadge, type GlassBadgeTone } from '@/components/glassyui/glass-badge';
@@ -122,6 +123,7 @@ function Tx({ t, code, reload }: { t: Transmission; code: string; reload: () => 
   const status =
     t.stage === 'failed' ? { cls: 'bad', label: 'Failed' }
     : t.stage === 'awaiting-text' ? { cls: 'warn', label: 'Needs words' }
+    : t.stage === 'unclear' ? { cls: 'warn', label: 'Not clear' }
     : working ? { cls: 'live', label: STEPS[p.done] ?? 'Working' }
     : t.outcome === 'resolved' ? { cls: 'good', label: 'Resolved it' }
     : t.outcome === 'update' ? { cls: 'mute', label: 'Update' }
@@ -138,7 +140,7 @@ function Tx({ t, code, reload }: { t: Transmission; code: string; reload: () => 
       </header>
 
       {t.transcript ? (
-        <p className="rx-words">“{t.transcript}”</p>
+        <p className="rx-words">“<Words t={t} />”</p>
       ) : t.stage === 'awaiting-text' ? (
         <form className="rx-type" onSubmit={(e) => { e.preventDefault(); if (text.trim()) submit(); }}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Listen, then type what was said" aria-label="What was said" />
@@ -150,7 +152,8 @@ function Tx({ t, code, reload }: { t: Transmission; code: string; reload: () => 
 
       {t.english && <p className="rx-en">{t.english}</p>}
 
-      {f && t.isReport && (
+      <Tags t={t} />
+      {f && t.isReport && t.stage === 'done' && (
         <div className="rx-chips">
           {f.landmark && <span className="chip">{f.landmark}</span>}
           {f.people != null && <span className="chip">{f.people} people</span>}
@@ -159,7 +162,7 @@ function Tx({ t, code, reload }: { t: Transmission; code: string; reload: () => 
           <span className={`chip u-${f.urgency}`}>{f.urgency}</span>
         </div>
       )}
-      {f && t.isReport && <p className="rx-check">Read by {t.understoodBy === 'sarvam' ? 'Sarvam' : 'keyword rules'}. Check before dispatching.</p>}
+      {f && t.isReport && t.stage === 'done' && <p className="rx-check">Read by {t.understoodBy === 'openai' ? 'OpenAI' : 'keyword rules'}. Check before dispatching.</p>}
       {t.error && <p className="rx-err">{t.error}</p>}
 
       <details className="rx-more">

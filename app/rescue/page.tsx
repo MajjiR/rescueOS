@@ -1,19 +1,29 @@
 'use client';
 // Command centre: start an operation, then watch and direct it.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Actions from '@/components/Actions';
 import AskBox from '@/components/AskBox';
-import OpMap, { UNIT_ICON } from '@/components/OpMap';
+import { Unclear } from '@/components/Heard';
+import LivePanel, { useRadioFeed } from '@/components/LivePanel';
+import OpReport from '@/components/OpReport';
+import QuietAlerts from '@/components/QuietAlerts';
+import OpMap, { UNIT_ICON, type Spot } from '@/components/OpMap';
 import RadioFeed from '@/components/RadioFeed';
+import Widgets from '@/components/Widgets';
 import ZonePicker from '@/components/ZonePicker';
+import { tiles } from '@/lib/board';
 import { briefing, inProgress } from '@/lib/briefing';
 import { useOp, useVoiceStatus } from '@/lib/client';
+import { inDemo } from '@/lib/demo/mode';
 import { placeName } from '@/lib/place';
 import { needText } from '@/lib/phrases';
 import { SCENARIOS } from '@/lib/scenarios';
+import { clock, watched, type Watch } from '@/lib/watch';
+import { WIDGETS } from '@/lib/widgets';
 import { listen, sttSupported, type Listening } from '@/lib/speech';
 import type { Incident, LatLng, Message, Need, OpSummary, Report, ScenarioId, Snapshot, Unit, UnitKind } from '@/lib/types';
 
-const SCENARIO_TAG: Record<ScenarioId, string> = { cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic', crowd: 'Event', medical: 'Medical', mining: 'Mining', police: 'Police' };
+const SCENARIO_TAG: Record<ScenarioId, string> = { cyclone: 'Cyclone', flood: 'Flood', earthquake: 'Earthquake', fire: 'Fire', pandemic: 'Pandemic', crowd: 'Event', medical: 'Medical', mining: 'Mining', police: 'Police', aviation: 'Air base', oilrig: 'Oil rig', industry: 'Industry' };
 const UNIT_KIND: Record<UnitKind, string> = { team: 'Team', boat: 'Boat', ambulance: 'Ambulance', airlift: 'Helicopter', fire: 'Fire engine', supply: 'Supplies' };
 
 const ago = (t: number, now: number) => {
@@ -35,6 +45,7 @@ const ICONS = {
   phone: 'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5h.01',
   plus: 'M12 5v14M5 12h14',
+  pin: 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5zM12 13v7.5',
   arrow: 'M12 19V5M6 11l6-6 6 6',
 } as const;
 
@@ -49,12 +60,16 @@ function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) 
 // ---------- shell ----------
 
 type View = 'home' | 'zone';
+const here = () => (inDemo() ? '/demo' : '/rescue'); // the same dashboard is the public demo
 
 export default function CommandCentre() {
   const [code, setCode] = useState<string | null>(null);
   const [view, setView] = useState<View>('home');
   const [zoneName, setZoneName] = useState('');
   const voice = useVoiceStatus();
+  const [phones, setPhones] = useState(false); // phones are extra: everything about them shows only when added
+  useEffect(() => { try { setPhones(localStorage.getItem('voicelink-phones') === '1'); } catch { /* stays off */ } }, []);
+  const togglePhones = () => { try { localStorage.setItem('voicelink-phones', phones ? '0' : '1'); } catch { /* for this visit only */ } setPhones(!phones); };
   const [notice, setNotice] = useState(true); // the no-key popup, shown once per visit
 
   useEffect(() => {
@@ -64,13 +79,13 @@ export default function CommandCentre() {
   const open = (next: string | null) => {
     setCode(next);
     setView('home');
-    window.history.replaceState(null, '', next ? `/rescue?op=${next}` : '/rescue');
+    window.history.replaceState(null, '', next ? `${here()}?op=${next}` : here());
     window.scrollTo(0, 0);
   };
   const go = (v: View, anchor?: string) => {
     setCode(null);
     setView(v);
-    window.history.replaceState(null, '', '/rescue');
+    window.history.replaceState(null, '', here());
     setTimeout(() => (anchor ? document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' }) : window.scrollTo(0, 0)), 60);
   };
 
@@ -85,18 +100,18 @@ export default function CommandCentre() {
           <button title="Operations" className={`sb-item ${!code && view === 'home' ? 'on' : ''}`} onClick={() => go('home')}><Icon name="home" />Operations</button>
 
           <div className="sb-sec">Start</div>
-          <button title="Create a zone" className={`sb-item ${!code && view === 'zone' ? 'on' : ''}`} onClick={() => go('zone')}><Icon name="zone" />Create a zone</button>
-          <button title="Scenario simulations" className="sb-item" onClick={() => go('home', 'scenarios')}><Icon name="play" />Scenario simulations</button>
+          {!inDemo() && <button title="Create a zone" className={`sb-item ${!code && view === 'zone' ? 'on' : ''}`} onClick={() => go('zone')}><Icon name="zone" />Create a zone</button>}
+          <button title="Templates" className="sb-item" onClick={() => go('home', 'scenarios')}><Icon name="play" />Templates</button>
 
-          <div className="sb-sec">Field</div>
+          {phones && <><div className="sb-sec">Field</div>
           <a title="Responder phone" className="sb-item" href={code ? `/m?code=${code}` : '/m'} target="_blank"><Icon name="phone" />Responder phone</a>
-          <a title="Resident phone" className="sb-item" href={code ? `/m?code=${code}&role=victim` : '/m?role=victim'} target="_blank"><Icon name="phone" />Resident phone <span className="pill green">Help</span></a>
+          <a title="Resident phone" className="sb-item" href={code ? `/m?code=${code}&role=victim` : '/m?role=victim'} target="_blank"><Icon name="phone" />Resident phone <span className="pill green">Help</span></a></>}
 
           <div className="sb-sec">More</div>
           <button title="How it works" className="sb-item" onClick={() => go('home', 'how')}><Icon name="info" />How it works</button>
         </nav>
         {voice !== null && (
-          <p className={`sb-status ${voice ? 'on' : ''}`} title={voice ? 'Speech, translation and understanding are on' : 'No speech key set: using the phone\'s own recognition'}>
+          <p className={`sb-status ${voice ? 'on' : ''}`} title={voice ? 'Speech and translation are on' : 'No speech key set: using the phone\'s own recognition'}>
             <i />{voice ? 'Voice AI on' : 'Basic voice mode'}
           </p>
         )}
@@ -109,13 +124,13 @@ export default function CommandCentre() {
             <h2>No API key found</h2>
             <p>
               VoiceLink OS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
-              understanding uses built-in keyword rules.
+              understanding uses OpenAI when it is set up, or built-in keyword rules.
             </p>
             <p>
               The quickest way to see it work is to <b>play a simulation</b>: a scripted operation with reports in three
               languages, duplicates, dispatch and a live map.
             </p>
-            <p className="modal-small">To switch on Sarvam AI, put SARVAM_API_KEY in a .env file (see .env.example) and restart.</p>
+            <p className="modal-small">To switch everything on, put SARVAM_API_KEY and OPENAI_API_KEY in a .env file (see .env.example) and restart.</p>
             <div className="row">
               <button className="pbtn dark" onClick={() => { setNotice(false); go('home', 'scenarios'); }}>Play a simulation</button>
               <button className="pbtn soft" onClick={() => setNotice(false)}>Continue</button>
@@ -125,11 +140,11 @@ export default function CommandCentre() {
       )}
       <div className={`main${code ? ' ctl-main' : ''}`}>
         {code ? (
-          <Operation code={code} leave={() => open(null)} />
+          <Operation code={code} leave={() => open(null)} phones={phones} togglePhones={togglePhones} />
         ) : view === 'zone' ? (
           <NewZone initialName={zoneName} open={open} back={() => go('home')} />
         ) : (
-          <Landing open={open} newZone={(name) => { setZoneName(name); go('zone'); }} />
+          <Landing phones={phones} togglePhones={togglePhones} open={open} newZone={(name) => { setZoneName(name); go('zone'); }} />
         )}
       </div>
     </div>
@@ -143,10 +158,18 @@ async function startOp(body: Record<string, unknown>): Promise<string | null> {
   return (await res.json().catch(() => null))?.code ?? null;
 }
 
-function Landing({ open, newZone }: { open: (code: string) => void; newZone: (name: string) => void }) {
+/** Shows or hides everything about phones. */
+function AddPhone({ on, toggle, small }: { on: boolean; toggle: () => void; small?: boolean }) {
+  if (inDemo()) return null; // no phone can join an operation that lives in one browser
+  return <button className={`pbtn ${on ? 'dark' : 'soft'}${small ? ' small' : ''}`} aria-pressed={on} onClick={toggle}><Icon name="phone" size={15} />{on ? 'Hide phone' : 'Add phone'}</button>;
+}
+
+function Landing({ open, newZone, phones, togglePhones }: { open: (code: string) => void; newZone: (name: string) => void; phones: boolean; togglePhones: () => void }) {
   const [ops, setOps] = useState<OpSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<ScenarioId | 'all'>('all');
+  const demo = inDemo(); // the public demo only plays simulations
+  const templates = demo ? SCENARIOS.filter((s) => s.script.length) : SCENARIOS;
   const [name, setName] = useState('');
 
   useEffect(() => {
@@ -155,6 +178,23 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
     const t = setInterval(load, 4000);
     return () => clearInterval(t);
   }, []);
+
+  const pin = (code: string, on: boolean) => {
+    setOps((all) => all.map((o) => (o.code === code ? { ...o, pinned: on } : o)));
+    void fetch(`/api/ops/${code}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'pin', on }) }).catch(() => {}); // the list reloads and shows what was kept
+  };
+  const row = (o: OpSummary) => (
+    <div key={o.code} className={`oprow${o.pinned ? ' pinned' : ''}`}>
+      <button className="op-open" onClick={() => open(o.code)}>
+        <span className="code">{o.code}</span>
+        <span className="grow">{o.name}</span>
+        <small>{o.incidents} incident{o.incidents === 1 ? '' : 's'} · {o.reports} report{o.reports === 1 ? '' : 's'} · {o.zone.polygon ? 'polygon zone' : `zone ${km(o.zone.radius)}`}{o.simulated ? ' · simulation' : ''}</small>
+      </button>
+      <button className="op-pin" aria-pressed={o.pinned} title={o.pinned ? 'Unpin' : 'Pin to the top'} aria-label={`${o.pinned ? 'Unpin' : 'Pin'} ${o.code}`} onClick={() => pin(o.code, !o.pinned)}><Icon name="pin" /></button>
+      {o.pinned && <button className="pbtn dark small" onClick={() => open(o.code)}>Open</button>}
+    </div>
+  );
+  const pinned = ops.filter((o) => o.pinned), others = ops.filter((o) => !o.pinned);
 
   const start = async (scenarioId: ScenarioId, simulate: boolean) => {
     setBusy(true);
@@ -171,17 +211,25 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
       <header className="topbar">
         <span className="tb-title">Operations</span>
         <span className="grow" />
-        <a className="pbtn soft" href="/m" target="_blank">Open phone page</a>
-        <button className="pbtn dark" onClick={() => newZone('')}><Icon name="plus" size={15} />Create a zone</button>
+        {phones && <a className="pbtn soft" href="/m" target="_blank">Open phone page</a>}
+        <AddPhone on={phones} toggle={togglePhones} />
+        {!demo && <button className="pbtn dark" onClick={() => newZone('')}><Icon name="plus" size={15} />Create a zone</button>}
       </header>
 
+      {pinned.length > 0 && (
+        <section className="block pins">
+          <div className="block-head"><h2>Pinned</h2></div>
+          <div className="oplist">{pinned.map(row)}</div>
+        </section>
+      )}
+
       <section className="hero">
-        <h1>Start an operation</h1>
+        <h1>{demo ? 'Pick a simulation' : 'Start an operation'}</h1>
         <p>
-          Draw a zone and connect your walkie-talkies to it. What people ask for, warn about and finish becomes one live
+          {demo ? 'Each one is a scripted day on the radio.' : 'Draw a zone and connect your walkie-talkies to it.'} What people ask for, warn about and finish becomes one live
           picture, in any of their languages.
         </p>
-        <form className="promptbox" onSubmit={(e) => { e.preventDefault(); newZone(name.trim()); }}>
+        {!demo && <form className="promptbox" onSubmit={(e) => { e.preventDefault(); newZone(name.trim()); }}>
           <textarea
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -190,58 +238,59 @@ function Landing({ open, newZone }: { open: (code: string) => void; newZone: (na
             aria-label="Name of the area"
           />
           <button className="send" aria-label="Draw the zone"><Icon name="arrow" size={18} /></button>
-        </form>
+        </form>}
       </section>
 
       <section className="block" id="scenarios">
         <div className="block-head">
-          <h2>Scenario templates</h2>
+          <h2>Templates</h2>
           <div className="tabs">
-            {(['all', ...SCENARIOS.map((s) => s.id)] as (ScenarioId | 'all')[]).map((f) => (
+            {(['all', ...templates.map((s) => s.id)] as (ScenarioId | 'all')[]).map((f) => (
               <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'all' ? 'All' : SCENARIO_TAG[f]}</button>
             ))}
           </div>
         </div>
         <div className="scenarios">
-          {SCENARIOS.filter((s) => filter === 'all' || s.id === filter).map((s) => (
+          {templates.filter((s) => filter === 'all' || s.id === filter).map((s) => (
             <article key={s.id} className="scenario">
               <span className={`tile ${s.id}`}>{SCENARIO_TAG[s.id].slice(0, 2)}</span>
               <h3>{s.title}</h3>
               <small>{s.where}</small>
               <p>{s.brief}</p>
+              {WIDGETS[s.id] && <small className="sc-has">{s.units.length} teams. Shows {WIDGETS[s.id]!.map((w) => (/^[A-Z]\d|^[A-Z]{2}/.test(w.title) ? w.title : w.title[0].toLowerCase() + w.title.slice(1))).join(', ')}.</small>}
               <div className="row">
                 {s.script.length > 0 && <button className="pbtn dark small" disabled={busy} onClick={() => start(s.id, true)}>Play simulation</button>}
-                <button className="pbtn soft small" disabled={busy} onClick={() => start(s.id, false)}>Start live</button>
+                {!demo && <button className="pbtn soft small" disabled={busy} onClick={() => start(s.id, false)}>Start live</button>}
               </div>
             </article>
           ))}
         </div>
         <p className="note">
           <b>Play simulation</b> runs a scripted operation so you can watch the whole flow without a team. The voices are scripted;
-          the extraction, grouping and dispatch are the real code. <b>Start live</b> opens an empty operation for real phones.
+          the extraction, grouping and dispatch are the real code.{!demo && <> <b>Start live</b> opens an empty operation for real radios{phones ? ' and phones' : ''}.</>}
         </p>
       </section>
 
-      {ops.length > 0 && (
+      {others.length > 0 && (
         <section className="block">
-          <div className="block-head"><h2>Running operations</h2></div>
-          <div className="oplist">
-            {ops.map((o) => (
-              <button key={o.code} className="oprow" onClick={() => open(o.code)}>
-                <span className="code">{o.code}</span>
-                <span className="grow">{o.name}</span>
-                <small>{o.incidents} incidents · {o.reports} reports · {o.zone.polygon ? 'polygon zone' : `zone ${km(o.zone.radius)}`}{o.simulated ? ' · simulation' : ''}</small>
-              </button>
-            ))}
-          </div>
+          {/* closed, so the pinned operation is the one people open */}
+          <details className="oldops">
+            <summary>Other operations ({others.length})</summary>
+            <div className="oplist">{others.map(row)}</div>
+          </details>
         </section>
       )}
 
       <section className="block" id="how">
         <div className="block-head"><h2>How it works</h2></div>
         <ol className="steps">
-          <li><b>Create a zone.</b> Draw it on the map and choose the type of operation. Each zone is its own session with a 4-character code.</li>
-          <li><b>Connect the radios.</b> Enter this address and the code in the radio listener. Phones can join with the same code.</li>
+          {demo ? <>
+            <li><b>The zone is set up once.</b> Its gates and buildings become names the AI listens for.</li>
+            <li><b>The radios are connected.</b> A small USB dongle hears the walkie-talkies you already have.</li>
+          </> : <>
+            <li><b>Create a zone.</b> Draw it on the map and choose the type of operation. Each zone is its own session with a 4-character code.</li>
+            <li><b>Connect the radios.</b> Enter this address and the code in the radio listener.{phones && ' Phones can join with the same code.'}</li>
+          </>}
           <li><b>People just talk.</b> Requests and warnings become actions, placed at the gate or building that was named.</li>
           <li><b>You coordinate.</b> See what is open, who is on it and what was warned about, and send a unit.</li>
           <li><b>It closes by voice.</b> &ldquo;Gate A is resolved&rdquo; resolves it here. If it is not clear which action was meant, you are asked.</li>
@@ -340,15 +389,44 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
 
 // ---------- one operation ----------
 
-function Operation({ code, leave }: { code: string; leave: () => void }) {
-  const { snap, status, act } = useOp(code, 1200);
+function Operation({ code, leave, phones, togglePhones }: { code: string; leave: () => void; phones: boolean; togglePhones: () => void }) {
+  const { snap, status, act, refresh } = useOp(code, inDemo() ? 400 : 1200);
+  const radio = useRadioFeed(code);
   const [now, setNow] = useState(0);
   const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
-  const [tab, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar'>('radio');
+  const [tabSet, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar' | null>(null);
+  const [clearing, setClearing] = useState(false); // asking before everything is cleared
+  const [live, setLive] = useState(true); // the live radio panel under the header
   const [placing, setPlacing] = useState<string | null>(null); // the place whose position is being set
   const [list, setList] = useState<'open' | 'resolved'>('open');
-  useEffect(() => setNow(Date.now()), [snap]);
+  const [report, setReport] = useState(false);
+  // the map goes to the place of whatever was just said, and to one the officer clicks
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const showItem = (i: Incident) => setSpot({ at: i.loc, name: placeName(i), key: Date.now(), guess: !i.located });
+  const seen = useRef(0);
+  useEffect(() => {
+    if (!snap) return;
+    const at = (i: Incident) => Math.max(i.createdAt, i.updates.at(-1)?.at ?? 0, ...snap.reports.filter((r) => r.incidentId === i.id).map((r) => r.at));
+    const last = snap.incidents.filter((i) => !i.dupOf).map((i) => ({ i, t: at(i) })).sort((a, b) => b.t - a.t)[0];
+    const before = seen.current;
+    seen.current = Math.max(before, last?.t ?? 1);
+    if (before && last && last.t > before && (last.i.located || last.i.fields.landmark)) setSpot({ at: last.i.loc, name: placeName(last.i), key: last.t, guess: !last.i.located });
+  }, [snap]);
+  const tab = tabSet ?? (snap?.sim ? 'channel' : 'ask'); // real messages are in the live panel; a simulation's are the channel
+  const shownTab = tab === 'radar' && !phones ? 'ask' : tab; // the radar shows people with phones
+  const closeReport = useCallback(() => setReport(false), []);
+  const [actions, setActions] = useState(false); // calls and connectors, a demo for now
+  const closeActions = useCallback(() => setActions(false), []);
+  // timers count on between updates, by the server's clock
+  useEffect(() => {
+    if (!snap) return;
+    const ahead = snap.now - Date.now();
+    const tick = () => setNow(Date.now() + ahead);
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [snap]);
 
   if (status === 'missing')
     return (
@@ -362,10 +440,15 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
 
   const queue = snap.incidents.filter((i) => i.status === 'open' && !i.dupOf);
   const resolved = snap.incidents.filter((i) => i.status === 'resolved' && !i.dupOf).sort((a, b) => (b.updates.at(-1)?.at ?? 0) - (a.updates.at(-1)?.at ?? 0));
+  const seenOnMap = phones ? snap : { ...snap, members: [] }; // people are only known from their phones
   const approximate = new Set(snap.places.filter((p) => p.source === 'heard').map((p) => p.name));
+  const watch = watched(snap, now);
   const c = snap.counters;
   const totals = Object.entries(snap.totals) as [Need, { qty: number; places: number }][];
   const sim = snap.sim;
+  // a template's own widgets, in step with its story. Sample readings, so never in a real operation
+  const widgets = sim && WIDGETS[snap.scenarioId];
+  const story = SCENARIOS.find((s) => s.id === snap.scenarioId)?.script ?? [];
   // where phones should go: this address, or in development the computer's Wi-Fi address
   const local = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
   const phoneUrl =
@@ -373,10 +456,10 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
     (typeof window !== 'undefined' ? `${window.location.origin}/m?code=${snap.code}` : '');
 
   return (
-    <div className="ctl">
+    <div className={`ctl${live ? ' live' : ''}`}>
       <header className="ctl-top">
         <span className={`stag ${snap.scenarioId}`}>{SCENARIO_TAG[snap.scenarioId]}</span>
-        <h1>{snap.name}</h1>
+        <h1 title={snap.name}>{sim ? snap.name.split(' · ')[0] : snap.name}</h1>
         {status === 'offline' ? (
           <span className="tag bad">Server unreachable</span>
         ) : sim ? (
@@ -391,22 +474,35 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
             <button className="pbtn ghost small" onClick={() => act({ type: 'sim', restart: true })}>Restart</button>
           </div>
         ) : (
-          <span className="tag ok">Live · {snap.members.length} connected</span>
+          <span className="tag ok">Live{phones && ` · ${snap.members.length} ${snap.members.length === 1 ? 'phone' : 'phones'}`}</span>
         )}
         <span className="grow" />
         {!sim && snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scenario</button>}
-        <span className="join">Join code <span className="code">{snap.code}</span></span>
-        <a className="pbtn dark small" href={`/m?code=${snap.code}`} target="_blank" title={phoneUrl}>Phone page</a>
+        {(!sim || phones) && <span className="join" title="The code of this operation"><span className="code">{snap.code}</span></span>}
+        <button className="pbtn soft small" onClick={() => setActions(true)}>Actions</button>
+        <button className="pbtn soft small" onClick={() => setReport(true)}>Report</button>
+        <button className="pbtn soft small" aria-expanded={live} aria-controls="live-radio" onClick={() => setLive(!live)}>Live radio <span aria-hidden="true">{live ? '▴' : '▾'}</span></button>
+        <AddPhone small on={phones} toggle={togglePhones} />
       </header>
 
+      <QuietAlerts late={watch.filter((w) => w.late)} heard={(incidentId) => void act({ type: 'heardFrom', incidentId })} />
+      {phones && (
+        <section className="ctl-card ctl-phone" aria-label="Phones">
+          <p><b>Open on a phone:</b> <span className="ph-url">{phoneUrl}</span> (join code {snap.code})</p>
+          <a className="pbtn dark small" href={`/m?code=${snap.code}`} target="_blank">Responder phone</a>
+          <a className="pbtn soft small" href={`/m?code=${snap.code}&role=victim`} target="_blank">Resident phone</a>
+        </section>
+      )}
+      {report && <OpReport code={snap.code} close={closeReport} />}
+      {actions && <Actions snap={snap} close={closeActions} />}
+      <Unclear list={radio.feed?.transmissions ?? []} code={snap.code} reload={radio.reload} />
+      {live && <LivePanel snap={snap} feed={radio.feed} act={act} />}
+
       <div className="ctl-stats">
-        <Stat n={queue.length} label="Open actions" />
-        <Stat n={queue.filter((i) => inProgress(i, snap)).length} label="In progress" />
-        <Stat n={queue.filter((i) => i.priority === 1).length} label="Critical" tone="p1" />
-        <Stat n={queue.filter((i) => i.warning).length} label="Warnings" tone="p2" />
-        <Stat n={c.people} label="People affected" />
-        <Stat n={resolved.length} label="Resolved" tone="ok" />
+        {tiles(snap, now).map((m) => <Stat key={m.label} n={m.n} label={m.label} tone={m.tone} />)}
       </div>
+
+      {widgets && <Widgets list={widgets} t={sim.step ? story[Math.min(sim.step, story.length) - 1]?.t ?? 0 : 0} end={story.at(-1)?.t ?? 1} />}
 
       <div className="ctl-body">
         <section className="ctl-card ctl-queue">
@@ -417,15 +513,31 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
               <button className={list === 'resolved' ? 'on' : ''} aria-pressed={list === 'resolved'} onClick={() => setList('resolved')}>Resolved {resolved.length}</button>
             </div>
           </div>
-          <p className="ctl-brief" role="status">{briefing(snap)}</p>
+          {clearing ? (
+            <div className="ctl-clear" role="alertdialog" aria-label="Clear everything">
+              <p><b>Clear all requests, messages and recordings?</b> The zone, places and teams stay. This cannot be undone.</p>
+              <button className="pbtn dark small" onClick={() => { void act({ type: 'clearAll' }); setClearing(false); }}>Yes, clear all</button>
+              <button className="pbtn soft small" autoFocus onClick={() => setClearing(false)}>Cancel</button>
+            </div>
+          ) : (
+            <div className="ctl-brief">
+              <p role="status">{snap.board?.fresh ? snap.board.situation : briefing(snap)}</p>
+              <label className="ctl-quiet">Alert after <select value={snap.quietAfterSec} onChange={(e) => act({ type: 'quietAfter', seconds: Number(e.target.value) })}>
+                {[30, 60, 120, 300, 600, 900].map((s) => <option key={s} value={s}>{s < 60 ? `${s} sec` : `${s / 60} min`}</option>)}
+              </select> of silence</label>
+              {!sim && (snap.incidents.length > 0 || snap.messages.length > 0) && <button onClick={() => setClearing(true)}>Clear all</button>}
+            </div>
+          )}
           <div className="ctl-scroll" id="incidents">
             {list === 'open' ? (
               <>
+                <NextSteps snap={snap} act={act} onShow={showItem} />
                 {queue.length === 0 && (
                   <div className="ctl-empty"><b>No open actions</b><p>What people ask for or warn about on the radio appears here, most urgent first.</p></div>
                 )}
                 {queue.map((inc) => (
-                  <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act}
+                  <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act} watch={watch.find((w) => w.inc.id === inc.id)}
+                    onShow={() => showItem(inc)}
                     onPlace={inc.fields.landmark && approximate.has(inc.fields.landmark) ? () => { setDraft(null); setMoving(false); setPlacing(inc.fields.landmark); } : undefined} />
                 ))}
               </>
@@ -447,8 +559,9 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         <section className="ctl-card ctl-map">
           <div className="ctl-mapbg">
             <OpMap
-              snap={snap}
+              snap={seenOnMap}
               draft={draft ?? undefined}
+              spot={draft || moving || placing ? null : spot}
               onPick={
                 placing ? (p) => { act({ type: 'place', name: placing, at: p }); setPlacing(null); }
                 : draft ? (p) => setDraft((cur) => [...(cur ?? []), p])
@@ -456,11 +569,12 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
                 : undefined
               }
             />
+            {spot && !draft && !moving && !placing && <button className="pbtn soft small map-all" onClick={() => setSpot(null)}>Show whole zone</button>}
             <details className="ctl-legend">
               <summary>Legend</summary>
               <div>
                 <span><i className="dot p1" />P1</span><span><i className="dot p2" />P2</span><span><i className="dot p3" />P3</span><span><i className="dot p4" />P4</span>
-                <span><i className="dot blockedx" />Blocked</span><span><i className="dot person" />Responder</span><span><i className="dot volunteer" />Volunteer</span><span><i className="dot victim" />Resident</span><span><i className="sq" />Unit</span>
+                <span><i className="dot blockedx" />Blocked</span>{phones && <><span><i className="dot person" />Responder</span><span><i className="dot volunteer" />Volunteer</span><span><i className="dot victim" />Resident</span></>}<span><i className="sq" />Unit</span>
               </div>
             </details>
           </div>
@@ -499,16 +613,16 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
 
         <section className="ctl-card ctl-side">
           <div className="ctl-tabs" role="tablist" aria-label="Operation panels">
-            {([['radio', 'Radio'], ['channel', 'Channel'], ['units', 'Units'], ['places', 'Places'], ['ask', 'Ask'], ['radar', 'Radar']] as const).map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
+            {([['ask', 'Ask AI'], ['units', 'Units'], ['radio', 'Recordings'], ['channel', 'Channel'], ['places', 'Places'], ['radar', 'Radar']] as const).filter(([k]) => phones || k !== 'radar').map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={shownTab === k} className={shownTab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
           <div className="ctl-scroll">
             {tab === 'radio' && <RadioFeed code={snap.code} />}
-            {tab === 'channel' && <Channel snap={snap} now={now} act={act} />}
-            {tab === 'places' && <Places snap={snap} act={act} onPlace={(name) => { setDraft(null); setMoving(false); setPlacing(name); }} />}
-            {tab === 'ask' && <AskBox snap={snap} />}
-            {tab === 'radar' && <Radar snap={snap} />}
+            {tab === 'channel' && <Channel snap={snap} now={now} act={act} phones={phones} />}
+            {tab === 'places' && <Places snap={snap} act={act} onPlace={(name) => { setDraft(null); setMoving(false); setPlacing(name); }} onShow={(p) => setSpot({ at: p.at, name: p.name, key: Date.now(), guess: p.source === 'heard' })} />}
+            {shownTab === 'ask' && <AskBox snap={snap} refresh={refresh} />}
+            {shownTab === 'radar' && <Radar snap={snap} />}
             {tab === 'units' && (
               <div className="units">
                 {snap.units.map((u) => {
@@ -528,6 +642,35 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         </section>
       </div>
     </div>
+  );
+}
+
+/** What the AI would do next. The officer decides; a step that no longer applies is left out. */
+function NextSteps({ snap, act, onShow }: { snap: Snapshot; act: Act; onShow: (i: Incident) => void }) {
+  const steps = (snap.board?.next ?? []).flatMap((s) => {
+    const inc = snap.incidents.find((i) => i.id === s.item && i.status === 'open' && !i.dupOf);
+    const unit = snap.units.find((u) => u.id === s.unitId);
+    const sent = inc && snap.dispatches.some((d) => d.incidentId === inc.id && d.status !== 'done');
+    return inc && !(s.unitId && (unit?.status !== 'idle' || sent)) ? [{ ...s, inc, unit }] : [];
+  });
+  const open = (id: string | null) => snap.incidents.find((i) => i.id === id && i.status === 'open' && !i.dupOf);
+  const risks = (snap.board?.risks ?? []).filter((r) => !r.item || open(r.item)); // gone once it is dealt with
+  if (!steps.length && !risks.length) return null;
+  return (
+    <section className="next" aria-label="Suggested next steps">
+      {steps.length > 0 && <h3>Suggested by AI</h3>}
+      {steps.map((s) => (
+        <div key={s.item}>
+          <p><b>{s.inc.title}{s.inc.fields.landmark && !s.inc.title.includes(s.inc.fields.landmark) ? `, ${s.inc.fields.landmark}` : ''}</b> {s.why}</p>
+          {s.unit && <button className="pbtn dark small" onClick={() => act({ type: 'dispatch', incidentId: s.item, unitId: s.unit!.id })}>Send {s.unit.name}</button>}
+        </div>
+      ))}
+      {risks.length > 0 && <h3 className="risk">What could happen</h3>}
+      {risks.map((r) => {
+        const inc = open(r.item);
+        return <div key={r.what} className="risk"><p>{r.what}</p>{inc && (inc.located || inc.fields.landmark) && <button className="c-where" onClick={() => onShow(inc)}>{inc.fields.landmark ?? 'Show'}</button>}</div>;
+      })}
+    </section>
   );
 }
 
@@ -626,7 +769,7 @@ const LOOKING: Record<Snapshot['mapPlaces'], string> = {
   failed: 'The map service did not answer. Places are added as people say them; try again later.',
 };
 
-function Places({ snap, act, onPlace }: { snap: Snapshot; act: Act; onPlace: (name: string) => void }) {
+function Places({ snap, act, onPlace, onShow }: { snap: Snapshot; act: Act; onPlace: (name: string) => void; onShow: (p: Snapshot['places'][number]) => void }) {
   const [name, setName] = useState('');
   const order = { heard: 0, officer: 1, scenario: 2, map: 3 };
   return (
@@ -642,7 +785,7 @@ function Places({ snap, act, onPlace }: { snap: Snapshot; act: Act; onPlace: (na
       {snap.places.length === 0 && <p className="empty">No places yet. Say &ldquo;Gate A&rdquo; on the radio and it appears here.</p>}
       {[...snap.places].sort((a, b) => order[a.source] - order[b.source] || a.name.localeCompare(b.name)).map((p) => (
         <div key={p.name} className="unit">
-          <span className="u-name"><b>{p.name}</b><small>{SOURCE[p.source]}</small></span>
+          <span className="u-name"><button className="c-where" title="Show on the map" onClick={() => onShow(p)}>{p.name}</button><small>{p.kind ? `${p.kind[0].toUpperCase()}${p.kind.slice(1)}. ` : ''}{SOURCE[p.source]}</small></span>
           <button className={`pbtn ${p.source === 'heard' ? 'dark' : 'ghost'} small`} onClick={() => onPlace(p.name)}>{p.source === 'heard' ? 'Set position' : 'Move'}</button>
           <button className="pbtn ghost small" aria-label={`Remove ${p.name}`} onClick={() => act({ type: 'removePlace', name: p.name })}>Remove</button>
         </div>
@@ -661,7 +804,7 @@ function ResolvedCard({ inc, now, act }: { inc: Incident; now: number; act: Act 
         <span className="grow" />
         {end && <small>{ago(end.at, now)}</small>}
       </div>
-      <p className="c-place">{placeName(inc)}</p>
+      <p className="c-place">{placeName(inc)}{end && <span>resolved in {clock(end.at - inc.createdAt)}</span>}</p>
       {end && <p className="c-last"><b>{end.from}</b> {end.english ?? end.text}</p>}
       <div className="row dispatch">
         <span className="grow" />
@@ -671,7 +814,17 @@ function ResolvedCard({ inc, now, act }: { inc: Incident; now: number; act: Act 
   );
 }
 
-function IncidentCard({ inc, snap, now, act, onPlace }: { inc: Incident; snap: Snapshot; now: number; act: Act; onPlace?: () => void }) {
+/** "Asked 3 times: Channel 1, Radio 3 ×2; Channel 5" */
+const askedBy = (reports: Report[]) => {
+  const by = new Map<string, number>();
+  for (const r of reports) by.set(r.from, (by.get(r.from) ?? 0) + 1);
+  return `Asked ${reports.length} times: ${[...by].map(([who, n]) => (n > 1 ? `${who} ×${n}` : who)).join('; ')}`;
+};
+
+function IncidentCard({ inc, snap, now, act, watch, onShow, onPlace }: { inc: Incident; snap: Snapshot; now: number; act: Act; watch?: Watch; onShow: () => void; onPlace?: () => void }) {
+  const age = now - inc.createdAt;
+  const limit = snap.quietAfterSec * 1000;
+  const waiting = watch ? '' : age >= 2 * limit ? ' bad' : age >= limit ? ' warn' : '';
   const f = inc.fields;
   const reports = snap.reports.filter((r) => r.incidentId === inc.id);
   const dups = snap.incidents.filter((i) => i.dupOf === inc.id);
@@ -686,20 +839,29 @@ function IncidentCard({ inc, snap, now, act, onPlace }: { inc: Incident; snap: S
   const pick = free.some((u) => u.id === unitId) ? unitId : free[0]?.id ?? '';
 
   return (
-    <article className={`card p${inc.priority}`}>
+    <article className={`card p${inc.priority}${watch?.late ? ' late' : ''}`}>
       <div className="row">
         <span className={`badge p${inc.priority}`}>P{inc.priority}</span>
         <h3>{inc.title}</h3>
+        {reports.length > 1 && <span className="c-times" title={askedBy(reports)}>×{reports.length}</span>}
         <span className="grow" />
-        <small>{ago(inc.createdAt, now)}</small>
+        <time className={`c-age${waiting}`} title={watch ? 'Since it was asked for' : 'Waiting, nobody is on it yet'}>{clock(age)}</time>
       </div>
       <p className="c-place">
-        {placeName(inc)}
+        {inc.located || inc.fields.landmark ? <button className="c-where" title="Show on the map" onClick={onShow}>{placeName(inc)}</button> : placeName(inc)}
+        {inc.fields.heardAs && <small title="The words only sounded like this place. Check before sending anyone.">heard as &ldquo;{inc.fields.heardAs}&rdquo;</small>}
         {inc.warning && <span className="chip c-warn">Warning</span>}
         {inProgress(inc, snap) && <span className="chip c-active">In progress</span>}
         {onPlace && <button className="c-set" onClick={onPlace}>Approximate, set position</button>}
       </p>
       {last && <p className="c-last"><b>{last.from}</b> {last.english ?? last.text} <small>{ago(last.at, now)}</small></p>}
+      {watch && (
+        <div className={`c-watch${watch.late ? ' late' : ''}`}>
+          <span>{watch.late ? 'No word from' : 'Last word from'} <b>{watch.who}</b> {watch.late ? 'for' : ''} <time>{clock(watch.silentMs)}</time>{watch.late ? '' : ' ago'}</span>
+          <button onClick={() => act({ type: 'heardFrom', incidentId: inc.id })}>Heard from them</button>
+          <progress max={limit} value={Math.min(limit, watch.silentMs)} aria-label="Time until the alert" />
+        </div>
+      )}
       {inc.maybe && (
         <div className="c-maybe">
           <p><b>Is this one over?</b> {inc.maybe.from}: &ldquo;{inc.maybe.text}&rdquo;</p>
@@ -809,7 +971,7 @@ function FoHospital({ inc }: { inc: Incident }) {
 
 const KIND_NAME: Record<Message['kind'], string> = { report: 'Report', talk: 'Talk', ack: 'Status', dispatch: 'Dispatch' };
 
-function Channel({ snap, now, act }: { snap: Snapshot; now: number; act: (a: Record<string, unknown>) => void }) {
+function Channel({ snap, now, act, phones }: { snap: Snapshot; now: number; act: (a: Record<string, unknown>) => void; phones: boolean }) {
   const [text, setText] = useState('');
   const [hearing, setHearing] = useState(false);
   const session = useRef<Listening | null>(null);
@@ -827,14 +989,14 @@ function Channel({ snap, now, act }: { snap: Snapshot; now: number; act: (a: Rec
 
   return (
     <>
-      <div className="block-head" id="channel"><h2>Channel</h2><small>everything said in this operation · {snap.members.length} people</small></div>
-      <form className="say" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+      <div className="block-head" id="channel"><h2>Channel</h2><small>everything said in this operation{phones && ` · ${snap.members.length} people`}</small></div>
+      {phones && <form className="say" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message all phones from Command…" aria-label="Message to all phones" />
         {canListen && (
           <button type="button" className={`pbtn small ${hearing ? 'dark' : 'soft'}`} onPointerDown={holdStart} onPointerUp={() => session.current?.stop()}>Hold to speak</button>
         )}
         <button className="pbtn dark small">Send</button>
-      </form>
+      </form>}
       <div className="feed">
         {snap.messages.length === 0 && <p className="empty">Nothing said yet.</p>}
         {[...snap.messages].reverse().map((m) => (

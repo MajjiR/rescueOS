@@ -4,12 +4,21 @@
 //
 // Place names are real localities; the coordinates are approximate and the
 // events are invented.
-import type { AckStatus, Lang, Role, ScenarioId, UnitKind } from './types';
+import type { AckStatus, Lang, Need, Role, ScenarioId, UnitKind, Urgency } from './types';
+import { TEMPLATES } from './templates';
+
+export type { AckStatus, Lang, Need };
+
+/** What a scripted line means, written by hand: a request, the end of the one at that place, or just talk. */
+export type Means =
+  | { task: string; needs: Need[]; urgency?: Urgency; people?: number; critical?: number; qty?: Partial<Record<Need, number>>; warning?: boolean; again?: boolean }
+  | { over: true }
+  | { news: true };
 
 export type ScenarioPlace = { name: string; aliases: string[]; at: [number, number] };
 
 export type SimEvent = { t: number } & (
-  | { say: string; from: string; role: Role; unit?: string; lang: Lang; at: string }
+  | { say: string; from: string; role: Role; unit?: string; lang: Lang; at: string; means?: Means } // without `means` the keyword rules read it
   | { dispatch: string; to: string } // unit name -> incident at this place
   | { ack: string; status: AckStatus } // unit name
 );
@@ -21,6 +30,7 @@ export type Scenario = {
   brief: string;
   center: [number, number];
   zoom: number;
+  radius?: number; // of the zone, in metres
   places: ScenarioPlace[];
   units: { name: string; kind: UnitKind; at: [number, number] }[];
   script: SimEvent[];
@@ -173,7 +183,7 @@ const ALL: Scenario[] = [
   },
   {
     id: 'fire',
-    title: 'Building fire',
+    title: 'Fire control',
     where: 'Secunderabad, Hyderabad, Telangana',
     brief: 'Fire has broken out in a multi-storey commercial complex. People are trapped on the upper floors and the road is crowded.',
     center: [17.4405, 78.492],
@@ -192,6 +202,8 @@ const ALL: Scenario[] = [
       { name: 'Ambulance 108', kind: 'ambulance', at: [17.4425, 78.4875] },
       { name: 'Ambulance 2', kind: 'ambulance', at: [17.436, 78.493] },
       { name: 'Police Team', kind: 'team', at: [17.4415, 78.495] },
+      { name: 'Water Tanker', kind: 'fire', at: [17.4385, 78.4875] },
+      { name: 'Search Team', kind: 'team', at: [17.4418, 78.4915] },
     ],
     script: [
       say(2, 'Prasad', 'responder', 'Fire Engine 1', 'en', 'Deccan Plaza', 'Deccan plaza, fire on the fourth floor, about fifteen people trapped on the fifth floor, heavy smoke'),
@@ -284,6 +296,10 @@ const ALL: Scenario[] = [
       { name: 'Security Team', kind: 'team', at: [12.8384, 77.6642] },
       { name: 'Volunteers', kind: 'team', at: [12.8379, 77.6648] },
       { name: 'Repair Crew', kind: 'supply', at: [12.8391, 77.6638] },
+      { name: 'Security Team 2', kind: 'team', at: [12.8397, 77.6641] },
+      { name: 'Police Liaison', kind: 'team', at: [12.8377, 77.6654] },
+      { name: 'Fire Marshal', kind: 'fire', at: [12.8385, 77.6658] },
+      { name: 'Ambulance 2', kind: 'ambulance', at: [12.8372, 77.6644] },
     ],
     script: [
       say(2, 'Gate A guard', 'responder', undefined, 'en', 'Gate A', 'Gate A, one person has fainted, we need a medical team'),
@@ -293,31 +309,18 @@ const ALL: Scenario[] = [
       ack(20, 'Medical Team', 'on the way'),
       say(23, 'Meena', 'volunteer', undefined, 'en', 'Gate B', 'Gate B is overcrowded, people are pushing, send security'),
       send(26, 'Security Team', 'Gate B'),
+      send(28, 'Police Liaison', 'Gate B'),
       ack(30, 'Medical Team', 'reached'),
+      send(32, 'Repair Crew', 'Main Stage'),
       say(34, 'Food stall', 'volunteer', undefined, 'en', 'Food Court', 'Food court needs 40 litres of water'),
+      send(37, 'Volunteers', 'Food Court'),
       say(40, 'Gate A guard', 'responder', undefined, 'en', 'Gate A', 'Gate A is resolved, the person is fine'),
       say(47, 'Stage crew', 'responder', undefined, 'en', 'Main Stage', 'Main stage speaker is not fixed yet, keep people away'),
       ack(52, 'Security Team', 'reached'),
+      ack(56, 'Volunteers', 'done'),
       say(58, 'Ravi', 'volunteer', undefined, 'hi', 'Gate B', 'गेट बी की भीड़ का मामला हल हो गया है'),
       say(64, 'Stage crew', 'responder', undefined, 'en', 'Main Stage', 'Main stage is fixed, all clear'),
     ],
-  },
-  {
-    id: 'medical',
-    title: 'Medical operation',
-    where: 'Bengaluru, Karnataka',
-    brief: 'A hospital, camp or ambulance network. Wards and field teams ask for staff, oxygen and transport by radio.',
-    center: [12.9716, 77.5946],
-    zoom: 14,
-    places: [],
-    units: [
-      { name: 'Doctor on call', kind: 'team', at: [12.973, 77.593] },
-      { name: 'Nursing Team', kind: 'team', at: [12.97, 77.596] },
-      { name: 'Ambulance 1', kind: 'ambulance', at: [12.974, 77.597] },
-      { name: 'Ambulance 2', kind: 'ambulance', at: [12.969, 77.592] },
-      { name: 'Oxygen and Supplies', kind: 'supply', at: [12.9705, 77.593] },
-    ],
-    script: [],
   },
   {
     id: 'mining',
@@ -336,28 +339,13 @@ const ALL: Scenario[] = [
     ],
     script: [],
   },
-  {
-    id: 'police',
-    title: 'Police and public safety',
-    where: 'Bengaluru, Karnataka',
-    brief: 'Patrols and traffic teams on shared channels. Incidents, road closures and requests for backup in one picture.',
-    center: [12.9763, 77.5929],
-    zoom: 14,
-    places: [],
-    units: [
-      { name: 'Patrol 1', kind: 'team', at: [12.978, 77.591] },
-      { name: 'Patrol 2', kind: 'team', at: [12.974, 77.595] },
-      { name: 'Traffic Team', kind: 'team', at: [12.9755, 77.59] },
-      { name: 'Ambulance 1', kind: 'ambulance', at: [12.979, 77.595] },
-    ],
-    script: [],
-  },
 ];
 
-const FIRST = ['crowd', 'medical', 'mining', 'police'];
-export const SCENARIOS: Scenario[] = [...ALL.filter((s) => FIRST.includes(s.id)), ...ALL.filter((s) => !FIRST.includes(s.id))];
+const FIRST: ScenarioId[] = ['crowd', 'medical', 'police', 'fire', 'aviation', 'oilrig', 'industry'];
+const EVERY = [...ALL, ...TEMPLATES];
+export const SCENARIOS: Scenario[] = [...FIRST.map((id) => EVERY.find((s) => s.id === id)!), ...EVERY.filter((s) => !FIRST.includes(s.id))];
 
 export const scenarioById = (id: string) => SCENARIOS.find((s) => s.id === id);
 
 /** Every known place, for the extraction rules. */
-export const PLACES = SCENARIOS.flatMap((s) => s.places);
+export const PLACES = ALL.flatMap((s) => s.places);

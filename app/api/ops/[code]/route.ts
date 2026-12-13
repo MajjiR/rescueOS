@@ -1,8 +1,11 @@
 import { after } from 'next/server';
-import { placesOnMap } from '@/lib/osm';
-import { ack, addMapPlaces, broadcast, contextOf, dispatch, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot, withOp } from '@/lib/store';
-import { translateMissing, understand, type Understood } from '@/lib/sarvam';
+import { clearTransmissions } from '@/lib/radio';
+import { ack, broadcast, clearAll, contextOf, dispatch, heardFrom, keepSeparate, merge, notOver, planDue, presence, removePlace, reopen, resolve, say, setBoard, setPlace, setQuietAfter, setSim, setZone, snapshot, withOp } from '@/lib/store';
+import { plan, understand, type Understood } from '@/lib/mind';
+import { openaiOn } from '@/lib/openai';
+import { englishOf, translateMissing } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput, Zone } from '@/lib/types';
+import { namesFromMap } from '@/lib/zone-places';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120; // translation and the map lookup run after the answer
@@ -12,13 +15,16 @@ type Ctx = { params: Promise<{ code: string }> };
 type Action =
   | ({ type: 'say' } & SayInput)
   | { type: 'presence'; name: string; role: Role; unitId: string | null; pos: LatLng | null }
-  | { type: 'merge' | 'separate' | 'resolve' | 'reopen' | 'notOver'; incidentId: string }
+  | { type: 'merge' | 'separate' | 'resolve' | 'reopen' | 'notOver' | 'heardFrom'; incidentId: string }
   | { type: 'dispatch'; incidentId: string; unitId: string }
   | { type: 'ack'; unitId: string; status: AckStatus; by: string }
   | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
   | { type: 'place'; name: string; at: LatLng }
   | { type: 'removePlace'; name: string }
   | { type: 'findPlaces' }
+  | { type: 'clearAll' }
+  | { type: 'quietAfter'; seconds: number }
+  | { type: 'pin'; on: boolean }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
   | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
@@ -29,9 +35,13 @@ const notFound = () => Response.json({ error: 'No operation with this code' }, {
 /** The live picture of one operation. */
 export async function GET(req: Request, { params }: Ctx) {
   // the snapshot advances any running simulation, so it is saved like a change
-  const done = await withOp((await params).code, (op) => snapshot(op, req.headers.get('host'), proto(req)));
+  const done = await withOp((await params).code, (op) => ({ snap: snapshot(op, req.headers.get('host'), proto(req)), due: openaiOn() ? planDue(op) : null }));
   if (!done) return notFound();
-  const snap = done.result;
+  const { snap, due } = done.result;
+  if (due) after(async () => {
+    const p = await plan(due.facts, Object.keys(due.facts.numbers));
+    if (p) await withOp(snap.code, (op) => setBoard(op, { key: due.key, ...p }));
+  });
   after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
   return Response.json(snap);
 }
@@ -56,7 +66,7 @@ export async function POST(req: Request, { params }: Ctx) {
   let follows: Understood | null = null;
   if (a?.type === 'say' && a.kind === 'talk' && typeof a.text === 'string') {
     const context = (await withOp(code, contextOf))?.result;
-    const u = context?.open.length ? await understand(a.text, context) : null;
+    const u = context?.open.length ? await understand(a.text, { ...context, sender: a.from }, await englishOf(a.text)) : null;
     if (u?.intent === 'resolved' || u?.intent === 'update') follows = u;
   }
 
@@ -66,7 +76,9 @@ export async function POST(req: Request, { params }: Ctx) {
   switch (a?.type) {
     case 'say':
       if (!a.clientId || typeof a.text !== 'string' || !a.from) ok = false;
-      else say(op, { ...a, intent: follows?.intent, itemId: follows?.itemId, ...(follows ? { fields: follows.fields } : {}), english: undefined });
+      else say(op, { ...a, intent: follows?.intent, itemId: follows?.itemId, ...(follows ? { fields: follows.fields } : {}), english: undefined,
+        // only what this server's AI read counts, and a phone confirms new requests by itself
+        changes: follows?.changes && { ...follows.changes, requests: [] } });
       break;
     case 'presence':
       presence(op, a);
@@ -85,6 +97,16 @@ export async function POST(req: Request, { params }: Ctx) {
       break;
     case 'notOver':
       ok = notOver(op, a.incidentId);
+      break;
+    case 'heardFrom':
+      ok = heardFrom(op, a.incidentId);
+      break;
+    case 'quietAfter':
+      ok = setQuietAfter(op, a.seconds);
+      break;
+    case 'pin':
+      ok = typeof a.on === 'boolean';
+      if (ok) op.pinned = a.on;
       break;
     case 'place':
       ok = setPlace(op, a.name, a.at);
@@ -106,11 +128,16 @@ export async function POST(req: Request, { params }: Ctx) {
     case 'broadcast':
       ok = !!a.text?.trim() && broadcast(op, a.text.trim(), a.lang ?? 'en');
       break;
+    case 'clearAll':
+      ok = !op.sim; // a simulation has Restart
+      if (ok) clearAll(op);
+      break;
     case 'sim':
       ok = setSim(op, a);
       break;
     case 'zone':
       ok = setZone(op, a.center, a.radius, a.polygon);
+      if (ok && !op.sim) lookup = op.zone; // the names inside it are different now
       break;
     default:
       ok = false;
@@ -119,11 +146,9 @@ export async function POST(req: Request, { params }: Ctx) {
   });
   if (!done) return notFound();
   const { ok, snap } = done.result;
+  if (ok && a?.type === 'clearAll') await clearTransmissions(snap.code);
   after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
   const zone = lookup as Zone | null;
-  if (zone) after(async () => {
-    const found = await placesOnMap(zone);
-    await withOp(code, (op) => addMapPlaces(op, found));
-  });
+  if (zone) after(() => namesFromMap(code, zone, a?.type === 'zone' ? 2500 : 0));
   return Response.json({ ok, snap }, { status: ok ? 200 : 400 });
 }

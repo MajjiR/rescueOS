@@ -16,7 +16,7 @@ import IndustryCarousel from '@/components/landing/IndustryCarousel';
 import { IndustryIcon } from '@/components/landing/IndustryIcon';
 import { Icon } from '@/components/console/Icons';
 import '@/components/landing/radio-scene.css';
-import BuyButton from './BuyButton';
+import { CONTACT } from '@/lib/demo/mode';
 import './landing.css';
 
 export const dynamic = 'force-dynamic'; // so a demo video dropped into /public shows without a rebuild
@@ -90,18 +90,18 @@ function Logo({ name, icon }: { name: string; icon: string | null }) {
   );
 }
 
-/** The demo video: an embed URL, else /public/demo.mp4, else a placeholder. */
+/** The demo video: an embed URL, else /public/demo.mp4, else the way to the guided demo. */
 function DemoVideo() {
   const embed = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL?.trim();
   const hasFile = existsSync(path.join(process.cwd(), 'public', 'demo.mp4'));
   if (embed) return <iframe className="lp-video" src={embed} title="VoiceLink OS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
   if (hasFile) return <video className="lp-video" src="/demo.mp4" poster="/demo-poster.jpg" controls playsInline preload="metadata" />;
   return (
-    <div className="lp-video lp-video-empty">
+    <a className="lp-video lp-video-empty" href="/demo">
       <span className="lp-play"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></span>
-      <b>Demo video</b>
-      <small>A radio call to a dispatched unit, in two minutes</small>
-    </div>
+      <b>Start the guided demo</b>
+      <small>One evening at a hackathon, run over the radio</small>
+    </a>
   );
 }
 
@@ -121,8 +121,8 @@ export default function Landing() {
                 100 radios across 16 channels at once, and turns the talk into one live dashboard for the whole operation.
               </p>
               <div className="lp-cta mh-cta">
-                <a className="lp-pill dark lg" href="/login">Get the module</a>
-                <a className="lp-pill lg" href="#intel">See the dashboard</a>
+                <a className="lp-pill dark lg" href="/demo">See the free demo</a>
+                <a className="lp-pill lg" href={CONTACT} target="_blank" rel="noreferrer">Contact our team</a>
               </div>
               <ul className="mh-facts">
                 <li><b>100</b><span>radios at once</span></li>
@@ -233,7 +233,7 @@ export default function Landing() {
                 <li><b>Feed it voice</b><span>Walkie-talkies, radios, calls, WhatsApp voice notes or your own app via the SDK.</span></li>
                 <li><b>Connect agents</b><span>Claude, ChatGPT, Gemini or Grok read it over MCP. People approve.</span></li>
               </ol>
-              <a className="lp-pill dark lg" href="/login">Start building</a>
+              <a className="lp-pill dark lg" href={CONTACT} target="_blank" rel="noreferrer">Build yours with us</a>
             </div>
             <div className="lp-build-code">
               <div className="lp-build-bar"><i /><i /><i /><span>warehouse-os.ts</span></div>
@@ -267,7 +267,7 @@ const [top] = await vos.incidents('WH01');
                 <li>Bring your own speech keys</li>
               </ul>
               <div className="lp-npm"><code>npm install @voicelinkos/sdk</code></div>
-              <a className="lp-pill lg" href="/login">Get an API key</a>
+              <a className="lp-pill lg" href="/demo">Try the free demo</a>
             </div>
             <div className="lp-plan pro">
               <span className="lx-badge">Most popular</span>
@@ -280,8 +280,8 @@ const [top] = await vos.incidents('WH01');
                 <li>Connect Claude, ChatGPT, Gemini and Grok in minutes</li>
                 <li>Priority support from the team</li>
               </ul>
-              <BuyButton />
-              <p className="lp-plan-note">Secure checkout by Dodo Payments.</p>
+              <a className="lp-pill dark lg lp-buy" href={CONTACT} target="_blank" rel="noreferrer">Contact us to install it</a>
+              <p className="lp-plan-note">We set it up with your radios and your site.</p>
             </div>
           </div>
         </section>
@@ -292,10 +292,10 @@ const [top] = await vos.incidents('WH01');
           </div>
           <div className="lx-final-mark"><VoiceMark size={44} /></div>
           <h2>See it run in two minutes.</h2>
-          <p>No keys needed. Every dashboard plays a scripted scenario.</p>
+          <p>One event, step by step, in your browser. No login.</p>
           <div className="lx-final-cta">
-            <a className="lp-pill lg lx-light" href="/login">Get started free</a>
-            <a className="lp-pill lg lx-ghost" href="#demo">Watch the demo</a>
+            <a className="lp-pill lg lx-light" href="/demo">See the free demo</a>
+            <a className="lp-pill lg lx-ghost" href={CONTACT} target="_blank" rel="noreferrer">Contact our team</a>
           </div>
         </section>
       </main>
@@ -308,8 +308,8 @@ const [top] = await vos.incidents('WH01');
             <p>Voice in, operations out. Radio and walkie-talkie calls turned into tasks a person approves.</p>
           </div>
           <div><h4>Product</h4><a href="#apps">Apps</a><a href="#industries">Industries</a><a href="#pricing">Pricing</a></div>
-          <div><h4>Build</h4><a href="#build">SDK</a><a href="#how">How it works</a><a href="/login">Console</a></div>
-          <div><h4>Try it</h4><a href="/rescue">RescueOS</a><a href="#demo">Demo</a><a href="/login">Sign in</a></div>
+          <div><h4>Build</h4><a href="#build">SDK</a><a href="#how">How it works</a></div>
+          <div><h4>Try it</h4><a href="/demo">Free demo</a><a href={CONTACT} target="_blank" rel="noreferrer">Contact our team</a></div>
         </div>
         <div className="lx-foot-base"><span>© 2026 VoiceLink OS</span><span>Built for the Scaler × Wispr Flow hackathon</span></div>
       </footer>

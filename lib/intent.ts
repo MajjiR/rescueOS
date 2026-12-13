@@ -7,7 +7,8 @@ const norm = (s: string) => ` ${s.normalize('NFC').toLowerCase().replace(/[’']
 
 // "finished", "हो गया" and "అయిపోయింది" are left out on purpose: "water is finished" means it ran
 // out, and "बेहोश हो गया" means somebody fainted.
-const CLOSED = / (resolved|solved|sorted|sorted out|cleared|all clear|fixed|handled|no longer needed|not needed|completed|done|over now|back to normal) |हल हो|ठीक हो गय|सुलझ|काम (पूरा )?हो गय|काम झाल|प्रश्न सुटल|పరిష్కార|పని పూర్తయ/;
+// radio talk ends with "over", so only "is over" and the like count
+const CLOSED = / ((is|are|was|has been|its|now) (all )?over|(is|has|have) ended|all good|all safe|stand down|resolved|solved|sorted|sorted out|cleared|all clear|fixed|handled|no longer needed|not needed|completed|done|over now|back to normal) |हल हो|ठीक हो गय|सुलझ|काम (पूरा )?हो गय|काम झाल|प्रश्न सुटल|పరిష్కార|పని పూర్తయ/;
 const DOUBT = / (not|isnt|hasnt|havent|wasnt|arent|cant|cannot|wont|never|yet|still|until|unless|if|when|will|should|almost|nearly|partly|is it|has it|any update) |नहीं|अभी तक|बाकी|नाही|अजून|కాలేదు|లేదు|ఇంకా/;
 const QUESTION = /\?|^ (is|are|has|have|did|was|can|what|who|where|क्या|काय) /;
 const MOVING = / (on the way|on my way|coming|reached|arrived|sent|sending|moving|heading|working on it|in progress|under control|attending|with the patient|at the spot) |रास्ते में|पहुंच|पहुँच|भेज दि|पोहोच|బయలుదేర|చేరుకు|వస్తున్న/;

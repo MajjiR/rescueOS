@@ -85,9 +85,9 @@ export function useVoiceStatus() {
   return sarvam;
 }
 
-export type Understood = { fields: Fields; isReport: boolean; source: 'sarvam' | 'rules' };
+export type Understood = { fields: Fields; isReport: boolean; source: 'openai' | 'rules' };
 
-/** Turn what was said into rescue fields. The server uses Sarvam when it has a key;
+/** Turn what was said into rescue fields. The server uses OpenAI when it has a key;
  *  with no network the keyword rules run here on the phone. */
 export async function understandText(text: string): Promise<Understood> {
   try {

@@ -2,18 +2,21 @@
 // configured (lib/db.ts), otherwise in memory on globalThis for local dev.
 // Rules stay synchronous on a loaded Op; withOp() loads, applies and saves.
 import os from 'os';
+import { metrics } from './board';
 import { dbOn, pool, ready } from './db';
 import { extract, intentOf, priorityOf } from './extract';
 import { leavesDoubt, saysClosed, saysWarning, titleFor } from './intent';
 import { scenarioById, type Scenario, type SimEvent } from './scenarios';
+import { soundsLike } from './sounds-like';
+import { watched } from './watch';
 import type {
-  AckStatus, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, PlaceSource, Report, Role, SayInput,
+  AckStatus, Board, Changes, Command, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, PlaceSource, Report, Role, SayInput,
   ScenarioId, Snapshot, Unit, Urgency, Zone,
 } from './types';
 
 type Sim = { running: boolean; done: boolean; speed: number; clock: number; last: number; next: number };
 
-type Place = { name: string; aliases: string[]; at: LatLng; source: PlaceSource };
+type Place = { name: string; aliases: string[]; at: LatLng; source: PlaceSource; kind?: string }; // kind: what the map says it is
 
 export type Op = {
   code: string;
@@ -32,6 +35,10 @@ export type Op = {
   sim: Sim | null;
   places: Place[];
   mapPlaces: Snapshot['mapPlaces'];
+  quietAfterSec: number;
+  pinned?: boolean; // kept at the top of the list of operations
+  board: Board | null;
+  planAt: number; // when the AI was last asked to plan the dashboard
 };
 
 const g = globalThis as unknown as { __rescueos2?: Map<string, Op> };
@@ -61,6 +68,13 @@ export function findPlace(op: Op, name: string | null | undefined): Place | null
   if (exact) return exact;
   const holds = op.places.filter((p) => w.every((x) => words(p.name).includes(x)));
   return holds.length === 1 ? holds[0] : null;
+}
+
+/** When no known place was named, the one the words sound like. Marked, so people can check it. */
+function guessPlace(op: Op, text: string, f: Fields): Fields {
+  if (findPlace(op, f.landmark) || /\s(\p{L}|\d{1,3})$/u.test(f.landmark ?? '')) return f; // known, or plain like "Room 5"
+  const guess = soundsLike(f.landmark ?? text, op.places.filter((p) => p.source !== 'heard').map((p) => p.name));
+  return guess ? { ...f, landmark: guess.name, heardAs: guess.heard } : f;
 }
 
 /** A name nobody has put on the map yet gets a spot inside the zone, so it can be seen and
@@ -108,27 +122,59 @@ export function removePlace(op: Op, name: unknown) {
 }
 
 /** Places found on the map. Names already known are kept as they are. */
-export function addMapPlaces(op: Op, found: { name: string; at: LatLng }[] | null) {
+export function addMapPlaces(op: Op, found: { name: string; at: LatLng; kind?: string; aliases?: string[] }[] | null) {
   if (!found) return void (op.mapPlaces = 'failed');
+  // the zone may have moved: names outside it go, unless something was reported there
+  const used = new Set(op.incidents.map((i) => i.fields.landmark));
+  op.places = op.places.filter((p) => p.source !== 'map' || used.has(p.name) || inZone(p.at, op.zone));
   let added = 0;
   for (const f of found) {
     if (!inZone(f.at, op.zone)) continue;
     const known = op.places.find((p) => words(p.name).join(' ') === words(f.name).join(' '));
-    if (known && known.source !== 'heard') continue;
-    if (setPlace(op, f.name, f.at)) findPlace(op, f.name)!.source = 'map';
+    if (known && known.source !== 'heard' && known.source !== 'map') continue;
+    if (setPlace(op, f.name, f.at)) {
+      const p = op.places.find((x) => words(x.name).join(' ') === words(f.name).join(' '))!;
+      Object.assign(p, { source: 'map', kind: f.kind, aliases: f.aliases ?? p.aliases });
+    }
     added++;
   }
   op.mapPlaces = added || op.places.some((p) => p.source === 'map') ? 'found' : 'empty';
 }
 
+/** What the map says about its places, for the AI: "hospital", and what else people call it. */
+const placeInfo = (op: Op) => Object.fromEntries(op.places.filter((p) => p.kind || p.aliases.length)
+  .map((p) => [p.name, [p.kind, p.aliases.length ? `also ${p.aliases.slice(0, 5).join(', ')}` : ''].filter(Boolean).join('; ')]));
+
 /** What the model needs to know to read a message in this operation. */
 export const contextOf = (op: Op) => ({
   about: op.scenario.title,
   places: op.places.map((p) => p.name),
-  open: op.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(-25).map((i) => ({ id: i.id, place: i.fields.landmark, title: i.title })),
+  placeInfo: placeInfo(op),
+  open: op.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(-25).map((i) => ({
+    id: i.id, place: i.fields.landmark, title: i.title, by: op.reports.find((r) => r.id === i.reportIds[0])?.from ?? null, needs: i.fields.needs,
+    state: op.dispatches.some((d) => d.incidentId === i.id && d.status !== 'done') || i.updates.at(-1)?.kind === 'update' ? 'somebody is on it' : 'waiting',
+  })),
+  units: op.units.map((u) => { const d = activeDispatch(op, u.id); return { id: u.id, name: u.name, status: d?.status ?? 'free', item: d?.incidentId ?? null }; }),
+  recent: op.messages.slice(-10).map((m) => ({ from: m.from, text: m.english ?? m.text, secondsAgo: Math.round((Date.now() - m.at) / 1000) })),
 });
 
 // ---------- operations ----------
+
+const QUIET_AFTER_SEC = 120;
+
+/** How long a team may be silent before the alert. */
+export function setQuietAfter(op: Op, seconds: unknown) {
+  if (typeof seconds !== 'number' || !(seconds >= 15 && seconds <= 3600)) return false;
+  op.quietAfterSec = Math.round(seconds);
+  return true;
+}
+
+/** The officer heard from the team: the silence timer starts again. */
+export function heardFrom(op: Op, incidentId: string) {
+  const inc = op.incidents.find((i) => i.id === incidentId && i.status === 'open');
+  if (inc) inc.heardAt = Date.now();
+  return !!inc;
+}
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -161,7 +207,7 @@ export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom
     code,
     name: `${scenario.title} · ${scenario.where.split(',')[0]}`,
     scenario,
-    zone: drawn ?? { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? (base.id === 'fire' ? 800 : base.id === 'crowd' ? 500 : 2500)) },
+    zone: drawn ?? { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? base.radius ?? (base.id === 'fire' ? 800 : base.id === 'crowd' ? 500 : 2500)) },
     createdAt: now,
     reports: [],
     incidents: [],
@@ -173,6 +219,9 @@ export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom
     seq: 0,
     places: scenario.places.map((p) => ({ name: p.name, aliases: p.aliases, at: ll(p.at), source: 'scenario' })),
     mapPlaces: 'none',
+    quietAfterSec: QUIET_AFTER_SEC,
+    board: null,
+    planAt: 0,
     sim: simulate && scenario.script.length ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
   };
   if (dbOn()) {
@@ -232,6 +281,9 @@ function fromJson(d: Record<string, unknown>): Op {
   const op = { ...(d as unknown as Op), members: new Map(d.members as [string, Member][]), seen: new Set(d.seen as string[]) };
   op.places ??= op.scenario.places.map((p) => ({ name: p.name, aliases: p.aliases, at: ll(p.at), source: 'scenario' as const }));
   op.mapPlaces ??= 'none';
+  op.quietAfterSec ??= QUIET_AFTER_SEC;
+  op.board ??= null;
+  op.planAt ??= 0;
   for (const i of op.incidents) {
     i.title ??= titleFor(i.fields.needs, i.fields.blocked);
     i.warning ??= false;
@@ -294,7 +346,7 @@ export async function listOps(): Promise<OpSummary[]> {
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((o) => ({
       code: o.code, name: o.name, scenarioId: o.scenario.id, createdAt: o.createdAt,
-      incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim, zone: o.zone,
+      incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim, zone: o.zone, pinned: !!o.pinned,
     }));
 }
 
@@ -339,6 +391,8 @@ function combine(op: Op, inc: Incident) {
     blocked: [...new Set(fs.flatMap((f) => f.blocked))],
     urgency: fs.reduce<Urgency>((u, f) => (RANK[f.urgency] > RANK[u] ? f.urgency : u), 'low'),
   };
+  const placed = fs.filter((f) => f.landmark && f.landmark === inc.fields.landmark);
+  if (placed.length && placed.every((f) => f.heardAs)) inc.fields.heardAs = placed[0].heardAs; // once somebody says it clearly, it is no guess
   inc.priority = priorityOf(inc.fields);
   inc.title = fs.find((f) => f.task)?.task ?? titleFor(inc.fields.needs, inc.fields.blocked);
   inc.warning = fs.some((f) => f.warning);
@@ -347,7 +401,15 @@ function combine(op: Op, inc: Incident) {
 
 type Speaker = { from: string; role: Role; unitId: string | null; lang: Lang; gps: LatLng | null; simulated: boolean };
 
-function addReport(op: Op, who: Speaker, clientId: string, text: string, fields: Fields, corrections: string[]) {
+/** Who is speaking, as one conversation. Handsets are told apart less surely than channels,
+ *  so everybody on one radio channel counts together. */
+const RADIO = /^Radio \(/;
+const line = (from: string) => from.replace(/^(Radio \([^,)]+),.*$/, '$1');
+/** This person or channel reported it, or spoke about it before. */
+const involved = (op: Op, i: Incident, from: string) =>
+  op.reports.some((r) => i.reportIds.includes(r.id) && line(r.from) === line(from)) || i.updates.some((u) => line(u.from) === line(from));
+
+function addReport(op: Op, who: Speaker, clientId: string, text: string, fields: Fields, corrections: string[], quiet = false, sameAs: string | null = null, byMeaning = false) {
   // where it goes on the map: the phone's GPS, else the named place, else the unit, else the centre
   const unit = op.units.find((u) => u.id === who.unitId);
   const spoken = fields.landmark?.replace(/(^|\s)(\p{Ll})/gu, (_, gap, c) => gap + c.toUpperCase()) ?? null;
@@ -365,9 +427,27 @@ function addReport(op: Op, who: Speaker, clientId: string, text: string, fields:
   // The model says what each report asks for, so two different needs at one gate stay two items.
   const key = fields.landmark?.toLowerCase();
   const differs = (i: Incident) => !!fields.task && !!fields.needs.length && !!i.fields.needs.length && !fields.needs.some((n) => i.fields.needs.includes(n));
+  // When the AI compared the meaning with every open item, its word decides. It cannot have seen
+  // one that was filed while it was reading, so the rules still look at those.
+  const unseen = (i: Incident) => !byMeaning || (!who.simulated && Date.now() - i.createdAt < 6000);
   const match = op.incidents.find(
-    (i) => i.status === 'open' && !i.dupOf && !differs(i) && ((key && i.fields.landmark?.toLowerCase() === key) || (known && i.located && metres(i.loc, loc) < 150)),
+    (i) => unseen(i) && i.status === 'open' && !i.dupOf && !differs(i) && ((key && i.fields.landmark?.toLowerCase() === key) || (known && i.located && metres(i.loc, loc) < 150)),
   );
+
+  // people repeat themselves on the radio: one channel asking again for the same thing at the
+  // same place is one task, not two. Phones are left to the officer, who sees both reports.
+  const repeats = op.incidents.find((i) => i.id === sameAs && i.status === 'open' && !i.dupOf && (!key || i.fields.landmark?.toLowerCase() === key));
+  const again = repeats ?? (RADIO.test(who.from) && key && op.incidents.find((i) => unseen(i) && i.status === 'open' && !i.dupOf && i.fields.landmark?.toLowerCase() === key
+    && involved(op, i, who.from) && (!fields.needs.length || fields.needs.some((n) => i.fields.needs.includes(n)))));
+  if (again) {
+    const id = nextId(op, 'R');
+    op.reports.push({ id, clientId, at: Date.now(), from: who.from, role: who.role, transcript: text, corrections, lang: who.lang, fields, gps: who.gps, loc, incidentId: again.id, simulated: who.simulated });
+    again.reportIds.push(id);
+    again.maybe = null; // still asking, so it is not over
+    combine(op, again);
+    if (!quiet) post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: id, loc, simulated: who.simulated });
+    return;
+  }
 
   const incident: Incident = {
     id: nextId(op, 'I'), reportIds: [], fields, priority: 4, loc, located: !!known, dupOf: match?.id ?? null, status: 'open', createdAt: Date.now(),
@@ -381,7 +461,51 @@ function addReport(op: Op, who: Speaker, clientId: string, text: string, fields:
   op.reports.push(report);
   op.incidents.push(incident);
   combine(op, incident);
-  post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: report.id, loc, simulated: who.simulated });
+  if (!quiet) post(op, { from: who.from, role: who.role, unitId: who.unitId, text, lang: who.lang, kind: 'report', reportId: report.id, loc, simulated: who.simulated });
+}
+
+/** Make the changes the AI read in a message. It knew the operation from a moment ago, so each
+ *  one is checked against how things are now, and a closing that is not certain is asked. */
+function applyChanges(op: Op, who: Speaker, input: SayInput, c: Changes) {
+  const { text, english } = input;
+  const item = (id: string) => op.incidents.find((i) => i.id === id && i.status === 'open' && !i.dupOf);
+  const flat = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `;
+  const spoken = flat(`${english ?? ''} ${text}`);
+  const placeSaid = (i: Incident) => {
+    const name = i.fields.landmark;
+    return !!name && [name, ...(findPlace(op, name)?.aliases ?? [])].some((n) => spoken.includes(flat(n)));
+  };
+  const said = { at: Date.now(), from: who.from, text, english };
+  const touched: Incident[] = [];
+  // "not over yet" in a message about one thing; with a request beside it, the words are about both
+  const doubt = !c.requests.length && (leavesDoubt(text) || leavesDoubt(english ?? ''));
+  for (const f of c.finished) {
+    const i = item(f.item);
+    if (!i) continue;
+    touched.push(i);
+    if (!doubt && f.knownBy !== 'guess' && (placeSaid(i) || involved(op, i, who.from))) close(op, i, said);
+    else i.maybe = { from: who.from, text: english ?? text };
+  }
+  for (const id of new Set([...c.progress, ...c.teams.map((t) => t.item)])) {
+    const i = item(id);
+    if (!i || touched.includes(i)) continue;
+    touched.push(i);
+    i.updates.push({ ...said, kind: 'update' });
+    if (doubt) i.maybe = null; // "not yet" answers the question
+  }
+  for (const t of c.teams) {
+    if (!item(t.item)) continue;
+    // said on the radio that they are going: note it, but send nobody an instruction
+    if (!activeDispatch(op, t.unitId)) dispatch(op, t.item, t.unitId, false, true);
+    const d = activeDispatch(op, t.unitId);
+    if (d?.incidentId === t.item) Object.assign(d, { status: t.status, updatedAt: said.at });
+  }
+  c.requests.forEach((r, k) => {
+    // the AI has already matched places by sound
+    const f = r.fields.heardAs || r.fields.landmark ? r.fields : guessPlace(op, c.requests.length === 1 ? english ?? text : '', r.fields);
+    addReport(op, who, k ? `${input.clientId}+${k}` : input.clientId, text, f, input.corrections ?? [], k > 0, r.sameAs, true);
+  });
+  if (!c.requests.length) post(op, { ...who, text, kind: 'talk', reportId: null, loc: touched[0]?.located ? touched[0].loc : input.gps, ...(english ? { english } : {}) });
 }
 
 /** Something said from a phone. Safe to retry: a clientId is stored once. */
@@ -389,7 +513,8 @@ export function say(op: Op, input: SayInput) {
   if (op.seen.has(input.clientId)) return;
   op.seen.add(input.clientId);
   const who: Speaker = { from: input.from, role: input.role, unitId: input.unitId, lang: input.lang, gps: input.gps, simulated: false };
-  if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, input.fields, input.corrections ?? []);
+  if (input.changes) return applyChanges(op, who, input, input.changes);
+  if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, guessPlace(op, input.english ?? input.text, input.fields), input.corrections ?? []);
   else if (!follow(op, who, input)) post(op, { ...who, text: input.text, kind: 'talk', reportId: null, loc: input.gps });
 }
 
@@ -423,20 +548,26 @@ function about(op: Op, landmark: string | null, needs: Need[], itemId: string | 
   return fit.length ? fit : name ? here.concat(here) : []; // something else at this place: not clear
 }
 
+/** "All resolved" is about more than one thing, so it is asked. */
+const EVERYTHING = /\b(all|everything) (is |are |has been |have been )?(resolved|done|over|cleared|fixed|sorted)\b/i;
+
 /** "Gate A is resolved", "the medical team has reached gate A". True when it was used. */
 function follow(op: Op, who: Speaker, input: Pick<SayInput, 'text' | 'intent' | 'itemId' | 'fields' | 'english'>): boolean {
   const { text, english } = input;
   const closes = input.intent ? input.intent === 'resolved' && !leavesDoubt(english ?? text) && !leavesDoubt(text) : saysClosed(text);
   const intent = input.intent ?? intentOf(text, op.places.map((p) => p.name));
   if (intent === 'talk') return false;
-  const f = input.fields ?? extract(text, op.places.map((p) => p.name));
+  const f = guessPlace(op, english ?? text, input.fields ?? extract(text, op.places.map((p) => p.name)));
   const named = !!f.landmark || f.needs.length > 0;
   let found = about(op, f.landmark, f.needs, input.itemId, english ?? text);
-  // "all resolved" names nothing: take the model's choice or the only open item, and ask
+  // "the emergency is over" names no place: what this channel was talking about before decides
+  const mine = found.filter((i) => involved(op, i, who.from));
+  if (found.length > 1 && mine.length === 1 && (!named || !f.landmark)) found = mine;
   if (!named && found.length > 1) found = found.filter((i) => i.id === input.itemId);
   const items = [...new Set(found)];
   if (!items.length) return false;
-  const clear = found.length === 1 && (named || !closes);
+  // with no place, or only a guess at one, it closes for the people whose task it is, and asks for anybody else
+  const clear = found.length === 1 && (!closes || (named && !!f.landmark && !f.heardAs) || (!EVERYTHING.test(text) && involved(op, items[0], who.from)));
 
   const said = { at: Date.now(), from: who.from, text, english };
   if (clear) {
@@ -506,12 +637,14 @@ export function resolve(op: Op, incidentId: string) {
   if (inc.status === 'open') inc.updates.push({ at: Date.now(), from: 'Command', text: 'Closed in the command centre', kind: 'resolved' });
   inc.status = 'resolved';
   inc.maybe = null;
+  for (const d of op.dispatches) if (d.incidentId === inc.id && d.status !== 'done') Object.assign(d, { status: 'done', updatedAt: Date.now() }); // its teams are free again
   return true;
 }
 
 // ---------- dispatch ----------
 
-export function dispatch(op: Op, incidentId: string, unitId: string, simulated = false) {
+/** `noted`: they said they are going, so there is nothing to tell them. */
+export function dispatch(op: Op, incidentId: string, unitId: string, simulated = false, noted = false) {
   const inc = op.incidents.find((i) => i.id === incidentId);
   const unit = op.units.find((u) => u.id === unitId);
   if (!inc || !unit || inc.status !== 'open' || activeDispatch(op, unitId)) return false;
@@ -529,7 +662,7 @@ export function dispatch(op: Op, incidentId: string, unitId: string, simulated =
     (counts ? ` ${counts}.` : '') + (needs ? ` Needs: ${needs}.` : '') + (f.blocked.length ? ` Avoid ${f.blocked.join(', ')}.` : '');
   const now = Date.now();
   op.dispatches.push({ id: nextId(op, 'D'), unitId, incidentId, instruction, status: 'dispatched', createdAt: now, updatedAt: now });
-  post(op, { from: 'Command', role: 'officer', unitId, text: instruction, lang: 'en', kind: 'dispatch', reportId: null, loc: inc.loc, simulated });
+  if (!noted) post(op, { from: 'Command', role: 'officer', unitId, text: instruction, lang: 'en', kind: 'dispatch', reportId: null, loc: inc.loc, simulated });
   return true;
 }
 
@@ -558,13 +691,104 @@ export function presence(op: Op, m: { name: string; role: Role; unitId: string |
   op.members.set(m.name, { ...m, lastSeen: Date.now() });
 }
 
+// ---------- what the AI is told, and what it may do ----------
+
+/** Everything the AI needs to answer the officer or plan the dashboard, all of it counted here. */
+export function factsOf(op: Op) {
+  const now = Date.now(), snap = snapshot(op, null, 'http');
+  const silence = new Map(watched(snap, now).map((w) => [w.inc.id, Math.round(w.silentMs / 1000)]));
+  const about = (i: Incident) => {
+    const f = i.fields, last = i.updates.at(-1);
+    return {
+      id: i.id, title: i.title, place: f.landmark, priority: i.priority, warning: i.warning, needs: f.needs, amounts: f.qty, people: f.people, families: f.families, critical: f.critical,
+      blocked: f.blocked, asked_by: op.reports.find((r) => r.id === i.reportIds[0])?.from ?? null, open_for_seconds: Math.round((now - i.createdAt) / 1000),
+      teams: op.dispatches.filter((d) => d.incidentId === i.id && d.status !== 'done').map((d) => ({ unit: d.unitId, status: d.status })),
+      seconds_since_heard: silence.get(i.id) ?? null, last_news: last ? { from: last.from, text: (last.english ?? last.text).slice(0, 200) } : null, may_be_over: i.maybe?.text ?? null,
+    };
+  };
+  return {
+    operation: op.scenario.title, places: op.places.map((p) => p.name), place_info: placeInfo(op), alert_after_seconds: op.quietAfterSec,
+    open: snap.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(0, 40).map(about),
+    finished: snap.incidents.filter((i) => i.status === 'resolved' && !i.dupOf).slice(-15).map((i) => ({ id: i.id, title: i.title, place: i.fields.landmark })),
+    units: snap.units.map((u) => ({ id: u.id, name: u.name, kind: u.kind, status: u.status === 'idle' ? 'free' : u.status, item: activeDispatch(op, u.id)?.incidentId ?? null })),
+    numbers: Object.fromEntries(Object.entries(metrics(snap, now)).map(([k, m]) => [k, { meaning: m.label, value: m.n }])),
+    recent_messages: op.messages.slice(-12).map((m) => ({ from: m.from, text: (m.english ?? m.text).slice(0, 200), seconds_ago: Math.round((now - m.at) / 1000) })),
+  };
+}
+
+/** Do what the officer told the AI. What it says was done comes from what really happened. */
+export function carryOut(op: Op, words: string, c: Command): { done: string[]; failed: string[] } {
+  const done: string[] = [], failed: string[] = [];
+  const find = (id: string) => op.incidents.find((i) => i.id === id);
+  const name = (i: Incident) => `${i.title}${i.fields.landmark && !i.title.toLowerCase().includes(i.fields.landmark.toLowerCase()) ? `, ${i.fields.landmark}` : ''}`;
+  const each = (ids: string[], act: (op: Op, id: string) => boolean, status: Incident['status'], did: string, not: string) => {
+    for (const i of new Set(ids.map(find))) {
+      if (!i) continue;
+      if (i.status === status && act(op, i.id)) done.push(`${did}: ${name(i)}`);
+      else failed.push(`${not}: ${name(i)}`);
+    }
+  };
+  each(c.finish, resolve, 'open', 'Closed', 'Already closed');
+  each(c.reopen, reopen, 'resolved', 'Reopened', 'Already open');
+  each(c.heardFrom, heardFrom, 'open', 'Silence timer restarted', 'Already closed');
+  const who: Speaker = { from: 'Command', role: 'officer', unitId: null, lang: 'en', gps: null, simulated: false };
+  c.requests.forEach((r, k) => {
+    addReport(op, who, `ai-${nextId(op, 'C')}`, words, guessPlace(op, r.fields.landmark ?? '', r.fields), [], k > 0, r.sameAs, true);
+    const i = find(op.reports.at(-1)!.incidentId)!;
+    done.push(`${i.reportIds.length > 1 ? 'Added to' : 'New action'}: ${name(i)}`);
+  });
+  for (const s of c.send) {
+    const i = find(s.item), u = op.units.find((x) => x.id === s.unitId);
+    if (!i || !u) continue;
+    if (dispatch(op, i.id, u.id)) done.push(`${u.name} sent: ${name(i)}`);
+    else failed.push(`${u.name} is not free: ${name(i)}`);
+  }
+  if (c.alertAfterSec != null) {
+    if (setQuietAfter(op, c.alertAfterSec)) done.push(`Alert after ${op.quietAfterSec} seconds of silence`);
+    else failed.push('The alert can be set from 15 seconds to 1 hour');
+  }
+  if (c.tellEveryone) {
+    broadcast(op, c.tellEveryone, 'en');
+    done.push(`Sent to all phones: ${c.tellEveryone}`);
+  }
+  return { done, failed };
+}
+
+const PLAN_EVERY_MS = 8000;
+/** Changes when anything the plan depends on does. */
+const planKey = (op: Op) => [
+  ...op.incidents.map((i) => `${i.id}${i.status[0]}${i.updates.length}.${i.reportIds.length}${i.maybe ? '?' : ''}${i.dupOf ?? ''}`),
+  ...op.dispatches.map((d) => d.id + d.status),
+].join(' ');
+
+/** The facts for a new plan, when one is due. Asked by whoever is looking at the dashboard and
+ *  handed out once, so ten open screens pay for one plan. Simulations are scripted and need none. */
+export function planDue(op: Op) {
+  const key = planKey(op), now = Date.now();
+  if (op.sim || !op.incidents.length || op.board?.key === key || now - op.planAt < PLAN_EVERY_MS) return null;
+  op.planAt = now;
+  return { key, facts: factsOf(op) };
+}
+
+export function setBoard(op: Op, board: Board) {
+  if (op.incidents.length) op.board = board; // it may have been cleared while the AI was thinking
+}
+
+/** Start clean: every request and message goes. The zone, its places, teams and people stay. */
+export function clearAll(op: Op) {
+  Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null });
+  op.places = op.places.filter((p) => p.source !== 'heard'); // only made up for those requests
+  for (const u of op.units) Object.assign(u, { status: 'idle', pos: u.base });
+  // what has been received stays known, so a phone or radio sending again brings nothing back
+}
+
 // ---------- simulation ----------
 
 export function setSim(op: Op, patch: { running?: boolean; speed?: number; restart?: boolean }) {
   const now = Date.now();
   if (patch.restart) {
     // play the scenario again from an empty operation
-    Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [] });
+    Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null });
     op.members.clear();
     op.seen.clear();
     op.sim = { running: true, done: false, speed: op.sim?.speed ?? 1, clock: 0, last: now, next: 0 };
@@ -591,8 +815,20 @@ function play(op: Op, e: SimEvent) {
     const gps = { lat: at.lat + j(1), lng: at.lng + j(2) };
     const who: Speaker = { from: e.from, role: e.role, unitId: unit?.id ?? null, lang: e.lang, gps, simulated: true };
     op.members.set(e.from, { name: e.from, role: e.role, unitId: unit?.id ?? null, pos: gps, lastSeen: Date.now() });
-    // simulated speech goes through the same rules as a real phone
     const names = op.places.map((p) => p.name);
+    if (e.means) {
+      // a template line: what it means is written in the script
+      const m = e.means;
+      const here = op.incidents.find((i) => i.status === 'open' && !i.dupOf && i.fields.landmark === e.at);
+      if ('task' in m) {
+        const { task, needs, urgency = 'medium', people = null, critical = null, qty = {}, warning, again } = m;
+        const fields: Fields = { landmark: e.at, people, families: null, critical, needs, qty, blocked: [], urgency, task, ...(warning ? { warning } : {}) };
+        return void addReport(op, who, `sim-${op.seq}`, e.say, fields, [], false, again ? here?.id : null, true);
+      }
+      if ('over' in m && here) close(op, here, { at: Date.now(), from: e.from, text: e.say });
+      return void post(op, { ...who, text: e.say, kind: 'talk', reportId: null, loc: gps });
+    }
+    // the other scripts go through the same rules as a real phone
     const intent = intentOf(e.say, names);
     if (intent !== 'report' && follow(op, who, { text: e.say })) return;
     if (intent === 'report') addReport(op, who, `sim-${op.seq}`, e.say, { ...extract(e.say, names), ...(saysWarning(e.say) ? { warning: true } : {}) }, []);
@@ -648,6 +884,7 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
     name: p.name,
     at: p.at,
     source: p.source,
+    ...(p.kind ? { kind: p.kind } : {}),
     state: blocked.has(p.name) ? ('blocked' as const) : reported.has(p.name) ? ('reported' as const) : ('unchecked' as const),
   }));
 
@@ -681,6 +918,9 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
     center: ll(op.scenario.center),
     zoom: op.scenario.zoom,
     createdAt: op.createdAt,
+    now,
+    quietAfterSec: op.quietAfterSec,
+    board: op.board && { ...op.board, fresh: op.board.key === planKey(op) },
     reports: op.reports,
     incidents: [...op.incidents].sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt),
     dispatches: op.dispatches,

@@ -1,7 +1,7 @@
 import { after } from 'next/server';
-import { placesOnMap } from '@/lib/osm';
-import { addMapPlaces, createOp, listOps, withOp, zoneFromPolygon } from '@/lib/store';
+import { createOp, listOps, withOp, zoneFromPolygon } from '@/lib/store';
 import type { LatLng, ScenarioId } from '@/lib/types';
+import { namesFromMap } from '@/lib/zone-places';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120; // looking up places runs after the answer
@@ -28,9 +28,6 @@ export async function POST(req: Request) {
   const code = body?.scenarioId ? await createOp(body.scenarioId, !!body.simulate, zone) : null;
   // gates and buildings on the map, found in the background; people's own names work without them
   const op = code && zone ? await withOp(code, (o) => { o.mapPlaces = 'looking'; return o.zone; }) : null;
-  if (code && op) after(async () => {
-    const found = await placesOnMap(op.result);
-    await withOp(code, (o) => addMapPlaces(o, found));
-  });
+  if (code && op) after(() => namesFromMap(code, op.result));
   return code ? Response.json({ code }) : Response.json({ error: 'unknown scenario' }, { status: 400 });
 }

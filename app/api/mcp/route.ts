@@ -6,7 +6,8 @@ import { origin } from '@/lib/oauth';
 import { readKey } from '@/lib/auth';
 import { APPS } from '@/lib/os/apps';
 import { hasOp, listOps, say, snapshot, withOp } from '@/lib/store';
-import { understand } from '@/lib/sarvam';
+import { understand } from '@/lib/mind';
+import { englishOf } from '@/lib/sarvam';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +34,7 @@ async function call(name: string, a: Record<string, unknown>, who: string) {
   if (name === 'file_report') {
     const words = String(a.text ?? '').slice(0, 1000).trim();
     if (!words) return { ...text('text is empty'), isError: true };
-    const u = await understand(words);
+    const u = await understand(words, undefined, await englishOf(words));
     await withOp(code, (op) => say(op, { clientId: `mcp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, from: `${String(a.from || 'Agent').slice(0, 40)} via MCP (${who})`, role: 'responder', unitId: null, text: words, lang: 'en', gps: null, kind: 'report', fields: u.fields }));
     return text({ filed: true, understood: u.fields, note: 'Queued for an officer. Not dispatched.' });
   }

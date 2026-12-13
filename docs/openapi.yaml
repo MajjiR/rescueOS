@@ -1,0 +1,868 @@
+openapi: 3.1.0
+info:
+  title: VoiceLink OS API
+  version: 0.1.0
+  description: |
+    Radio and phone messages in, one live operation out.
+
+    The operation, radio and voice routes do not check who is calling. Anyone who can reach the
+    server can use them, so run it on a network you trust or behind your own login.
+    Only `/api/mcp` needs a key.
+
+    On Vercel these routes answer 404 unless `VOICELINK_DEMO=0` is set.
+servers:
+  - url: http://localhost:3000
+    description: Your own installation
+tags:
+  - name: Operations
+    description: Start an operation, read its live picture, change it
+  - name: Radio
+    description: Recordings and channel activity from the radio listener
+  - name: Voice
+    description: Speech to text, text to speech, and what a sentence means
+  - name: Agents
+    description: MCP for Claude, ChatGPT and other agents
+  - name: Sign-in
+    description: Email code, and OAuth for agents
+  - name: Calls
+    description: A phone call an officer has approved
+
+paths:
+  /api/ops:
+    get:
+      tags: [Operations]
+      operationId: listOperations
+      summary: List operations, newest first
+      security: []
+      responses:
+        '200':
+          description: Every operation
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/OpSummary' } }
+    post:
+      tags: [Operations]
+      operationId: createOperation
+      summary: Start an operation
+      description: |
+        Without `zone` the template's own place is used. With `zone` the operation is where you drew it,
+        and gates and buildings inside it are looked up on OpenStreetMap in the background.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scenarioId]
+              properties:
+                scenarioId: { $ref: '#/components/schemas/ScenarioId' }
+                simulate: { type: boolean, default: false, description: Play the template's scripted messages }
+                zone:
+                  type: object
+                  description: Send `center` and `radius`, or `polygon`
+                  properties:
+                    name: { type: string, maxLength: 60 }
+                    center: { $ref: '#/components/schemas/LatLng' }
+                    radius: { type: number, description: Metres }
+                    polygon: { type: array, minItems: 3, items: { $ref: '#/components/schemas/LatLng' } }
+            examples:
+              simulation: { value: { scenarioId: medical, simulate: true } }
+              zone: { value: { scenarioId: crowd, zone: { name: College campus, center: { lat: 12.8387, lng: 77.6649 }, radius: 300 } } }
+      responses:
+        '200':
+          description: The join code
+          content:
+            application/json:
+              schema: { type: object, required: [code], properties: { code: { type: string, examples: [K7QM] } } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/ops/{code}:
+    parameters: [{ $ref: '#/components/parameters/Code' }]
+    get:
+      tags: [Operations]
+      operationId: getOperation
+      summary: The live picture of one operation
+      description: The dashboard reads this about once a second. Reading it also moves a running simulation on.
+      security: []
+      responses:
+        '200':
+          description: Everything on the dashboard
+          content: { application/json: { schema: { $ref: '#/components/schemas/Snapshot' } } }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Operations]
+      operationId: changeOperation
+      summary: Change an operation
+      description: The body is one action. The answer carries the new picture, so there is no need to read it again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Action' }
+            examples:
+              dispatch: { summary: Send a team, value: { type: dispatch, incidentId: I4, unitId: U1 } }
+              say: { summary: Talk, value: { type: say, clientId: my-app-1, from: Gate A guard, role: volunteer, unitId: null, text: The medical team has reached Gate A, lang: en, gps: null, kind: talk } }
+              quiet: { summary: Alert after one minute of silence, value: { type: quietAfter, seconds: 60 } }
+      responses:
+        '200':
+          description: Done
+          content: { application/json: { schema: { $ref: '#/components/schemas/ActionResult' } } }
+        '400':
+          description: The action is unknown, or was refused. `ok` is false and nothing changed.
+          content: { application/json: { schema: { $ref: '#/components/schemas/ActionResult' } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/ops/{code}/ai:
+    parameters: [{ $ref: '#/components/parameters/Code' }]
+    post:
+      tags: [Operations]
+      operationId: askOperation
+      summary: Ask or tell the AI something
+      description: For example "which teams are free?" or "send security to Gate C". It carries out what it is told and lists what changed.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string } } }
+            example: { text: Send a free team to the most urgent one }
+      responses:
+        '200':
+          description: The answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reply, done, failed]
+                properties:
+                  reply: { type: [string, 'null'], description: Null when no OpenAI key is set or the AI did not answer }
+                  done: { type: array, items: { type: string }, description: What was changed }
+                  failed: { type: array, items: { type: string }, description: What could not be done }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/ops/{code}/report:
+    parameters: [{ $ref: '#/components/parameters/Code' }]
+    get:
+      tags: [Operations]
+      operationId: reportOperation
+      summary: The one-page report
+      description: Made from the record each time. Nothing is stored or changed. Can take up to a minute with the AI.
+      security: []
+      responses:
+        '200':
+          description: The figures, and the same in words
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [facts, words]
+                properties:
+                  facts: { $ref: '#/components/schemas/ReportFacts' }
+                  words:
+                    type: object
+                    required: [headline, summary, attention, by]
+                    properties:
+                      headline: { type: string }
+                      summary: { type: string }
+                      attention: { type: array, items: { type: string } }
+                      by: { type: string, enum: [openai, rules] }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/near:
+    post:
+      tags: [Operations]
+      operationId: operationsNear
+      summary: Operations whose zone covers a position, nearest first
+      description: The position is in the body, so it does not end up in logs.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LatLng' } } }
+      responses:
+        '200':
+          description: Operations covering the position
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/OpSummary' } } } }
+        '400':
+          description: No valid position. The body is an empty list.
+          content: { application/json: { schema: { type: array, maxItems: 0, items: {} } } }
+
+  /api/radio/{code}:
+    parameters: [{ $ref: '#/components/parameters/Code' }]
+    get:
+      tags: [Radio]
+      operationId: listTransmissions
+      summary: The last 30 radio messages, and who is talking now
+      security: []
+      responses:
+        '200':
+          description: Messages and listener
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transmissions, listener, audioService, transcription]
+                properties:
+                  transmissions: { type: array, items: { $ref: '#/components/schemas/Transmission' } }
+                  listener: { oneOf: [{ $ref: '#/components/schemas/Listener' }, { type: 'null' }] }
+                  audioService: { type: boolean, description: Whether the optional audio cleaner answers }
+                  transcription: { type: string, enum: [sarvam, none] }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Radio]
+      operationId: sendTransmission
+      summary: Send a recording
+      description: |
+        Answers at once. Cleaning, transcribing and understanding carry on in the background; watch `stage`.
+        The listener sends the words it already has in `text` with an `id`. Sending the same `id` again is safe.
+      security: []
+      parameters:
+        - { name: x-source, in: header, schema: { type: string, maxLength: 40 }, description: 'Name of the radio, when the body is the audio itself' }
+        - { name: x-lang, in: header, schema: { $ref: '#/components/schemas/Lang' }, description: 'Language, when the body is the audio itself' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: 'Audio, at most 16 MB' }
+                source: { type: string, maxLength: 40, description: 'Name of the radio or channel' }
+                lang: { $ref: '#/components/schemas/Lang' }
+                text: { type: string, maxLength: 1500, description: Words already transcribed. Needs `id` }
+                textLang: { type: string }
+                id: { type: string, maxLength: 200 }
+          audio/*:
+            schema: { type: string, format: binary }
+      responses:
+        '202':
+          description: Received
+          content: { application/json: { schema: { $ref: '#/components/schemas/Transmission' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Radio]
+      operationId: updateListener
+      summary: Say which channels are heard and who is talking
+      description: The listener sends this about once a second. At most 64 channels.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channels: { type: array, maxItems: 64, items: { $ref: '#/components/schemas/ListenerChannel' } }
+      responses:
+        '200':
+          description: Noted
+          content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/radio/{code}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+      - { name: id, in: path, required: true, schema: { type: string }, description: Id of the radio message }
+    get:
+      tags: [Radio]
+      operationId: getRecording
+      summary: The recording
+      security: []
+      parameters:
+        - { name: variant, in: query, schema: { type: string, enum: [raw, clean], default: raw } }
+      responses:
+        '200':
+          description: Audio
+          content: { 'audio/*': { schema: { type: string, format: binary } } }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Radio]
+      operationId: settleTransmission
+      summary: Say what was said, for a message that was unclear or not transcribed
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string, maxLength: 1500, description: The right words }
+                ignore: { type: boolean, description: Leave an unclear message as it is }
+      responses:
+        '200':
+          description: The message as it is now
+          content: { application/json: { schema: { $ref: '#/components/schemas/Transmission' } } }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/voice:
+    get:
+      tags: [Voice]
+      operationId: voiceStatus
+      summary: Which services have a key
+      security: []
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { type: object, required: [sarvam, openai], properties: { sarvam: { type: boolean }, openai: { type: boolean } } }
+
+  /api/voice/stt:
+    post:
+      tags: [Voice]
+      operationId: speechToText
+      summary: Speech to text
+      security: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: At most 8 MB }
+                lang: { $ref: '#/components/schemas/Lang' }
+      responses:
+        '200':
+          description: The words
+          content:
+            application/json:
+              schema: { type: object, properties: { text: { type: string }, language: { type: string, examples: [hi-IN] } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /api/voice/tts:
+    post:
+      tags: [Voice]
+      operationId: textToSpeech
+      summary: Text to speech
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string }, lang: { $ref: '#/components/schemas/Lang' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Mp3' }
+        '400': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /api/voice/understand:
+    post:
+      tags: [Voice]
+      operationId: understand
+      summary: What a sentence means
+      description: Changes nothing. Uses OpenAI when a key is set and keyword rules otherwise; `source` says which.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string } } }
+            example: { text: 'Gate B, two people fainted, need a stretcher' }
+      responses:
+        '200':
+          description: What was understood
+          content: { application/json: { schema: { $ref: '#/components/schemas/Understood' } } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/voice/speak:
+    post:
+      tags: [Voice]
+      operationId: speak
+      summary: Text to speech in one of the homepage voices
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, voice]
+              properties:
+                text: { type: string, description: Cut at 300 characters }
+                voice: { type: string, enum: [bIHbv24MWmeRgasZH58o, CwhRBWXzGAHq8TQ4Fs17, XrExE9yKIg1WjnnlVkGX, EXAVITQu4vr4xnSDxMaL] }
+      responses:
+        '200': { $ref: '#/components/responses/Mp3' }
+        '400': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /api/mcp:
+    post:
+      tags: [Agents]
+      operationId: mcp
+      summary: MCP server (JSON-RPC 2.0)
+      description: |
+        Methods: `initialize`, `ping`, `tools/list`, `tools/call`.
+        Tools: `list_apps`, `list_operations`, `get_incidents` (`code`), `file_report` (`code`, `text`, `from`).
+        An agent can read and file reports. It cannot send a team.
+      security: [{ key: [] }, { keyInUrl: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { const: '2.0' }
+                id: { type: [string, integer], description: Leave out for a notification }
+                method: { type: string }
+                params: { type: object }
+            example: { jsonrpc: '2.0', id: 1, method: tools/call, params: { name: get_incidents, arguments: { code: K7QM } } }
+      responses:
+        '200':
+          description: JSON-RPC result or error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { jsonrpc: { const: '2.0' }, id: {}, result: { type: object }, error: { type: object, properties: { code: { type: integer }, message: { type: string } } } }
+        '202': { description: Notification accepted }
+        '400': { description: Not a JSON-RPC request }
+        '401': { description: No valid key. `www-authenticate` says where to sign in. }
+
+  /api/fo:
+    get:
+      tags: [Calls]
+      operationId: callStatus
+      summary: Whether calls can be made
+      security: []
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { type: object, properties: { configured: { type: boolean }, target: { type: [string, 'null'] } } }
+    post:
+      tags: [Calls]
+      operationId: placeCall
+      summary: Phone the agreed hospital line
+      description: Places a real phone call. One call at a time, then a two-minute pause. The line must belong to somebody who has agreed to take it.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved, brief]
+              properties:
+                approved: { const: true, description: An officer has approved this call }
+                brief: { type: string, maxLength: 800 }
+      responses:
+        '200':
+          description: How the call went
+          content: { application/json: { schema: { type: object, properties: { status: { type: string }, reply: { type: string } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+  /api/auth/otp:
+    post:
+      tags: [Sign-in]
+      operationId: sendCode
+      summary: Email a six-digit code
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } }
+      responses:
+        '200':
+          description: Sent. Sets a cookie that the next step needs.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /api/auth/verify:
+    post:
+      tags: [Sign-in]
+      operationId: verifyCode
+      summary: Check the code and sign in
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string } } } } }
+      responses:
+        '200':
+          description: Signed in for 30 days with the `vos_session` cookie
+          content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /api/auth/logout:
+    get:
+      tags: [Sign-in]
+      operationId: signOutAndGo
+      summary: Sign out and go to the sign-in page
+      security: []
+      parameters: [{ name: next, in: query, schema: { type: string }, description: A path on this site to return to }]
+      responses: { '303': { description: To the sign-in page } }
+    post:
+      tags: [Sign-in]
+      operationId: signOut
+      summary: Sign out
+      security: []
+      responses:
+        '200':
+          description: Signed out
+          content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } }
+
+  /.well-known/oauth-protected-resource:
+    get:
+      tags: [Sign-in]
+      operationId: oauthResource
+      summary: Where an agent signs in
+      security: []
+      responses: { '200': { description: OAuth protected resource metadata, content: { application/json: { schema: { type: object } } } } }
+
+  /.well-known/oauth-authorization-server:
+    get:
+      tags: [Sign-in]
+      operationId: oauthServer
+      summary: OAuth addresses
+      security: []
+      responses: { '200': { description: OAuth server metadata, content: { application/json: { schema: { type: object } } } } }
+
+  /api/oauth/register:
+    post:
+      tags: [Sign-in]
+      operationId: registerClient
+      summary: Register an agent
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [redirect_uris], properties: { client_name: { type: string }, redirect_uris: { type: array, items: { type: string } } } } } }
+      responses:
+        '201': { description: Registered, content: { application/json: { schema: { type: object, properties: { client_id: { type: string } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/oauth/approve:
+    post:
+      tags: [Sign-in]
+      operationId: approveClient
+      summary: The consent form posts here
+      description: Used by the page at `/oauth/authorize`. Needs the `vos_session` cookie.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [client_id, redirect_uri, decision]
+              properties: { client_id: { type: string }, redirect_uri: { type: string }, state: { type: string }, code_challenge: { type: string }, decision: { type: string, enum: [allow, deny] } }
+      responses:
+        '303': { description: Back to the agent with a code or `access_denied` }
+        '400': { description: Unknown client or address }
+
+  /api/oauth/token:
+    post:
+      tags: [Sign-in]
+      operationId: oauthToken
+      summary: Exchange a code or refresh token
+      description: PKCE with S256 is required.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id]
+              properties: { grant_type: { type: string, enum: [authorization_code, refresh_token] }, client_id: { type: string }, code: { type: string }, code_verifier: { type: string }, redirect_uri: { type: string }, refresh_token: { type: string } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /api/checkout:
+    post:
+      tags: [Sign-in]
+      operationId: checkout
+      summary: Open a payment page
+      description: Not used by the website at the moment. The buyer pays on Dodo's own page.
+      security: []
+      responses:
+        '200': { description: The page to open, content: { application/json: { schema: { type: object, properties: { url: { type: string } } } } } }
+        '501': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    key: { type: http, scheme: bearer, description: 'Your key from /console, or an OAuth access token' }
+    keyInUrl: { type: apiKey, in: query, name: key, description: For agents that only take an address. Keys in addresses can end up in logs. }
+    session: { type: apiKey, in: cookie, name: vos_session }
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      description: The operation's four-character join code
+      schema: { type: string, examples: [K7QM] }
+  responses:
+    Error:
+      description: What went wrong
+      content: { application/json: { schema: { type: object, required: [error], properties: { error: { type: string } } } } }
+    Mp3:
+      description: Spoken audio
+      content: { audio/mpeg: { schema: { type: string, format: binary } } }
+  schemas:
+    Ok: { type: object, required: [ok], properties: { ok: { type: boolean } } }
+    Lang: { type: string, enum: [en, hi, te] }
+    Role: { type: string, enum: [responder, volunteer, victim, officer, system] }
+    LatLng:
+      type: object
+      required: [lat, lng]
+      properties: { lat: { type: number }, lng: { type: number } }
+    ScenarioId:
+      type: string
+      enum: [crowd, medical, police, fire, aviation, oilrig, industry, cyclone, flood, earthquake, pandemic, mining]
+      description: The template. `mining` has no scripted simulation.
+    Need:
+      type: string
+      enum: [rescue, medical, ambulance, stretcher, wheelchair, medicine, oxygen, food, water, boat, shelter, blankets, fire, airlift, security, crowd, repair]
+    Time: { type: integer, format: int64, description: Milliseconds since 1970 }
+    Zone:
+      type: object
+      required: [center, radius]
+      properties:
+        center: { $ref: '#/components/schemas/LatLng' }
+        radius: { type: number, description: Metres }
+        polygon: { type: array, items: { $ref: '#/components/schemas/LatLng' } }
+    OpSummary:
+      type: object
+      required: [code, name, scenarioId, createdAt, incidents, reports, simulated, zone, pinned]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        scenarioId: { $ref: '#/components/schemas/ScenarioId' }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        incidents: { type: integer }
+        reports: { type: integer }
+        simulated: { type: boolean }
+        zone: { $ref: '#/components/schemas/Zone' }
+        pinned: { type: boolean }
+    Fields:
+      type: object
+      description: What was understood from a message
+      required: [landmark, people, families, critical, needs, qty, blocked, urgency]
+      properties:
+        landmark: { type: [string, 'null'], description: The place that was named }
+        heardAs: { type: string, description: 'The words, when the place only sounded like it' }
+        people: { type: [integer, 'null'] }
+        families: { type: [integer, 'null'] }
+        critical: { type: [integer, 'null'], description: How many are in a critical state }
+        needs: { type: array, items: { $ref: '#/components/schemas/Need' } }
+        qty: { type: object, additionalProperties: { type: number }, description: Stated amount of each need }
+        blocked: { type: array, items: { type: string } }
+        urgency: { type: string, enum: [critical, high, medium, low] }
+        task: { type: [string, 'null'], description: A short headline }
+        warning: { type: boolean }
+    Reading:
+      type: object
+      description: What kind of message it is, and how well it was heard
+      properties:
+        tag: { type: string, examples: [emergency, task, warning, update, resolved, question] }
+        topic: { type: [string, 'null'] }
+        confidence: { type: [string, 'null'], enum: [high, medium, low, null] }
+        doubtful: { type: array, items: { type: object, properties: { heard: { type: string }, maybe: { type: array, items: { type: string } } } } }
+        likely: { type: [string, 'null'], description: The message as it was most likely said }
+        sayAgain: { type: [string, 'null'], description: What to ask back on the radio }
+    Understood:
+      type: object
+      properties:
+        fields: { $ref: '#/components/schemas/Fields' }
+        isReport: { type: boolean }
+        intent: { type: string, enum: [report, update, resolved, talk] }
+        itemId: { type: [string, 'null'] }
+        source: { type: string, enum: [openai, rules] }
+        reading: { $ref: '#/components/schemas/Reading' }
+        changes: { type: object, description: The changes the AI proposes. Only present with OpenAI. }
+    Incident:
+      type: object
+      description: One task on the board
+      properties:
+        id: { type: string }
+        title: { type: string }
+        priority: { type: integer, enum: [1, 2, 3, 4] }
+        status: { type: string, enum: [open, resolved] }
+        fields: { $ref: '#/components/schemas/Fields' }
+        reportIds: { type: array, items: { type: string } }
+        loc: { $ref: '#/components/schemas/LatLng' }
+        located: { type: boolean, description: False when nobody said where }
+        dupOf: { type: [string, 'null'], description: Probably repeats this one; waits for the officer }
+        warning: { type: boolean }
+        maybe: { type: [object, 'null'], description: May be over; the officer decides }
+        updates: { type: array, items: { type: object } }
+        createdAt: { $ref: '#/components/schemas/Time' }
+    Unit:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [team, boat, ambulance, airlift, fire, supply] }
+        base: { $ref: '#/components/schemas/LatLng' }
+        pos: { $ref: '#/components/schemas/LatLng' }
+        status: { type: string, enum: [idle, dispatched, received, on the way, reached, done] }
+    Snapshot:
+      type: object
+      description: Everything on the dashboard. Every type is in `lib/types.ts`.
+      required: [code, name, scenarioId, zone, now, incidents, units, reports, dispatches, messages, members, places, counters, totals, sim]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        scenarioId: { $ref: '#/components/schemas/ScenarioId' }
+        zone: { $ref: '#/components/schemas/Zone' }
+        center: { $ref: '#/components/schemas/LatLng' }
+        zoom: { type: number }
+        hasScript: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        now: { $ref: '#/components/schemas/Time' }
+        quietAfterSec: { type: integer, description: A team silent for longer raises an alert }
+        board: { type: [object, 'null'], description: "The AI's plan: situation, next steps, risks, which numbers to show" }
+        incidents: { type: array, items: { $ref: '#/components/schemas/Incident' } }
+        units: { type: array, items: { $ref: '#/components/schemas/Unit' } }
+        reports: { type: array, items: { type: object } }
+        dispatches: { type: array, items: { type: object } }
+        messages: { type: array, items: { type: object } }
+        members: { type: array, items: { type: object } }
+        places: { type: array, items: { type: object } }
+        mapPlaces: { type: string, enum: [none, looking, found, empty, failed] }
+        counters: { type: object, additionalProperties: { type: integer } }
+        totals: { type: object, description: 'What is still needed, by need' }
+        sim: { type: [object, 'null'] }
+        phoneUrls: { type: array, items: { type: string } }
+    ActionResult:
+      type: object
+      required: [ok, snap]
+      properties: { ok: { type: boolean }, snap: { $ref: '#/components/schemas/Snapshot' } }
+    Action:
+      oneOf:
+        - title: Say something
+          type: object
+          required: [type, clientId, from, role, text, lang, kind]
+          properties:
+            type: { const: say }
+            clientId: { type: string, description: 'Your own id. Sending the same one again does nothing' }
+            from: { type: string }
+            role: { $ref: '#/components/schemas/Role' }
+            unitId: { type: [string, 'null'] }
+            text: { type: string }
+            lang: { $ref: '#/components/schemas/Lang' }
+            gps: { oneOf: [{ $ref: '#/components/schemas/LatLng' }, { type: 'null' }] }
+            kind: { type: string, enum: [report, talk], description: '`report` opens a task and needs `fields`, which /api/voice/understand gives' }
+            fields: { $ref: '#/components/schemas/Fields' }
+            corrections: { type: array, items: { type: string } }
+        - title: Send a team
+          type: object
+          required: [type, incidentId, unitId]
+          properties: { type: { const: dispatch }, incidentId: { type: string }, unitId: { type: string } }
+        - title: Change a task
+          type: object
+          required: [type, incidentId]
+          properties:
+            type: { type: string, enum: [resolve, reopen, notOver, heardFrom, merge, separate] }
+            incidentId: { type: string }
+        - title: A team reports its status
+          type: object
+          required: [type, unitId, status]
+          properties: { type: { const: ack }, unitId: { type: string }, status: { type: string, enum: [received, on the way, reached, done] }, by: { type: string } }
+        - title: Tell everybody
+          type: object
+          required: [type, text]
+          properties: { type: { const: broadcast }, text: { type: string }, lang: { $ref: '#/components/schemas/Lang' } }
+        - title: Set or remove the silence alert time
+          type: object
+          required: [type, seconds]
+          properties: { type: { const: quietAfter }, seconds: { type: number, minimum: 15, maximum: 3600 } }
+        - title: Put a place on the map
+          type: object
+          required: [type, name, at]
+          properties: { type: { const: place }, name: { type: string }, at: { $ref: '#/components/schemas/LatLng' } }
+        - title: Remove a place
+          type: object
+          required: [type, name]
+          properties: { type: { const: removePlace }, name: { type: string } }
+        - title: Look up places on OpenStreetMap, or clear every task
+          type: object
+          required: [type]
+          properties: { type: { type: string, enum: [findPlaces, clearAll], description: '`clearAll` also removes the radio messages and is refused in a simulation' } }
+        - title: Move or redraw the zone
+          type: object
+          required: [type, center, radius]
+          properties: { type: { const: zone }, center: { $ref: '#/components/schemas/LatLng' }, radius: { type: number }, polygon: { type: array, items: { $ref: '#/components/schemas/LatLng' } } }
+        - title: Pin to the top of the list
+          type: object
+          required: [type, 'on']
+          properties: { type: { const: pin }, 'on': { type: boolean } }
+        - title: Control a simulation
+          type: object
+          required: [type]
+          properties: { type: { const: sim }, running: { type: boolean }, speed: { type: number, minimum: 0.5, maximum: 8 }, restart: { type: boolean } }
+        - title: A phone is here
+          type: object
+          required: [type, name, role]
+          properties: { type: { const: presence }, name: { type: string }, role: { $ref: '#/components/schemas/Role' }, unitId: { type: [string, 'null'] }, pos: { oneOf: [{ $ref: '#/components/schemas/LatLng' }, { type: 'null' }] } }
+    Transmission:
+      type: object
+      properties:
+        id: { type: string }
+        code: { type: string }
+        at: { $ref: '#/components/schemas/Time' }
+        source: { type: string }
+        bytes: { type: integer }
+        stage: { type: string, enum: [cleaning, transcribing, awaiting-text, understanding, unclear, done, failed], description: '`unclear` and `awaiting-text` wait for a person' }
+        clean: { type: object }
+        transcript: { type: [string, 'null'] }
+        transcriptBy: { type: [string, 'null'], enum: [sarvam, typed, listener, null] }
+        english: { type: [string, 'null'] }
+        lang: { type: [string, 'null'] }
+        fields: { oneOf: [{ $ref: '#/components/schemas/Fields' }, { type: 'null' }] }
+        reading: { oneOf: [{ $ref: '#/components/schemas/Reading' }, { type: 'null' }] }
+        isReport: { type: [boolean, 'null'] }
+        understoodBy: { type: [string, 'null'], enum: [openai, rules, null] }
+        incidentId: { type: [string, 'null'] }
+        outcome: { type: [string, 'null'], enum: [resolved, update, null] }
+        error: { type: [string, 'null'] }
+    ListenerChannel:
+      type: object
+      properties:
+        name: { type: string, maxLength: 40 }
+        freqMhz: { type: number }
+        talking: { type: boolean }
+        radio: { type: [string, 'null'], description: Which handset }
+        words: { type: [string, 'null'], description: What has been said so far }
+    Listener:
+      type: object
+      properties:
+        at: { $ref: '#/components/schemas/Time' }
+        channels: { type: array, items: { $ref: '#/components/schemas/ListenerChannel' } }
+    ReportFacts:
+      type: object
+      properties:
+        name: { type: string }
+        code: { type: string }
+        madeAt: { $ref: '#/components/schemas/Time' }
+        from: { $ref: '#/components/schemas/Time' }
+        to: { $ref: '#/components/schemas/Time' }
+        messages: { type: integer }
+        speakers: { type: array, items: { type: string } }
+        firstResponseMs: { type: [integer, 'null'] }
+        resolveMs: { type: [integer, 'null'] }
+        quietAfterSec: { type: integer }
+        actions: { type: array, items: { type: object } }
+        timeline: { type: array, items: { type: object, properties: { at: { $ref: '#/components/schemas/Time' }, who: { type: string }, what: { type: string } } } }

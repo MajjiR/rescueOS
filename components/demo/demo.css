@@ -1,0 +1,42 @@
+/* above the dashboard's own dialogs (5000), so a step can explain an open one */
+.dm { position: fixed; inset: 0; z-index: 6000; }
+.dm-dark { position: absolute; inset: 0; background: rgba(15, 17, 20, .5); }
+.dm-light { position: absolute; border-radius: 18px; box-shadow: 0 0 0 3px #fff, 0 0 0 200vmax rgba(15, 17, 20, .5); transition: left .3s, top .3s, width .3s, height .3s; pointer-events: none; }
+.dm-mid { position: fixed; inset: 0; z-index: 6000; display: grid; place-items: center; padding: 16px; background: rgba(15, 17, 20, .5); overflow-y: auto; }
+.dm-card { position: absolute; width: 380px; background: #fff; border-radius: 18px; padding: 16px 20px 18px; box-shadow: 0 24px 70px rgba(0, 0, 0, .3); display: flex; flex-direction: column; gap: 10px; }
+.dm-card h2 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -.015em; text-transform: none; color: var(--text); text-wrap: balance; }
+.dm-card p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text2); }
+.dm-card .dm-small { font-size: 13px; color: var(--mute); }
+.dm-big { position: static; width: 100%; max-width: 520px; padding: 28px 30px; gap: 14px; }
+.dm-big h2 { font-size: 28px; }
+.dm-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.dm-top { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--mute); }
+.dm-top span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dm-top progress { flex: 1; min-width: 0; height: 4px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--surface2); }
+.dm-top progress::-webkit-progress-bar { background: var(--surface2); }
+.dm-top progress::-webkit-progress-value { background: var(--text); transition: width .3s; }
+.dm-top progress::-moz-progress-bar { background: var(--text); }
+.dm-top button { background: none; border: 0; padding: 6px 2px; font: inherit; color: var(--text2); cursor: pointer; white-space: nowrap; }
+.dm-top button:hover { color: var(--text); text-decoration: underline; }
+.dm-big > a { justify-content: center; text-decoration: none; }
+.dm-more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dm-more button { text-align: left; font: inherit; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; color: var(--text); }
+.dm-more button:hover { background: var(--surface2); }
+.dm-more b { display: block; font-size: 14.5px; font-weight: 600; }
+.dm-more small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--mute); }
+
+.dm-dock { position: sticky; bottom: 0; z-index: 1500; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 24px; background: #fff; border-top: 1px solid var(--line); }
+.dm-dock span { margin-right: 8px; font-size: 13px; color: var(--mute); }
+.dm-dock a { text-decoration: none; }
+.in-demo .uc audio { display: none; } /* scripted messages have no recording */
+
+@media (max-width: 759px) {
+  .dm-telling { padding-bottom: 60vh; } /* so the last panel can be scrolled above the card */
+  .dm-big { padding: 22px 20px; }
+  .dm-big h2 { font-size: 24px; }
+  .dm-dock { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .dm-dock span { display: none; }
+  .dm-dock .pbtn { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
+}
+@media (max-width: 560px) { .dm-more { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .dm-light, .dm-top progress::-webkit-progress-value { transition: none; } }

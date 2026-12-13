@@ -27,7 +27,7 @@ const member = (name: string, role: 'responder' | 'volunteer' | 'victim') => ({ 
 
 const snap: Snapshot = {
   code: 'TEST', zone: { center: at, radius: 3000 }, hasScript: false, name: 'Test flood', scenarioId: 'flood',
-  center: at, zoom: 13, createdAt: 0, reports: [], messages: [], sim: null, phoneUrls: [],
+  center: at, zoom: 13, createdAt: 0, now: 0, quietAfterSec: 120, board: null, reports: [], messages: [], sim: null, phoneUrls: [],
   incidents: [
     inc('i1', 1, { landmark: 'Singh Nagar', people: 12, critical: 2, needs: ['rescue', 'stretcher', 'boat'], qty: { stretcher: 2 }, blocked: ['Canal Road'], urgency: 'critical' }),
     inc('i2', 3, { landmark: 'Krishna Lanka', families: 5, needs: ['water', 'food'], qty: { water: 40 } }),

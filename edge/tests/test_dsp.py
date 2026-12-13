@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from edge.radio.dsp import AUDIO_RATE, BLOCK_SEC, ChannelBank, ChannelReceiver, Squelch, chunk_samples
+from edge.radio.dsp import AUDIO_RATE, BLOCK_SEC, ChannelBank, ChannelReceiver, Squelch, band_noise, chunk_samples
 
 from edge.radio.simulate import chunks, tone, transmit
 
@@ -57,3 +57,37 @@ def test_squelch_recovers_when_started_during_a_transmission():
     for p in [-10.0] * 200 + [-60.0] * 200:
         assert not squelch.update(p)
     assert squelch.update(-10.0)
+
+
+def test_a_handset_held_close_does_not_open_the_other_channels():
+    """It pushes the dongle's noise down on every channel; the noise coming back is nobody talking."""
+    rate, used, idle = 2_048_000, 64_000, [164_000, 364_000, -536_000]
+    talk = transmit(6, [(2, used, tone(2))], rate, noise=0.0)
+    noise = transmit(6, [], rate, noise=0.01)
+    noise[2 * rate : 4 * rate] *= 10 ** (-15 / 20)
+    bank = ChannelBank(rate, [used, *idle], [25.0] * 4)
+    receivers = [ChannelReceiver() for _ in bank.shift]
+    opened = np.zeros(4)
+    for iq in chunks(talk + noise, chunk_samples(rate)):
+        levels = bank.process(iq)
+        noise_db = band_noise(iq)
+        opened += [rx.process(z, noise_db).open.sum() * BLOCK_SEC for rx, z in zip(receivers, levels)]
+    assert opened[0] == pytest.approx(2, abs=0.05)
+    assert not opened[1:].any()
+
+
+def test_noise_spilling_onto_a_channel_is_nobody_talking():
+    """Loud bursts of noise, as a strong handset makes on its neighbours."""
+    iq = transmit(4, [], noise=0.01)
+    burst = transmit(4, [], noise=0.2, seed=2)
+    iq[256_000 : 2 * 256_000] += burst[256_000 : 2 * 256_000]
+    _, opened, _ = receive(iq, 256_000, 64_000)
+    assert not opened.any()
+
+
+def test_a_weak_handset_is_still_heard():
+    iq = transmit(4, [(1, 64_000, tone(2))], noise=0.09)  # about 17 dB over the noise
+    _, opened, out = receive(iq, 256_000, 64_000)
+    snr = np.concatenate([b.snr_db for b in out])[opened]
+    assert np.median(snr) < 20
+    assert opened.sum() * BLOCK_SEC == pytest.approx(2, abs=0.1)

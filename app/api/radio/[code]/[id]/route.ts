@@ -1,4 +1,4 @@
-import { audioOf, findTransmission, typeTranscript } from '@/lib/radio';
+import { audioOf, findTransmission, settle, typeTranscript } from '@/lib/radio';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -17,10 +17,12 @@ export async function GET(req: Request, { params }: Ctx) {
   return new Response(new Uint8Array(body), { headers: { 'content-type': clean ? 'audio/wav' : a.rawType, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
 
-/** The officer types what was said, for a recording nothing could transcribe. */
+/** The officer types what was said, for a recording nothing could transcribe or that was not
+ *  clear enough to act on. `ignore` leaves an unclear one as it is. */
 export async function POST(req: Request, { params }: Ctx) {
   const { code, id } = await params;
-  const body = (await req.json().catch(() => null)) as { text?: string } | null;
-  const tx = await typeTranscript(code.toUpperCase(), id, body?.text ?? '');
+  const body = (await req.json().catch(() => null)) as { text?: unknown; ignore?: boolean } | null;
+  const text = typeof body?.text === 'string' ? body.text.trim().slice(0, 1500) : '';
+  const tx = (text && (await typeTranscript(code.toUpperCase(), id, text))) || (text || body?.ignore ? await settle(code.toUpperCase(), id, text || null) : null);
   return tx ? Response.json(tx) : Response.json({ error: 'not waiting for text' }, { status: 409 });
 }
