@@ -2,9 +2,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Metadata } from 'next';
-import { GlassBadge } from '@/components/glassyui/glass-badge';
-import { GlassButton } from '@/components/glassyui/glass-button';
-import { GlassPanel } from '@/components/glassyui/glass-panel';
 import { APPS } from '@/lib/os/apps';
 import './landing.css';
 
@@ -48,79 +45,82 @@ function DemoVideo() {
 
 export default function Landing() {
   return (
-    <div className="lp-page" data-lg-theme="light">
-    <div className="lp-wash" aria-hidden="true" />
-    <main className="lp">
-      <GlassPanel variant="pill" preset="control" className="lp-nav">
-        <a className="lp-logo" href="/"><i />VoiceOS</a>
-        <nav>
-          <a href="#apps">Apps</a>
-          <a href="#demo">Demo</a>
-          <a href="#how">How it works</a>
-          <GlassButton size="sm" variant="prominent" asChild><a href="/rescue">Open RescueOS</a></GlassButton>
-        </nav>
-      </GlassPanel>
-
-      <section className="lp-hero">
-        <p className="lp-eyebrow">The voice operating system</p>
-        <h1>Voice in. Operations out.</h1>
-        <p className="lp-sub">
-          VoiceOS turns spoken reports into structured work a person can approve. One platform, and a dashboard for every
-          kind of operation, from disaster response to mining.
-        </p>
-        <div className="lp-cta">
-          <GlassButton size="lg" variant="prominent" asChild><a href="#apps">Explore the apps</a></GlassButton>
-          <GlassButton size="lg" variant="soft" asChild><a href="#demo">Watch the demo</a></GlassButton>
+    <div className="lp">
+      <header className="lp-head">
+        <div className="lp-head-in">
+          <a className="lp-logo" href="/">VoiceOS</a>
+          <nav>
+            <a href="#apps">Apps</a>
+            <a href="#demo">Demo</a>
+            <a href="#how">How it works</a>
+            <a href="#platform">Platform</a>
+          </nav>
+          <div className="lp-head-cta">
+            <a className="lp-pill dark" href="/rescue">Open RescueOS</a>
+            <a className="lp-pill" href="#apps">Explore apps</a>
+          </div>
         </div>
-      </section>
+      </header>
 
-      <section className="lp-sec" id="apps">
-        <h2>Apps on VoiceOS</h2>
-        <div className="lp-apps">
-          {APPS.map((a) => (
-            <a key={a.slug} href={a.href} className="lp-appcard" style={{ ['--ac' as string]: a.accent }}>
-              <GlassPanel variant="card" preset="standard" className="lp-app">
-                <div className="lp-app-h"><span className="lp-app-dot" /><h3>{a.name}</h3><GlassBadge tone={a.status === 'live' ? 'green' : 'neutral'}>{a.status === 'live' ? 'Live' : 'Prototype'}</GlassBadge></div>
-                <p className="lp-app-tag">{a.tagline}</p>
+      <main>
+        <section className="lp-hero">
+          <p className="lp-eyebrow">The voice operating system</p>
+          <h1>Voice in. Operations out.</h1>
+          <p className="lp-sub">
+            VoiceOS turns spoken reports into structured work a person can approve. One platform, with a dashboard
+            for every kind of operation.
+          </p>
+          <div className="lp-cta">
+            <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
+            <a className="lp-pill lg" href="#demo">Watch the demo</a>
+          </div>
+        </section>
+
+        <section className="lp-sec" id="apps">
+          <h2>Apps on VoiceOS</h2>
+          <div className="lp-apps">
+            {APPS.map((a) => (
+              <a key={a.slug} href={a.href} className="lp-app" style={{ ['--ac' as string]: a.accent }}>
+                <span className="lp-tile">{a.name[0]}</span>
+                <h3>{a.name}<em>{a.status === 'live' ? 'Live' : 'Prototype'}</em></h3>
                 <p>{a.blurb}</p>
-                <span className="lp-app-go">Open dashboard →</span>
-              </GlassPanel>
-            </a>
-          ))}
-        </div>
-      </section>
+              </a>
+            ))}
+          </div>
+        </section>
 
-      <section className="lp-sec" id="demo">
-        <GlassPanel variant="panel" preset="prominent" className="lp-frame"><DemoVideo /></GlassPanel>
-      </section>
+        <section className="lp-sec" id="demo">
+          <h2>See it in action</h2>
+          <DemoVideo />
+        </section>
 
-      <section className="lp-sec" id="how">
-        <h2>How it works</h2>
-        <ol className="lp-steps">
-          {STEPS.map(([t, d], i) => (
-            <li key={t}><span>{i + 1}</span><h3>{t}</h3><p>{d}</p></li>
-          ))}
-        </ol>
-      </section>
+        <section className="lp-sec" id="how">
+          <h2>How it works</h2>
+          <ol className="lp-steps">
+            {STEPS.map(([t, d], i) => (
+              <li key={t}><span>{i + 1}</span><h3>{t}</h3><p>{d}</p></li>
+            ))}
+          </ol>
+        </section>
 
-      <section className="lp-sec" id="why">
-        <h2>The platform underneath</h2>
-        <div className="lp-points">
-          {POINTS.map(([t, d]) => (
-            <GlassPanel key={t} variant="card" preset="standard" className="lp-point"><h3>{t}</h3><p>{d}</p></GlassPanel>
-          ))}
-        </div>
-        <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
-      </section>
+        <section className="lp-sec" id="platform">
+          <h2>The platform underneath</h2>
+          <div className="lp-points">
+            {POINTS.map(([t, d]) => (
+              <div key={t}><h3>{t}</h3><p>{d}</p></div>
+            ))}
+          </div>
+          <p className="lp-note">Everything shown is a simulation. VoiceOS and its apps are prototypes and do not contact real emergency services or anyone else.</p>
+        </section>
 
-      <section className="lp-sec lp-final">
-        <h2>See it run in two minutes.</h2>
-        <p>No keys needed. Every dashboard plays a scripted scenario.</p>
-        <GlassButton size="lg" variant="prominent" asChild><a href="#apps">Pick an app</a></GlassButton>
-      </section>
+        <section className="lp-final">
+          <h2>See it run in two minutes.</h2>
+          <p>No keys needed. Every dashboard plays a scripted scenario.</p>
+          <a className="lp-pill dark lg" href="#apps">Pick an app</a>
+        </section>
+      </main>
 
       <footer className="lp-foot"><span>VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
-    </main>
     </div>
   );
 }

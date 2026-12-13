@@ -4,11 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import AskBox from '@/components/AskBox';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import RadioFeed from '@/components/RadioFeed';
-import { GlassBadge } from '@/components/glassyui/glass-badge';
-import { GlassButton } from '@/components/glassyui/glass-button';
-import { GlassPanel } from '@/components/glassyui/glass-panel';
-import { GlassProgress } from '@/components/glassyui/glass-progress';
-import { GlassTabs, GlassTabsList, GlassTabsTrigger } from '@/components/glassyui/glass-tabs';
 import ZonePicker from '@/components/ZonePicker';
 import { useOp, useVoiceStatus } from '@/lib/client';
 import { needText } from '@/lib/phrases';
@@ -377,145 +372,142 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
     (typeof window !== 'undefined' ? `${window.location.origin}/m?code=${snap.code}` : '');
 
   return (
-    <div className="ctl" data-lg-theme="light">
-      <div className="ctl-mapbg">
-        <OpMap
-          snap={snap}
-          draft={draft ?? undefined}
-          onPick={
-            draft ? (p) => setDraft((cur) => [...(cur ?? []), p])
-            : moving ? (p) => { act({ type: 'zone', center: p, radius: snap.zone.radius }); setMoving(false); }
-            : undefined
-          }
-        />
-      </div>
-
-      <GlassPanel variant="pill" preset="control" className="ctl-top">
+    <div className="ctl">
+      <header className="ctl-top">
         <span className={`stag ${snap.scenarioId}`}>{SCENARIO_TAG[snap.scenarioId]}</span>
         <h1>{snap.name}</h1>
         {status === 'offline' ? (
-          <GlassBadge tone="red" dot>Server unreachable</GlassBadge>
+          <span className="tag bad">Server unreachable</span>
         ) : sim ? (
           <div className="ctl-sim">
-            <GlassBadge tone="purple">Simulation</GlassBadge>
+            <span className="tag">Simulation</span>
             <span>{sim.done ? 'Finished' : sim.running ? 'Playing' : 'Paused'} · {sim.step}/{sim.steps}</span>
-            <GlassProgress className="ctl-prog" size="sm" value={sim.step} max={sim.steps} aria-label="Simulation progress" />
-            {!sim.done && <GlassButton size="sm" variant="soft" onClick={() => act({ type: 'sim', running: !sim.running })}>{sim.running ? 'Pause' : 'Play'}</GlassButton>}
+            <progress max={sim.steps} value={sim.step} aria-label="Simulation progress" />
+            {!sim.done && <button className="pbtn soft small" onClick={() => act({ type: 'sim', running: !sim.running })}>{sim.running ? 'Pause' : 'Play'}</button>}
             <div className="tabs">
               {[1, 2, 4].map((x) => <button key={x} className={sim.speed === x ? 'on' : ''} onClick={() => act({ type: 'sim', speed: x })}>{x}×</button>)}
             </div>
-            <GlassButton size="sm" variant="ghost" onClick={() => act({ type: 'sim', restart: true })}>Restart</GlassButton>
+            <button className="pbtn ghost small" onClick={() => act({ type: 'sim', restart: true })}>Restart</button>
           </div>
         ) : (
-          <GlassBadge tone="green" dot>Live · {snap.members.length} connected</GlassBadge>
+          <span className="tag ok">Live · {snap.members.length} connected</span>
         )}
         <span className="grow" />
-        {!sim && snap.hasScript && <GlassButton size="sm" variant="soft" onClick={() => act({ type: 'sim' })}>Play the scenario</GlassButton>}
+        {!sim && snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scenario</button>}
         <span className="join">Join code <span className="code">{snap.code}</span></span>
-        <GlassButton size="sm" variant="prominent" asChild><a href={`/m?code=${snap.code}`} target="_blank" title={phoneUrl}>Phone page</a></GlassButton>
-      </GlassPanel>
-
-      <GlassPanel variant="panel" preset="standard" className="ctl-queue">
-        <div className="ctl-h"><h2>Incidents</h2><small>{queue.length} open · {snap.reports.length} reports</small></div>
-        <div className="ctl-scroll" id="incidents">
-          {queue.length === 0 && (
-            <div className="ctl-empty"><b>No open incidents</b><p>Reports from the radio and from phones appear here, ranked by priority.</p></div>
-          )}
-          {queue.map((inc) => <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act} />)}
-          {resolved.length > 0 && (
-            <details className="resolved">
-              <summary>Resolved ({resolved.length})</summary>
-              {resolved.map((inc) => (
-                <div key={inc.id} className="res-row">{inc.fields.landmark ?? 'GPS position'} <small>{inc.reportIds.length} reports kept</small></div>
-              ))}
-            </details>
-          )}
-        </div>
-        {totals.length > 0 && (
-          <div className="ctl-need">
-            <small>Still needed</small>
-            <div>{totals.map(([n, t]) => <span key={n} className="chip need">{needText(n, t.qty || undefined, 'en')}</span>)}</div>
-          </div>
-        )}
-      </GlassPanel>
+        <a className="pbtn dark small" href={`/m?code=${snap.code}`} target="_blank" title={phoneUrl}>Phone page</a>
+      </header>
 
       <div className="ctl-stats">
         <Stat n={c.critical} label="Critical" tone="p1" />
         <Stat n={c.people} label="People" />
         <Stat n={c.medical} label="Medical" />
-        <Stat n={c.blocked} label="Blocked" tone="p2" />
+        <Stat n={c.blocked} label="Blocked routes" tone="p2" />
         <Stat n={c.unchecked} label="Unchecked" />
         <Stat n={c.resolved} label="Resolved" tone="ok" />
       </div>
 
-      <GlassPanel variant="card" preset="subtle" className="ctl-legend">
-        <details>
-          <summary>Legend</summary>
-          <div>
-            <span><i className="dot p1" />P1</span><span><i className="dot p2" />P2</span><span><i className="dot p3" />P3</span><span><i className="dot p4" />P4</span>
-            <span><i className="dot blockedx" />Blocked</span><span><i className="dot person" />Responder</span><span><i className="dot volunteer" />Volunteer</span><span><i className="dot victim" />Resident</span><span><i className="sq" />Unit</span>
+      <div className="ctl-body">
+        <section className="ctl-card ctl-queue">
+          <div className="ctl-h"><h2>Incidents</h2><small>{queue.length} open · {snap.reports.length} reports</small></div>
+          <div className="ctl-scroll" id="incidents">
+            {queue.length === 0 && (
+              <div className="ctl-empty"><b>No open incidents</b><p>Reports from the radio and from phones appear here, ranked by priority.</p></div>
+            )}
+            {queue.map((inc) => <IncidentCard key={inc.id} inc={inc} snap={snap} now={now} act={act} />)}
+            {resolved.length > 0 && (
+              <details className="resolved">
+                <summary>Resolved ({resolved.length})</summary>
+                {resolved.map((inc) => (
+                  <div key={inc.id} className="res-row">{inc.fields.landmark ?? 'GPS position'} <small>{inc.reportIds.length} reports kept</small></div>
+                ))}
+              </details>
+            )}
           </div>
-        </details>
-      </GlassPanel>
-
-      <GlassPanel variant="pill" preset="control" className="ctl-zone zonebar">
-        <b>Zone</b>
-        {draft ? (
-          <>
-            <span className="grow">Click each corner · {draft.length} point{draft.length === 1 ? '' : 's'}</span>
-            <GlassButton size="sm" variant="ghost" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo</GlassButton>
-            <GlassButton size="sm" variant="prominent" disabled={draft.length < 3} onClick={() => { act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius, polygon: draft }); setDraft(null); }}>Finish</GlassButton>
-            <GlassButton size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</GlassButton>
-          </>
-        ) : snap.zone.polygon ? (
-          <>
-            <span className="grow">Polygon · {snap.zone.polygon.length} points</span>
-            <GlassButton size="sm" variant="soft" onClick={() => setDraft([])}>Redraw</GlassButton>
-            <GlassButton size="sm" variant="ghost" onClick={() => act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius })}>Use a circle</GlassButton>
-          </>
-        ) : (
-          <>
-            <input type="range" min={300} max={15000} step={100} value={snap.zone.radius} aria-label="Zone radius"
-              onChange={(e) => act({ type: 'zone', center: snap.zone.center, radius: Number(e.target.value) })} />
-            <span className="ctl-km">{km(snap.zone.radius)}</span>
-            <GlassButton size="sm" variant={moving ? 'prominent' : 'soft'} onClick={() => setMoving(!moving)}>{moving ? 'Click the map…' : 'Move'}</GlassButton>
-            <GlassButton size="sm" variant="soft" onClick={() => { setMoving(false); setDraft([]); }}>Draw polygon</GlassButton>
-          </>
-        )}
-      </GlassPanel>
-
-      <GlassPanel variant="panel" preset="standard" className="ctl-side">
-        <GlassTabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-          <div className="ctl-tabbar">
-            <GlassTabsList aria-label="Operation panels">
-              {([['radio', 'Radio'], ['channel', 'Channel'], ['units', 'Units'], ['ask', 'Ask'], ['radar', 'Radar']] as const).map(([k, label]) => (
-                <GlassTabsTrigger key={k} value={k}>{label}</GlassTabsTrigger>
-              ))}
-            </GlassTabsList>
-          </div>
-        </GlassTabs>
-        <div className="ctl-scroll">
-          {tab === 'radio' && <RadioFeed code={snap.code} />}
-          {tab === 'channel' && <Channel snap={snap} now={now} act={act} />}
-          {tab === 'ask' && <AskBox snap={snap} />}
-          {tab === 'radar' && <Radar snap={snap} />}
-          {tab === 'units' && (
-            <div className="units">
-              {snap.units.map((u) => {
-                const d = snap.dispatches.filter((x) => x.unitId === u.id && x.status !== 'done').pop();
-                const inc = d && snap.incidents.find((i) => i.id === d.incidentId);
-                return (
-                  <div key={u.id} className="unit">
-                    <span className="u-icon">{UNIT_ICON[u.kind]}</span>
-                    <span className="u-name"><b>{u.name}</b><small>{inc ? `to ${inc.fields.landmark ?? 'GPS position'}` : UNIT_KIND[u.kind]}</small></span>
-                    <span className={`status s-${u.status.replace(/ /g, '-')}`}>{u.status}</span>
-                  </div>
-                );
-              })}
+          {totals.length > 0 && (
+            <div className="ctl-need">
+              <small>Still needed</small>
+              <div>{totals.map(([n, t]) => <span key={n} className="chip need">{needText(n, t.qty || undefined, 'en')}</span>)}</div>
             </div>
           )}
-        </div>
-      </GlassPanel>
+        </section>
+
+        <section className="ctl-card ctl-map">
+          <div className="ctl-mapbg">
+            <OpMap
+              snap={snap}
+              draft={draft ?? undefined}
+              onPick={
+                draft ? (p) => setDraft((cur) => [...(cur ?? []), p])
+                : moving ? (p) => { act({ type: 'zone', center: p, radius: snap.zone.radius }); setMoving(false); }
+                : undefined
+              }
+            />
+            <details className="ctl-legend">
+              <summary>Legend</summary>
+              <div>
+                <span><i className="dot p1" />P1</span><span><i className="dot p2" />P2</span><span><i className="dot p3" />P3</span><span><i className="dot p4" />P4</span>
+                <span><i className="dot blockedx" />Blocked</span><span><i className="dot person" />Responder</span><span><i className="dot volunteer" />Volunteer</span><span><i className="dot victim" />Resident</span><span><i className="sq" />Unit</span>
+              </div>
+            </details>
+          </div>
+          <div className="ctl-zone zonebar">
+            <b>Zone</b>
+            {draft ? (
+              <>
+                <span className="grow">Click each corner · {draft.length} point{draft.length === 1 ? '' : 's'}</span>
+                <button className="pbtn ghost small" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo</button>
+                <button className="pbtn dark small" disabled={draft.length < 3} onClick={() => { act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius, polygon: draft }); setDraft(null); }}>Finish</button>
+                <button className="pbtn ghost small" onClick={() => setDraft(null)}>Cancel</button>
+              </>
+            ) : snap.zone.polygon ? (
+              <>
+                <span className="grow">Polygon · {snap.zone.polygon.length} points</span>
+                <button className="pbtn soft small" onClick={() => setDraft([])}>Redraw</button>
+                <button className="pbtn ghost small" onClick={() => act({ type: 'zone', center: snap.zone.center, radius: snap.zone.radius })}>Use a circle</button>
+              </>
+            ) : (
+              <>
+                <input type="range" min={300} max={15000} step={100} value={snap.zone.radius} aria-label="Zone radius"
+                  onChange={(e) => act({ type: 'zone', center: snap.zone.center, radius: Number(e.target.value) })} />
+                <span className="ctl-km">{km(snap.zone.radius)}</span>
+                <span className="grow" />
+                <button className={`pbtn ${moving ? 'dark' : 'soft'} small`} onClick={() => setMoving(!moving)}>{moving ? 'Click the map…' : 'Move'}</button>
+                <button className="pbtn soft small" onClick={() => { setMoving(false); setDraft([]); }}>Draw polygon</button>
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className="ctl-card ctl-side">
+          <div className="ctl-tabs" role="tablist" aria-label="Operation panels">
+            {([['radio', 'Radio'], ['channel', 'Channel'], ['units', 'Units'], ['ask', 'Ask'], ['radar', 'Radar']] as const).map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
+            ))}
+          </div>
+          <div className="ctl-scroll">
+            {tab === 'radio' && <RadioFeed code={snap.code} />}
+            {tab === 'channel' && <Channel snap={snap} now={now} act={act} />}
+            {tab === 'ask' && <AskBox snap={snap} />}
+            {tab === 'radar' && <Radar snap={snap} />}
+            {tab === 'units' && (
+              <div className="units">
+                {snap.units.map((u) => {
+                  const d = snap.dispatches.filter((x) => x.unitId === u.id && x.status !== 'done').pop();
+                  const inc = d && snap.incidents.find((i) => i.id === d.incidentId);
+                  return (
+                    <div key={u.id} className="unit">
+                      <span className="u-icon">{UNIT_ICON[u.kind]}</span>
+                      <span className="u-name"><b>{u.name}</b><small>{inc ? `to ${inc.fields.landmark ?? 'GPS position'}` : UNIT_KIND[u.kind]}</small></span>
+                      <span className={`status s-${u.status.replace(/ /g, '-')}`}>{u.status}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
