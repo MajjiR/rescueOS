@@ -1,14 +1,17 @@
 // In-memory state for the prototype: rescue operations, each joined by a code.
 // Lives on globalThis so it survives dev hot-reloads; a server restart clears it.
 import os from 'os';
-import { extract, isReport, priorityOf } from './extract';
-import { PLACES, scenarioById, type Scenario, type SimEvent } from './scenarios';
+import { extract, intentOf, priorityOf } from './extract';
+import { leavesDoubt, saysClosed, saysWarning, titleFor } from './intent';
+import { scenarioById, type Scenario, type SimEvent } from './scenarios';
 import type {
-  AckStatus, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, Report, Role, SayInput,
+  AckStatus, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, PlaceSource, Report, Role, SayInput,
   ScenarioId, Snapshot, Unit, Urgency, Zone,
 } from './types';
 
 type Sim = { running: boolean; done: boolean; speed: number; clock: number; last: number; next: number };
+
+type Place = { name: string; aliases: string[]; at: LatLng; source: PlaceSource };
 
 type Op = {
   code: string;
@@ -25,6 +28,8 @@ type Op = {
   seen: Set<string>; // clientIds already stored
   seq: number;
   sim: Sim | null;
+  places: Place[];
+  mapPlaces: Snapshot['mapPlaces'];
 };
 
 const g = globalThis as unknown as { __rescueos2?: Map<string, Op> };
@@ -40,10 +45,86 @@ function metres(a: LatLng, b: LatLng) {
   return Math.hypot(dx, dy);
 }
 
-const placeAt = (name: string | null): LatLng | null => {
-  const p = name ? PLACES.find((x) => x.name.toLowerCase() === name.toLowerCase()) : null;
-  return p ? ll(p.at) : null;
-};
+// ---------- places of one operation ----------
+
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().split(' ').filter((w) => w && !/^(the|no|number)$/.test(w));
+const MAX_HEARD = 30;
+
+/** The operation's own place for a spoken name. "Gate A" also finds "Scaler Gate A" when only one fits. */
+export function findPlace(op: Op, name: string | null | undefined): Place | null {
+  const w = words(name ?? '');
+  if (!w.length) return null;
+  const same = (s: string) => words(s).join(' ') === w.join(' ');
+  const exact = op.places.find((p) => same(p.name) || p.aliases.some(same));
+  if (exact) return exact;
+  const holds = op.places.filter((p) => w.every((x) => words(p.name).includes(x)));
+  return holds.length === 1 ? holds[0] : null;
+}
+
+/** A name nobody has put on the map yet gets a spot inside the zone, so it can be seen and
+ *  moved. It is never used as a real position. */
+function heardPlace(op: Op, name: string): Place | null {
+  const n = op.places.filter((p) => p.source === 'heard').length;
+  if (n >= MAX_HEARD) return null;
+  const { center, radius } = op.zone;
+  let at = center;
+  for (let share = 0.6; share > 0.05; share -= 0.1) {
+    const angle = (n * 137.5 * Math.PI) / 180;
+    const d = radius * share;
+    at = { lat: center.lat + (d * Math.cos(angle)) / 110_540, lng: center.lng + (d * Math.sin(angle)) / (111_320 * Math.cos((center.lat * Math.PI) / 180)) };
+    if (inZone(at, op.zone)) break;
+  }
+  const place: Place = { name, aliases: [], at, source: 'heard' };
+  op.places.push(place);
+  return place;
+}
+
+/** Officer sets where a place is. Everything reported there moves with it. */
+export function setPlace(op: Op, name: unknown, at: LatLng | undefined) {
+  const clean = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, 40) : '';
+  if (!clean || !Number.isFinite(at?.lat) || !Number.isFinite(at?.lng)) return false;
+  const pos = { lat: at!.lat, lng: at!.lng };
+  const key = words(clean).join(' ');
+  if (!key) return false;
+  let place = op.places.find((p) => words(p.name).join(' ') === key);
+  if (place) Object.assign(place, { at: pos, source: 'officer' });
+  else {
+    if (op.places.length >= 200) return false;
+    op.places.push((place = { name: clean, aliases: [], at: pos, source: 'officer' }));
+  }
+  for (const i of op.incidents) {
+    const gps = op.reports.some((r) => r.incidentId === i.id && r.gps);
+    if (!gps && i.fields.landmark && words(i.fields.landmark).join(' ') === key) Object.assign(i, { loc: pos, located: true });
+  }
+  return true;
+}
+
+export function removePlace(op: Op, name: unknown) {
+  const before = op.places.length;
+  op.places = op.places.filter((p) => p.name !== name);
+  return op.places.length < before;
+}
+
+/** Places found on the map. Names already known are kept as they are. */
+export function addMapPlaces(op: Op, found: { name: string; at: LatLng }[] | null) {
+  if (!found) return void (op.mapPlaces = 'failed');
+  let added = 0;
+  for (const f of found) {
+    if (!inZone(f.at, op.zone)) continue;
+    const known = op.places.find((p) => words(p.name).join(' ') === words(f.name).join(' '));
+    if (known && known.source !== 'heard') continue;
+    if (setPlace(op, f.name, f.at)) findPlace(op, f.name)!.source = 'map';
+    added++;
+  }
+  op.mapPlaces = added || op.places.some((p) => p.source === 'map') ? 'found' : 'empty';
+}
+
+/** What the model needs to know to read a message in this operation. */
+export const contextOf = (op: Op) => ({
+  about: op.scenario.title,
+  places: op.places.map((p) => p.name),
+  open: op.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(-25).map((i) => ({ id: i.id, place: i.fields.landmark, title: i.title })),
+});
 
 // ---------- operations ----------
 
@@ -77,7 +158,7 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { n
     code,
     name: `${scenario.title} · ${scenario.where.split(',')[0]}`,
     scenario,
-    zone: drawn ?? { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? (base.id === 'fire' ? 800 : 2500)) },
+    zone: drawn ?? { center: ll(scenario.center), radius: clampRadius(custom?.radius ?? (base.id === 'fire' ? 800 : base.id === 'crowd' ? 500 : 2500)) },
     createdAt: now,
     reports: [],
     incidents: [],
@@ -87,6 +168,8 @@ export function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { n
     members: new Map(),
     seen: new Set(),
     seq: 0,
+    places: scenario.places.map((p) => ({ name: p.name, aliases: p.aliases, at: ll(p.at), source: 'scenario' })),
+    mapPlaces: 'none',
     sim: simulate && scenario.script.length ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
   });
   return code;
@@ -187,6 +270,9 @@ function combine(op: Op, inc: Incident) {
     urgency: fs.reduce<Urgency>((u, f) => (RANK[f.urgency] > RANK[u] ? f.urgency : u), 'low'),
   };
   inc.priority = priorityOf(inc.fields);
+  inc.title = fs.find((f) => f.task)?.task ?? titleFor(inc.fields.needs, inc.fields.blocked);
+  inc.warning = fs.some((f) => f.warning);
+  if (inc.warning && inc.priority > 2) inc.priority = 2; // a danger goes above routine requests
 }
 
 type Speaker = { from: string; role: Role; unitId: string | null; lang: Lang; gps: LatLng | null; simulated: boolean };
@@ -194,19 +280,28 @@ type Speaker = { from: string; role: Role; unitId: string | null; lang: Lang; gp
 function addReport(op: Op, who: Speaker, clientId: string, text: string, fields: Fields, corrections: string[]) {
   // where it goes on the map: the phone's GPS, else the named place, else the unit, else the centre
   const unit = op.units.find((u) => u.id === who.unitId);
-  const known = who.gps ?? placeAt(fields.landmark) ?? unit?.pos ?? null;
-  const loc = known ?? ll(op.scenario.center);
+  const spoken = fields.landmark?.replace(/(^|\s)(\p{Ll})/gu, (_, gap, c) => gap + c.toUpperCase()) ?? null;
+  if (spoken !== fields.landmark) fields = { ...fields, landmark: spoken };
+  const mine = findPlace(op, fields.landmark);
+  if (mine && mine.name !== fields.landmark) fields = { ...fields, landmark: mine.name };
+  // only this operation's own places: another site's "Gate A" is somewhere else
+  const mapped = mine && mine.source !== 'heard' ? mine.at : null;
+  const known = who.gps ?? mapped ?? unit?.pos ?? null;
+  const loc = known ?? (mine ?? (fields.landmark ? heardPlace(op, fields.landmark) : null))?.at ?? ll(op.scenario.center);
 
   // Same place name, or within 150 m of an open incident: flag as a likely duplicate.
   // Nothing is merged until the officer confirms. Reports with no known position (radio
   // carries no GPS) all sit at the centre, which says nothing about them being the same.
+  // The model says what each report asks for, so two different needs at one gate stay two items.
   const key = fields.landmark?.toLowerCase();
+  const differs = (i: Incident) => !!fields.task && !!fields.needs.length && !!i.fields.needs.length && !fields.needs.some((n) => i.fields.needs.includes(n));
   const match = op.incidents.find(
-    (i) => i.status === 'open' && !i.dupOf && ((key && i.fields.landmark?.toLowerCase() === key) || (known && i.located && metres(i.loc, loc) < 150)),
+    (i) => i.status === 'open' && !i.dupOf && !differs(i) && ((key && i.fields.landmark?.toLowerCase() === key) || (known && i.located && metres(i.loc, loc) < 150)),
   );
 
   const incident: Incident = {
     id: nextId(op, 'I'), reportIds: [], fields, priority: 4, loc, located: !!known, dupOf: match?.id ?? null, status: 'open', createdAt: Date.now(),
+    title: '', warning: false, updates: [], maybe: null,
   };
   const report: Report = {
     id: nextId(op, 'R'), clientId, at: Date.now(), from: who.from, role: who.role, transcript: text, corrections,
@@ -225,7 +320,93 @@ export function say(op: Op, input: SayInput) {
   op.seen.add(input.clientId);
   const who: Speaker = { from: input.from, role: input.role, unitId: input.unitId, lang: input.lang, gps: input.gps, simulated: false };
   if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, input.fields, input.corrections ?? []);
-  else post(op, { ...who, text: input.text, kind: 'talk', reportId: null, loc: input.gps });
+  else if (!follow(op, who, input)) post(op, { ...who, text: input.text, kind: 'talk', reportId: null, loc: input.gps });
+}
+
+// ---------- progress and closing, by voice ----------
+
+const CARE: Need[] = ['medical', 'ambulance', 'stretcher', 'oxygen', 'medicine', 'wheelchair'];
+const related = (a: Need[], b: Need[]) => a.some((n) => b.includes(n) || (CARE.includes(n) && b.some((m) => CARE.includes(m))));
+
+const FILLER = /^(is|are|was|has|have|been|the|a|an|at|in|on|of|for|now|ok|okay|yes|copy|that|over|out|command|control|it|its|this|all|clear|everything|here|there|we|got|issue|issues|problem|problems|matter|matters|case|situation|thing|work|resolved|solved|sorted|cleared|fixed|handled|completed|done|का|की|के|है|हैं|मामला|समस्या|हल|हो|गया|गई|ठीक|पर|में|अब|सब|काम)$/;
+/** "Gate A is resolved" says nothing about which thing at gate A. */
+const onlyPlace = (text: string, place: string | null) => {
+  const spoken = words(place ?? '');
+  const rest = words(text).filter((w) => !FILLER.test(w) && !spoken.includes(w) && !SPOT_WORDS.test(w));
+  return !rest.length;
+};
+const SPOT_WORDS = /^(गेट|ए|बी|सी|डी|గేట్|ఏ|బి|సి|డి)$/;
+
+/** Which open incidents a message is about. One answer means it is clear. */
+function about(op: Op, landmark: string | null, needs: Need[], itemId: string | null | undefined, text: string): Incident[] {
+  const open = op.incidents.filter((i) => i.status === 'open' && !i.dupOf);
+  const name = findPlace(op, landmark)?.name ?? landmark;
+  const here = name ? open.filter((i) => i.fields.landmark?.toLowerCase() === name.toLowerCase()) : open;
+  if (name) {
+    // the model may choose between things at the place that was named, never somewhere else
+    const picked = here.find((i) => i.id === itemId);
+    if (picked && (here.length === 1 || !onlyPlace(text, name))) return [picked];
+    if (onlyPlace(text, name)) return here;
+  }
+  if (!needs.length) return here;
+  const fit = here.filter((i) => !i.fields.needs.length || related(needs, i.fields.needs));
+  return fit.length ? fit : name ? here.concat(here) : []; // something else at this place: not clear
+}
+
+/** "Gate A is resolved", "the medical team has reached gate A". True when it was used. */
+function follow(op: Op, who: Speaker, input: Pick<SayInput, 'text' | 'intent' | 'itemId' | 'fields' | 'english'>): boolean {
+  const { text, english } = input;
+  const closes = input.intent ? input.intent === 'resolved' && !leavesDoubt(english ?? text) && !leavesDoubt(text) : saysClosed(text);
+  const intent = input.intent ?? intentOf(text, op.places.map((p) => p.name));
+  if (intent === 'talk') return false;
+  const f = input.fields ?? extract(text, op.places.map((p) => p.name));
+  const named = !!f.landmark || f.needs.length > 0;
+  let found = about(op, f.landmark, f.needs, input.itemId, english ?? text);
+  // "all resolved" names nothing: take the model's choice or the only open item, and ask
+  if (!named && found.length > 1) found = found.filter((i) => i.id === input.itemId);
+  const items = [...new Set(found)];
+  if (!items.length) return false;
+  const clear = found.length === 1 && (named || !closes);
+
+  const said = { at: Date.now(), from: who.from, text, english };
+  if (clear) {
+    if (closes) close(op, items[0], said);
+    else {
+      items[0].updates.push({ ...said, kind: 'update' });
+      if (leavesDoubt(text) || leavesDoubt(english ?? '')) items[0].maybe = null; // "not yet" answers the question
+    }
+  } else if (closes) {
+    for (const i of items) i.maybe = { from: who.from, text: english ?? text };
+  } else return false;
+  post(op, { ...who, text, kind: 'talk', reportId: null, loc: items[0].located ? items[0].loc : null, ...(english ? { english } : {}) });
+  return true;
+}
+
+function close(op: Op, inc: Incident, said: { at: number; from: string; text: string; english?: string | null }) {
+  // reports waiting to be confirmed as the same thing are over too
+  for (const i of op.incidents.filter((x) => x === inc || x.dupOf === inc.id)) {
+    i.status = 'resolved';
+    i.maybe = null;
+    i.updates.push({ ...said, kind: 'resolved' });
+    for (const d of op.dispatches) if (d.incidentId === i.id && d.status !== 'done') Object.assign(d, { status: 'done', updatedAt: said.at });
+  }
+}
+
+/** It was not over after all. */
+export function reopen(op: Op, incidentId: string) {
+  const inc = op.incidents.find((i) => i.id === incidentId && i.status === 'resolved');
+  if (!inc) return false;
+  inc.status = 'open';
+  inc.updates.push({ at: Date.now(), from: 'Command', text: 'Reopened', kind: 'reopened' });
+  return true;
+}
+
+/** Officer says a possible closing was about something else. */
+export function notOver(op: Op, incidentId: string) {
+  const inc = op.incidents.find((i) => i.id === incidentId);
+  if (!inc) return false;
+  inc.maybe = null;
+  return true;
 }
 
 /** Officer confirms a likely duplicate. Reports move over; none are deleted. */
@@ -252,7 +433,9 @@ export function keepSeparate(op: Op, incidentId: string) {
 export function resolve(op: Op, incidentId: string) {
   const inc = op.incidents.find((i) => i.id === incidentId);
   if (!inc) return false;
+  if (inc.status === 'open') inc.updates.push({ at: Date.now(), from: 'Command', text: 'Closed in the command centre', kind: 'resolved' });
   inc.status = 'resolved';
+  inc.maybe = null;
   return true;
 }
 
@@ -332,14 +515,17 @@ export function setSim(op: Op, patch: { running?: boolean; speed?: number; resta
 function play(op: Op, e: SimEvent) {
   if ('say' in e) {
     const unit = unitByName(op, e.unit);
-    const at = placeAt(e.at) ?? ll(op.scenario.center);
+    const at = findPlace(op, e.at)?.at ?? ll(op.scenario.center);
     // spread speakers a little around the named place, the way real phones would be
     const j = (n: number) => (((op.seq * 37 + n * 17) % 11) - 5) * 0.00011;
     const gps = { lat: at.lat + j(1), lng: at.lng + j(2) };
     const who: Speaker = { from: e.from, role: e.role, unitId: unit?.id ?? null, lang: e.lang, gps, simulated: true };
     op.members.set(e.from, { name: e.from, role: e.role, unitId: unit?.id ?? null, pos: gps, lastSeen: Date.now() });
     // simulated speech goes through the same rules as a real phone
-    if (isReport(e.say)) addReport(op, who, `sim-${op.seq}`, e.say, extract(e.say), []);
+    const names = op.places.map((p) => p.name);
+    const intent = intentOf(e.say, names);
+    if (intent !== 'report' && follow(op, who, { text: e.say })) return;
+    if (intent === 'report') addReport(op, who, `sim-${op.seq}`, e.say, { ...extract(e.say, names), ...(saysWarning(e.say) ? { warning: true } : {}) }, []);
     else post(op, { ...who, text: e.say, kind: 'talk', reportId: null, loc: gps });
   } else if ('dispatch' in e) {
     const unit = unitByName(op, e.dispatch);
@@ -388,9 +574,10 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
 
   const blocked = new Set(open.flatMap((i) => i.fields.blocked));
   const reported = new Set(op.incidents.map((i) => i.fields.landmark));
-  const places = op.scenario.places.map((p) => ({
+  const places = op.places.map((p) => ({
     name: p.name,
-    at: ll(p.at),
+    at: p.at,
+    source: p.source,
     state: blocked.has(p.name) ? ('blocked' as const) : reported.has(p.name) ? ('reported' as const) : ('unchecked' as const),
   }));
 
@@ -431,6 +618,7 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
     messages: op.messages.slice(-80),
     members,
     places,
+    mapPlaces: op.mapPlaces,
     counters: {
       critical: queue.filter((i) => i.priority === 1).reduce((n, i) => n + (i.fields.critical ?? i.fields.people ?? 1), 0),
       people: sum((f) => f.people),
@@ -439,7 +627,7 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
       food: withNeed(['food']),
       water: withNeed(['water']),
       blocked: blocked.size,
-      unchecked: places.filter((p) => p.state === 'unchecked').length,
+      unchecked: places.filter((p) => p.source === 'scenario' && p.state === 'unchecked').length,
       resolved: op.incidents.filter((i) => i.status === 'resolved').length,
     },
     totals,

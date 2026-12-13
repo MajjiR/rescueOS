@@ -1,4 +1,5 @@
-import { ack, broadcast, dispatch, getOp, keepSeparate, merge, presence, resolve, say, setSim, setZone, snapshot } from '@/lib/store';
+import { placesOnMap } from '@/lib/osm';
+import { ack, addMapPlaces, broadcast, dispatch, getOp, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot } from '@/lib/store';
 import { translateMissing } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
 
@@ -9,10 +10,13 @@ type Ctx = { params: Promise<{ code: string }> };
 type Action =
   | ({ type: 'say' } & SayInput)
   | { type: 'presence'; name: string; role: Role; unitId: string | null; pos: LatLng | null }
-  | { type: 'merge' | 'separate' | 'resolve'; incidentId: string }
+  | { type: 'merge' | 'separate' | 'resolve' | 'reopen' | 'notOver'; incidentId: string }
   | { type: 'dispatch'; incidentId: string; unitId: string }
   | { type: 'ack'; unitId: string; status: AckStatus; by: string }
   | { type: 'broadcast'; text: string; lang: 'en' | 'hi' | 'te' }
+  | { type: 'place'; name: string; at: LatLng }
+  | { type: 'removePlace'; name: string }
+  | { type: 'findPlaces' }
   | { type: 'sim'; running?: boolean; speed?: number; restart?: boolean }
   | { type: 'zone'; center: LatLng; radius: number; polygon?: LatLng[] };
 
@@ -38,7 +42,8 @@ export async function POST(req: Request, { params }: Ctx) {
   switch (a?.type) {
     case 'say':
       if (!a.clientId || typeof a.text !== 'string' || !a.from) ok = false;
-      else say(op, a);
+      // how it is read is decided here, not by the phone
+      else say(op, { ...a, intent: undefined, itemId: undefined, english: undefined });
       break;
     case 'presence':
       presence(op, a);
@@ -51,6 +56,23 @@ export async function POST(req: Request, { params }: Ctx) {
       break;
     case 'resolve':
       ok = resolve(op, a.incidentId);
+      break;
+    case 'reopen':
+      ok = reopen(op, a.incidentId);
+      break;
+    case 'notOver':
+      ok = notOver(op, a.incidentId);
+      break;
+    case 'place':
+      ok = setPlace(op, a.name, a.at);
+      break;
+    case 'removePlace':
+      ok = removePlace(op, a.name);
+      break;
+    case 'findPlaces':
+      if (op.mapPlaces === 'looking') break;
+      op.mapPlaces = 'looking';
+      void placesOnMap(op.zone).then((found) => addMapPlaces(op, found));
       break;
     case 'dispatch':
       ok = dispatch(op, a.incidentId, a.unitId);
