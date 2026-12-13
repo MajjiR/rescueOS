@@ -2,7 +2,7 @@
 .au h1, .au h2 { text-transform: none; margin: 0; color: var(--text); }
 .au-art { position: relative; margin: 12px; border-radius: 28px; overflow: hidden; padding: 32px 40px; display: flex; flex-direction: column;
   background: radial-gradient(80% 70% at 30% 0%, rgba(244, 160, 100, .45), transparent 70%), radial-gradient(70% 70% at 90% 100%, rgba(120, 140, 245, .35), transparent 70%), #f6f4f2; }
-.au-logo { font-size: 22px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+.au-logo { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
 .au-logo:hover { text-decoration: none; }
 .au-stage { position: relative; flex: 1; min-height: 360px; display: grid; place-items: center; }
 .au-core { width: 128px; height: 128px; border-radius: 50%; display: grid; place-content: center; text-align: center; background: #1b1b1f; color: #fff; box-shadow: 0 0 0 14px rgba(255, 255, 255, .55), 0 0 0 30px rgba(255, 255, 255, .28), 0 24px 60px rgba(30, 30, 60, .25); }
@@ -31,3 +31,4 @@
 
 @media (prefers-reduced-motion: reduce) { .au-orb { animation: none; } }
 @media (max-width: 900px) { .au { grid-template-columns: 1fr; } .au-art { min-height: 0; } .au-stage { min-height: 300px; } .au-orb { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-120px) rotate(calc(-1 * var(--a))); } }
+.au-core .vm { color: #fff; margin: 0 auto 6px; }

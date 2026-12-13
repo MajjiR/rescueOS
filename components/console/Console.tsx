@@ -2,6 +2,7 @@
 // The signed-in VoiceOS console: the agent OS apps, connecting an outside AI
 // agent over MCP, and the SDK. The "test run" is real: it calls this server's
 // MCP endpoint through @voiceos/sdk, exactly as an agent would.
+import VoiceMark from '@/components/VoiceMark';
 import { useEffect, useState } from 'react';
 import { VoiceOS } from '@voiceos/sdk';
 import { APPS } from '@/lib/os/apps';
@@ -52,7 +53,7 @@ export default function Console({ email, apiKey, origin }: { email: string; apiK
   return (
     <div className="cs">
       <aside className="cs-nav">
-        <a className="cs-logo" href="/">VoiceOS</a>
+        <a className="cs-logo" href="/"><VoiceMark size={20} />VoiceOS</a>
         <nav>
           {[['overview', 'Overview'], ['apps', 'Agent OS apps'], ['connect', 'Connect an agent'], ['sdk', 'SDK']].map(([id, l]) => (
             <button key={id} className={section === id ? 'on' : ''} onClick={() => go(id)}>{l}</button>

@@ -677,3 +677,24 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
 .ctl .card .dispatch select { flex: 1; width: auto; min-width: 0; max-width: none; }
 .ctl .card .dispatch .status { flex: none; }
 .ctl .card .dispatch > button, .ctl .card .dispatch > small { flex: none; white-space: nowrap; }
+
+/* ---------- VoiceOS mark ---------- */
+.vm { display: block; overflow: visible; color: #1b1b1f; }
+.vm path { fill: none; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
+.vm-echo { stroke: currentColor; opacity: 0; }
+/* intro: the wave draws itself left to right, then breathes like someone speaking */
+.vm-intro .vm-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: vm-draw 1.6s cubic-bezier(.65, 0, .35, 1) .2s forwards, vm-breathe 3.2s ease-in-out 1.9s infinite; transform-origin: 50% 50%; }
+.vm-intro .vm-echo { transform-origin: 50% 50%; animation: vm-echo 3.2s ease-out 1.9s infinite; }
+/* loader: a pulse of voice travels along the wave, forever */
+.vm-loader .vm-line { stroke-dasharray: .28 .72; animation: vm-run 1.4s linear infinite; }
+.vm-loader .vm-echo { opacity: .12; }
+@keyframes vm-draw { to { stroke-dashoffset: 0; } }
+@keyframes vm-breathe { 0%, 100% { transform: scaleY(1); } 35% { transform: scaleY(.62); } 60% { transform: scaleY(1.08); } }
+@keyframes vm-echo { 0% { opacity: .22; transform: scale(1); } 100% { opacity: 0; transform: scale(1.35, 1.9); } }
+@keyframes vm-run { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .vm-intro .vm-line { animation: none; stroke-dashoffset: 0; } .vm-intro .vm-echo, .vm-loader .vm-line { animation: none; } }
+
+/* full-screen loader shown while a page loads */
+.vm-screen { position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; justify-items: center; gap: 18px; background: #fff; animation: vm-fade .3s ease both; }
+.vm-screen p { margin: 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+@keyframes vm-fade { from { opacity: 0; } }

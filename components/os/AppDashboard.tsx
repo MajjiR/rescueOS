@@ -3,6 +3,7 @@
 // scenario: a voice report arrives, is turned into a structured card, and a
 // person approves the action. Nothing is sent anywhere; it is a labelled
 // simulation, so no call, message or dispatch is ever faked as real.
+import VoiceMark from '@/components/VoiceMark';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APPS, LEVEL_LABEL, type Level, type OsApp } from '@/lib/os/apps';
 import './os.css';
@@ -64,7 +65,7 @@ export default function AppDashboard({ app }: { app: OsApp }) {
   return (
     <div className="os" style={{ ['--ac' as string]: app.accent }}>
       <aside className="os-nav">
-        <a className="os-logo" href="/">VoiceOS</a>
+        <a className="os-logo" href="/"><VoiceMark size={20} />VoiceOS</a>
         <p className="os-nav-h">Apps</p>
         <nav>
           {APPS.map((a) => (

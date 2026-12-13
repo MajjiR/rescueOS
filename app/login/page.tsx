@@ -1,3 +1,4 @@
+import VoiceMark from '@/components/VoiceMark';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -16,9 +17,9 @@ export default async function Login() {
   return (
     <div className="au">
       <section className="au-art">
-        <a className="au-logo" href="/">VoiceOS</a>
+        <a className="au-logo" href="/"><VoiceMark size={22} />VoiceOS</a>
         <div className="au-stage">
-          <div className="au-core"><span>VoiceOS</span><small>MCP</small></div>
+          <div className="au-core"><VoiceMark size={34} variant="intro" /><small>MCP</small></div>
           {AGENTS.map(([n, c], i) => (
             <span key={n} className="au-orb" style={{ ['--i' as string]: i, ['--c' as string]: c }}><i />{n}</span>
           ))}

@@ -4,7 +4,7 @@
 .cs code, .cs pre { font-family: var(--mono); }
 
 .cs-nav { background: #fff; border-right: 1px solid var(--line); padding: 22px 14px 16px; position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 4px; }
-.cs-logo { font-size: 21px; font-weight: 650; letter-spacing: -.03em; color: var(--text); padding: 0 10px; margin-bottom: 22px; }
+.cs-logo { display: inline-flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 650; letter-spacing: -.03em; color: var(--text); padding: 0 10px; margin-bottom: 22px; }
 .cs-nav nav { display: grid; gap: 2px; }
 .cs-nav nav button, .cs-nav nav a { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border-radius: 10px; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--text2); cursor: pointer; }
 .cs-nav nav button:hover, .cs-nav nav a:hover { background: #f3f3f2; }

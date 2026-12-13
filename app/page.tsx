@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Metadata } from 'next';
 import { APPS } from '@/lib/os/apps';
+import VoiceMark from '@/components/VoiceMark';
 import BuyButton from './BuyButton';
 import './landing.css';
 
@@ -67,7 +68,7 @@ export default function Landing() {
     <div className="lp">
       <header className="lp-head">
         <div className="lp-head-in">
-          <a className="lp-logo" href="/">VoiceOS</a>
+          <a className="lp-logo" href="/"><VoiceMark size={22} />VoiceOS</a>
           <nav>
             <a href="#apps">Apps</a>
             <a href="#demo">Demo</a>
@@ -84,6 +85,7 @@ export default function Landing() {
 
       <main>
         <section className="lp-hero">
+          <VoiceMark size={120} variant="intro" className="lp-hero-mark" />
           <p className="lp-eyebrow">The voice operating system</p>
           <h1>Voice in. Operations out.</h1>
           <p className="lp-sub">
@@ -212,7 +214,7 @@ const [top] = await vos.incidents('WH01');
         </section>
       </main>
 
-      <footer className="lp-foot"><span>VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
+      <footer className="lp-foot"><span className="lp-foot-brand"><VoiceMark size={16} />VoiceOS</span><span>Built for the Scaler × Wispr Flow hackathon</span></footer>
     </div>
   );
 }
