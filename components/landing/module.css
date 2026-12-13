@@ -10,6 +10,15 @@
 .mh .lp-h1 em { display: block; }
 .mh .lp-sub { margin: 0 0 30px; max-width: 520px; }
 .lp-cta.mh-cta { justify-content: flex-start; }
+.mh-judge { margin: 26px 0; display: flex; align-items: center; gap: 18px; width: 100%; max-width: 460px; padding: 18px 26px 18px 18px; border-radius: 24px; background: #1d4ed8; color: #fff; text-align: left; box-shadow: 0 14px 34px rgba(29, 78, 216, .32); transition: transform .15s, background .15s; }
+.mh-judge:hover { background: #1a44bd; transform: translateY(-2px); }
+.mh-judge:focus-visible { outline: 3px solid #1b1b1f; outline-offset: 3px; }
+.mh-judge > span:last-child { display: grid; gap: 2px; }
+.mh-judge b { font-size: clamp(22px, 2.2vw, 27px); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+.mh-judge small { font-size: 14px; color: #fff; }
+.mh-play { flex: none; display: grid; place-items: center; width: 64px; height: 64px; padding-left: 3px; border-radius: 50%; background: #fff; color: #1d4ed8; }
+@media (max-width: 480px) { .mh-judge { gap: 14px; padding: 16px; } .mh-play { width: 54px; height: 54px; } .mh-judge b { font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) { .mh-judge { transition: none; } .mh-judge:hover { transform: none; } }
 .mh-facts { list-style: none; padding: 0; margin: 36px 0 0; display: flex; gap: 32px; }
 .mh-facts li { display: grid; }
 .mh-facts b { font-size: 34px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
@@ -95,7 +104,7 @@
 @media (max-width: 960px) {
   .lp-hero.mh { text-align: center; }
   .mh-grid, .mk-grid { grid-template-columns: 1fr; }
-  .mh .lp-h1, .mh .lp-sub { margin-left: auto; margin-right: auto; }
+  .mh .lp-h1, .mh .lp-sub, .mh-judge { margin-left: auto; margin-right: auto; }
   .lp-cta.mh-cta, .mh-facts { justify-content: center; }
   .gi-body { grid-template-columns: 1fr; }
   .gi-ch { grid-template-columns: repeat(4, 1fr); border-right: 0; border-bottom: 1px solid #22222a; }
