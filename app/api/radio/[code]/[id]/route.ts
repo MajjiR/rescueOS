@@ -1,14 +1,15 @@
 import { audioOf, findTransmission, typeTranscript } from '@/lib/radio';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 type Ctx = { params: Promise<{ code: string; id: string }> };
 
 /** The recording itself. ?variant=raw (as received) or clean (after the audio service). */
 export async function GET(req: Request, { params }: Ctx) {
   const { code, id } = await params;
-  const tx = findTransmission(code.toUpperCase(), id);
-  const a = tx && audioOf(id);
+  const tx = await findTransmission(code.toUpperCase(), id);
+  const a = tx && (await audioOf(id));
   if (!tx || !a) return Response.json({ error: 'not found' }, { status: 404 });
   const clean = new URL(req.url).searchParams.get('variant') === 'clean';
   const body = clean ? a.clean : a.raw;

@@ -2,6 +2,8 @@
 // the Python audio service, transcribed, understood, and filed as a report in the
 // operation. Every stage is recorded so the command centre can show what happened,
 // and a stage that cannot run says so instead of pretending it did.
+import { randomBytes } from 'node:crypto';
+import { dbOn, pool, ready } from './db';
 import { hasOp, say, withOp } from './store';
 import { sarvamOn, speechToText, toEnglish, understand } from './sarvam';
 import type { Fields, Lang } from './types';
@@ -42,15 +44,41 @@ export type Transmission = {
 
 type Audio = { raw: Buffer; rawType: string; clean?: Buffer };
 
-const g = globalThis as unknown as { __radio?: { tx: Map<string, Transmission[]>; audio: Map<string, Audio>; seq: number } };
-const db = (g.__radio ??= { tx: new Map(), audio: new Map(), seq: 0 });
+// In memory for local dev; in Postgres (table radio_tx) when a database is set,
+// so every server instance sees each stage as it happens.
+const g = globalThis as unknown as { __radio?: { tx: Map<string, Transmission[]>; audio: Map<string, Audio> } };
+const mem = (g.__radio ??= { tx: new Map(), audio: new Map() });
 
 const AUDIO_URL = () => process.env.AUDIO_SERVICE_URL?.trim() || 'http://localhost:8001';
 const MAX_KEPT = 30;
 
-export const listTransmissions = (code: string) => [...(db.tx.get(code) ?? [])].reverse();
-export const findTransmission = (code: string, id: string) => db.tx.get(code)?.find((t: Transmission) => t.id === id) ?? null;
-export const audioOf = (id: string) => db.audio.get(id) ?? null;
+export async function listTransmissions(code: string): Promise<Transmission[]> {
+  if (!dbOn()) return [...(mem.tx.get(code) ?? [])].reverse();
+  await ready();
+  const r = await pool().query('select data from radio_tx where code = $1 order by at desc limit $2', [code, MAX_KEPT]);
+  return r.rows.map((x) => x.data);
+}
+
+export async function findTransmission(code: string, id: string): Promise<Transmission | null> {
+  if (!dbOn()) return mem.tx.get(code)?.find((t: Transmission) => t.id === id) ?? null;
+  await ready();
+  const r = await pool().query('select data from radio_tx where code = $1 and id = $2', [code, id]);
+  return r.rows[0]?.data ?? null;
+}
+
+export async function audioOf(id: string): Promise<Audio | null> {
+  if (!dbOn()) return mem.audio.get(id) ?? null;
+  await ready();
+  const r = await pool().query('select raw, raw_type, clean from radio_tx where id = $1', [id]);
+  const a = r.rows[0];
+  return a ? { raw: a.raw, rawType: a.raw_type, clean: a.clean ?? undefined } : null;
+}
+
+/** Record the transmission's current stage so the command centre sees it. */
+async function save(tx: Transmission) {
+  if (!dbOn()) return; // memory mode mutates the stored object directly
+  await pool().query('update radio_tx set data = $2 where id = $1', [tx.id, JSON.stringify(tx)]);
+}
 
 export async function audioServiceUp() {
   try {
@@ -67,28 +95,41 @@ const toLang = (code: string): Lang => (code.startsWith('te') ? 'te' : code.star
  *  command centre polls the transmission to watch them. */
 export async function receive(code: string, raw: Buffer, rawType: string, source: string, lang: Lang | null): Promise<Transmission | null> {
   if (!(await hasOp(code))) return null;
-  const id = `T${++db.seq}`;
+  const id = `T${randomBytes(4).toString('hex')}`;
   const tx: Transmission = {
     id, code, at: Date.now(), source, bytes: raw.length, stage: 'cleaning',
     clean: { status: 'pending' }, transcript: null, transcriptBy: null, english: null, lang,
     fields: null, isReport: null, understoodBy: null, incidentId: null, error: null,
   };
-  const list = db.tx.get(code) ?? [];
-  list.push(tx);
-  db.tx.set(code, list);
-  db.audio.set(id, { raw, rawType });
-  while (list.length > MAX_KEPT) db.audio.delete(list.shift()!.id);
-  void run(tx, lang).catch((e) => fail(tx, (e as Error).message));
+  if (dbOn()) {
+    await ready();
+    await pool().query('insert into radio_tx (id, code, at, data, raw, raw_type) values ($1, $2, $3, $4, $5, $6)',
+      [id, code, tx.at, JSON.stringify(tx), raw, rawType]);
+    await pool().query('delete from radio_tx where code = $1 and id not in (select id from radio_tx where code = $1 order by at desc limit $2)', [code, MAX_KEPT]);
+  } else {
+    const list = mem.tx.get(code) ?? [];
+    list.push(tx);
+    mem.tx.set(code, list);
+    mem.audio.set(id, { raw, rawType });
+    while (list.length > MAX_KEPT) mem.audio.delete(list.shift()!.id);
+  }
   return tx;
 }
 
-function fail(tx: Transmission, why: string) {
+/** Run the stages. The route schedules this with after(), so it keeps going once
+ *  the 202 has been sent, and every stage is saved as it is reached. */
+export async function runTransmission(tx: Transmission) {
+  await run(tx, tx.lang).catch((e) => fail(tx, (e as Error).message));
+}
+
+async function fail(tx: Transmission, why: string) {
   tx.stage = 'failed';
   tx.error = why;
+  await save(tx).catch(() => {});
 }
 
 async function run(tx: Transmission, lang: Lang | null) {
-  const a = db.audio.get(tx.id)!;
+  const a = (await audioOf(tx.id))!;
 
   // 1. clean it (Python service). If it is down, carry on with the raw audio and say so.
   try {
@@ -97,6 +138,8 @@ async function run(tx: Transmission, lang: Lang | null) {
     const res = await fetch(`${AUDIO_URL()}/clean`, { method: 'POST', body: form, signal: AbortSignal.timeout(40_000) });
     if (res.ok) {
       a.clean = Buffer.from(await res.arrayBuffer());
+      if (dbOn()) await pool().query('update radio_tx set clean = $2 where id = $1', [tx.id, a.clean]);
+      else { const m = mem.audio.get(tx.id); if (m) m.clean = a.clean; }
       tx.clean = { status: 'done', report: JSON.parse(res.headers.get('x-clean-report') ?? 'null') ?? undefined };
       if (tx.clean.report && !tx.clean.report.speech_found) return fail(tx, 'No speech was heard in this recording.');
     } else {
@@ -111,9 +154,10 @@ async function run(tx: Transmission, lang: Lang | null) {
   // 2. words. Without a Sarvam key nothing transcribes the radio audio, so wait for typed text.
   if (!sarvamOn()) {
     tx.stage = 'awaiting-text';
-    return;
+    return save(tx);
   }
   tx.stage = 'transcribing';
+  await save(tx);
   const audio = a.clean ?? a.raw;
   const type = a.clean ? 'audio/wav' : a.rawType;
   const stt = await speechToText(new Blob([new Uint8Array(audio)], { type }), a.clean ? 'radio.wav' : 'radio', lang);
@@ -127,6 +171,7 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   tx.stage = 'understanding';
   tx.transcript = text;
   tx.lang = lang;
+  await save(tx);
   const u = await understand(text);
   tx.fields = u.fields;
   tx.isReport = u.isReport;
@@ -144,12 +189,25 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   if (!done) return fail(tx, 'The operation no longer exists.');
   tx.incidentId = done.result;
   tx.stage = 'done';
+  await save(tx);
 }
 
 /** The officer types what was said, when nothing transcribed it. */
 export async function typeTranscript(code: string, id: string, text: string) {
-  const tx = findTransmission(code, id);
-  if (!tx || tx.stage !== 'awaiting-text' || !text.trim()) return null;
+  if (!text.trim()) return null;
+  let tx: Transmission | null;
+  if (dbOn()) {
+    // claim it atomically, so two officers typing at once cannot file it twice
+    await ready();
+    const r = await pool().query(
+      `update radio_tx set data = jsonb_set(data, '{stage}', '"understanding"') where code = $1 and id = $2 and data->>'stage' = 'awaiting-text' returning data`,
+      [code, id]);
+    tx = r.rows[0]?.data ?? null;
+  } else {
+    tx = await findTransmission(code, id);
+    if (tx?.stage !== 'awaiting-text') tx = null;
+  }
+  if (!tx) return null;
   tx.transcriptBy = 'typed';
   await finish(tx, text.trim().slice(0, 1500), tx.lang ?? 'en');
   return tx;

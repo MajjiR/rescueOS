@@ -1,8 +1,10 @@
-import { audioServiceUp, listTransmissions, receive } from '@/lib/radio';
+import { after } from 'next/server';
+import { audioServiceUp, listTransmissions, runTransmission, receive } from '@/lib/radio';
 import { sarvamOn } from '@/lib/sarvam';
 import type { Lang } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120; // cleaning + transcription run after the 202
 
 type Ctx = { params: Promise<{ code: string }> };
 const MAX = 16_000_000;
@@ -11,7 +13,7 @@ const MAX = 16_000_000;
 export async function GET(_req: Request, { params }: Ctx) {
   const code = (await params).code.toUpperCase();
   return Response.json({
-    transmissions: listTransmissions(code),
+    transmissions: await listTransmissions(code),
     audioService: await audioServiceUp(),
     transcription: sarvamOn() ? 'sarvam' : 'none',
   });
@@ -45,5 +47,6 @@ export async function POST(req: Request, { params }: Ctx) {
   if (buf.length > MAX) return Response.json({ error: 'audio too large' }, { status: 413 });
   const tx = await receive(code, buf, mime, source, lang);
   if (!tx) return Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
+  after(() => runTransmission(tx));
   return Response.json(tx, { status: 202 });
 }

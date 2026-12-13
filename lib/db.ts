@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Pool } from 'pg';
 
-const g = globalThis as unknown as { __vosPool?: Pool; __vosReady?: Promise<void> };
+const g = globalThis as unknown as { __vosPool?: Pool; __vosSchema?: Map<string, Promise<void>> };
 
 export const dbOn = () => Boolean(process.env.DATABASE_URL || process.env.DATABASE_HOST);
 
@@ -26,8 +26,7 @@ export function pool(): Pool {
   return g.__vosPool;
 }
 
-export function ready() {
-  return (g.__vosReady ??= pool().query(`
+const SCHEMA = `
     create table if not exists ops (
       code text primary key,
       created_at bigint not null,
@@ -35,5 +34,25 @@ export function ready() {
       updated_at timestamptz not null default now()
     );
     create index if not exists ops_created on ops (created_at desc);
-  `).then(() => undefined).catch((e) => { g.__vosReady = undefined; throw e; }));
+    create table if not exists radio_tx (
+      id text primary key,
+      code text not null,
+      at bigint not null,
+      data jsonb not null,
+      raw bytea not null,
+      raw_type text not null,
+      clean bytea
+    );
+    create index if not exists radio_tx_code on radio_tx (code, at desc);
+  `;
+
+/** Create the tables once per server (and again whenever the schema text changes). */
+export function ready() {
+  const m = (g.__vosSchema ??= new Map());
+  let p = m.get(SCHEMA);
+  if (!p) {
+    p = pool().query(SCHEMA).then(() => undefined).catch((e) => { m.delete(SCHEMA); throw e; });
+    m.set(SCHEMA, p);
+  }
+  return p;
 }
