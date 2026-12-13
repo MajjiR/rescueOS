@@ -46,6 +46,7 @@ curl -X POST http://localhost:3000/api/ops/K7QM \
 | `GET /api/ops/{code}/excel` | Tasks with times and evaluation, events and messages, as an Excel file |
 | `POST /api/ops/{code}/telegram` | `{"on": true}` switches alerts on; `{"send": "test"}` or `{"send": "sheet"}` sends to the followers |
 | `POST /api/near` | Operations whose zone covers a position |
+| `POST /api/place` `{text}` | Places on OpenStreetMap for a typed sentence, with the type of operation and size it named. Creates nothing |
 | **Radio** | |
 | `GET /api/radio/{code}` | The last 30 radio messages and who is talking |
 | `POST /api/radio/{code}` | Send a recording |

@@ -2,6 +2,7 @@
 // Command centre: start an operation, then watch and direct it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Connectors from '@/components/Connectors';
+import AreaFinder from '@/components/AreaFinder';
 import AskBox from '@/components/AskBox';
 import ExportExcel from '@/components/ExportExcel';
 import { Unclear } from '@/components/Heard';
@@ -227,7 +228,7 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
       <section className="hero">
         <h1>{demo ? 'Pick a simulation' : 'Start an operation'}</h1>
         <p>
-          {demo ? 'Each one is a scripted day on the radio.' : 'Draw a zone and connect your walkie-talkies to it.'} What people ask for, warn about and finish becomes one live
+          {demo ? 'Each one is a scripted day on the radio.' : 'Say where it is, and connect your walkie-talkies to it.'} What people ask for, warn about and finish becomes one live
           picture, in any of their languages.
         </p>
         {!demo && <form className="promptbox" onSubmit={(e) => { e.preventDefault(); newZone(name.trim()); }}>
@@ -235,10 +236,10 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); newZone(name.trim()); } }}
-            placeholder="Name the area, for example “College campus”. Next you draw the zone on the map."
-            aria-label="Name of the area"
+            placeholder="Type what you need and where, for example “Crowd control at Cubbon Park, Bengaluru, 1 km around”. The zone is drawn for you."
+            aria-label="What you need and where"
           />
-          <button className="send" aria-label="Draw the zone"><Icon name="arrow" size={18} /></button>
+          <button className="send" aria-label="Find the place"><Icon name="arrow" size={18} /></button>
         </form>}
       </section>
 
@@ -289,7 +290,7 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
             <li><b>The zone is set up once.</b> Its gates and buildings become names the AI listens for.</li>
             <li><b>The radios are connected.</b> A small USB dongle hears the walkie-talkies you already have.</li>
           </> : <>
-            <li><b>Create a zone.</b> Draw it on the map and choose the type of operation. Each zone is its own session with a 4-character code.</li>
+            <li><b>Create a zone.</b> Type where it is, or draw it on the map, and choose the type of operation. Each zone is its own session with a 4-character code.</li>
             <li><b>Connect the radios.</b> Enter this address and the code in the radio listener.{phones && ' Phones can join with the same code.'}</li>
           </>}
           <li><b>People just talk.</b> Requests and warnings become actions, placed at the gate or building that was named.</li>
@@ -304,12 +305,13 @@ function Landing({ open, newZone, phones, togglePhones }: { open: (code: string)
 // ---------- draw a zone ----------
 
 function NewZone({ initialName, open, back }: { initialName: string; open: (code: string) => void; back: () => void }) {
-  const [name, setName] = useState(initialName);
+  const [name, setName] = useState('');
   const [scenarioId, setScenarioId] = useState<ScenarioId>('crowd');
   const [center, setCenter] = useState<LatLng | null>(null);
   const [radius, setRadius] = useState(2000);
   const [shape, setShape] = useState<'circle' | 'polygon'>('circle');
   const [points, setPoints] = useState<LatLng[]>([]);
+  const [outlined, setOutlined] = useState(false); // the corners came from the map, so a stray click does not add one
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -343,7 +345,16 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
       </header>
       <div className="zonegrid">
         <div className="zoneform">
-          <p className="lead">Draw the area this operation covers. Each zone is one live session with its own code. Gates and buildings are taken from the map when it has them; others appear when people say them.</p>
+          <AreaFinder first={initialName} set={(a) => {
+            setError('');
+            if (a.name) setName(a.name);
+            if (a.scenarioId) setScenarioId(a.scenarioId);
+            if (a.center) setCenter(a.center);
+            if (a.radius) setRadius(a.radius);
+            if (a.outline) { setPoints(a.outline); setShape('polygon'); setOutlined(true); }
+            else if (a.outline === null) { setPoints([]); setShape('circle'); setOutlined(false); }
+          }} />
+          <p className="lead">Or fill it in and draw it yourself. Gates and buildings are taken from the map when it has them; others appear when people say them.</p>
           <label>Area name
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="for example, College campus" />
           </label>
@@ -371,18 +382,18 @@ function NewZone({ initialName, open, back }: { initialName: string; open: (code
             </>
           ) : (
             <>
-              <small>Zoom in to the area, then click each corner of the zone in order. Three or more points make a zone.</small>
+              <small>{outlined ? 'This is the outline from the map. Clear it to draw your own.' : 'Zoom in to the area, then click each corner of the zone in order. Three or more points make a zone.'}</small>
               <div className="row">
-                <button className="pbtn soft small" disabled={!points.length} onClick={() => setPoints(points.slice(0, -1))}>Undo last point</button>
-                <button className="pbtn soft small" disabled={!points.length} onClick={() => setPoints([])}>Clear</button>
+                {!outlined && <button className="pbtn soft small" disabled={!points.length} onClick={() => setPoints(points.slice(0, -1))}>Undo last point</button>}
+                <button className="pbtn soft small" disabled={!points.length} onClick={() => { setPoints([]); setOutlined(false); }}>Clear</button>
                 <small>{points.length} point{points.length === 1 ? '' : 's'}</small>
               </div>
             </>
           )}
           {error && <p className="warn">{error}</p>}
         </div>
-        <ZonePicker shape={shape} center={center} radius={radius} points={points}
-          onClick={(p) => { setError(''); if (shape === 'polygon') setPoints((cur) => [...cur, p]); else setCenter(p); }} />
+        <ZonePicker shape={shape} center={center} radius={radius} points={points} fit={outlined}
+          onClick={(p) => { setError(''); if (shape === 'polygon') { if (!outlined) setPoints((cur) => [...cur, p]); } else setCenter(p); }} />
       </div>
     </>
   );
