@@ -27,6 +27,7 @@ import threading
 import time
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -66,6 +67,7 @@ class RadioEngine:
         self.source = source or (lambda rate, centre, gain, channels: RtlSource(rate, centre, gain))
         self.status = {"state": "stopped", "message": ""}
         self.heard: list[Channel] = []  # the configured channels inside the current band
+        self._recorders: list[Recorder] = []
         self.rate, self.centre_hz = 0, 0.0
         self.shared_ms = self.each_ms = self.total_ms = 0.0  # work per chunk: for the band, per channel, in all
         self.lost = 0
@@ -123,8 +125,14 @@ class RadioEngine:
         """Apply new settings. Retunes only if the radio itself is affected."""
         old, self.settings = self.settings, settings
         self.transcriber.mode, self.transcriber.vocabulary = settings.stt, settings.vocabulary
-        if (old.channels, old.gain_db, old.rate, old.centre_hz) != (settings.channels, settings.gain_db, settings.rate, settings.centre_hz):
+        if _radio_part(old) != _radio_part(settings):
             self._retune.set()
+            return
+        # only names or languages changed: carry on without missing a word
+        new = {c.id: c for c in settings.channels}
+        self.heard = [new[c.id] for c in self.heard]
+        for recorder in self._recorders:
+            recorder.channel = new[recorder.channel.id]
 
     def state(self) -> dict:
         return {
@@ -180,7 +188,7 @@ class RadioEngine:
         channels = self.heard
         bank = ChannelBank(self.rate, [c.freq_hz - self.centre_hz for c in channels], [c.width_khz for c in channels])
         receivers = [ChannelReceiver(c.squelch_db, r) for c, r in zip(channels, bank.rounding_hz)]
-        recorders = [Recorder(c, self.clips) for c in channels]
+        recorders = self._recorders = [Recorder(c, self.clips) for c in channels]
         next_words = [WORDS_EVERY_SEC] * len(channels)
         lost_before = self.lost
         try:
@@ -221,6 +229,7 @@ class RadioEngine:
             for recorder in recorders:
                 if path := recorder.finish():
                     self._saved(path)
+            self._recorders = []
 
     def _measure(self, shared: float, channels: float, count: int) -> None:
         def smooth(old: float, new: float) -> float:
@@ -317,3 +326,8 @@ class RadioEngine:
             meta["sttError"] = str(exc)
         self._update(path, meta)
         return meta
+
+
+def _radio_part(s: Settings) -> tuple:
+    """The settings that need the radio to be retuned when they change."""
+    return [replace(c, name="", lang=None) for c in s.channels], s.gain_db, s.rate, s.centre_hz

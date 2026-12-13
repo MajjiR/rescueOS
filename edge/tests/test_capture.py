@@ -101,3 +101,20 @@ def test_replaying_a_raw_recording(tmp_path):
     raw[0::2], raw[1::2] = iq.real, iq.imag
     (tmp_path / "r.cu8").write_bytes(np.clip(raw * 127.5 + 127.5, 0, 255).astype(np.uint8).tobytes())
     assert len(run(tmp_path, None, [A], FileSource(tmp_path / "r.cu8", RATE))) == 1
+
+
+def test_renaming_a_channel_does_not_interrupt_a_transmission(tmp_path):
+    iq = list(chunks(transmit(4, [(1, 50_000, tone(2))]), chunk_samples(RATE)))
+    settings = Settings([A], rate=RATE, centre_hz=CENTRE, stt="off")
+
+    class RenamedHalfway(Samples):
+        def __iter__(self):
+            for i, x in enumerate(super().__iter__()):
+                if i == 15:
+                    engine.configure(Settings([Channel("a", "Medical", A.freq_hz)], rate=RATE, centre_hz=CENTRE, stt="off"))
+                yield x
+
+    engine = RadioEngine(settings, tmp_path, Transcriber("off"), source=lambda *_: RenamedHalfway(iq))
+    engine.run()
+    (clip,) = engine.recent
+    assert clip["channelName"] == "Medical" and clip["durationMs"] == pytest.approx(2000, abs=60)
