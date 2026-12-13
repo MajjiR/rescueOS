@@ -1,5 +1,6 @@
 import { placesOnMap } from '@/lib/osm';
-import { ack, addMapPlaces, broadcast, dispatch, getOp, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot } from '@/lib/store';
+import { understand } from '@/lib/sarvam';
+import { ack, addMapPlaces, broadcast, contextOf, dispatch, getOp, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot } from '@/lib/store';
 import { translateMissing } from '@/lib/sarvam';
 import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
 
@@ -22,7 +23,7 @@ type Action =
 
 const ACKS = ['received', 'on the way', 'reached', 'done'];
 const proto = (req: Request) => req.headers.get('x-forwarded-proto') ?? new URL(req.url).protocol.replace(':', '');
-const notFound = () => Response.json({ error: 'No rescue operation with this code' }, { status: 404 });
+const notFound = () => Response.json({ error: 'No operation with this code' }, { status: 404 });
 
 /** The live picture of one operation. */
 export async function GET(req: Request, { params }: Ctx) {
@@ -42,8 +43,13 @@ export async function POST(req: Request, { params }: Ctx) {
   switch (a?.type) {
     case 'say':
       if (!a.clientId || typeof a.text !== 'string' || !a.from) ok = false;
-      // how it is read is decided here, not by the phone
-      else say(op, { ...a, intent: undefined, itemId: undefined, english: undefined });
+      else {
+        // how it is read is decided here, not by the phone. A message may follow up something
+        // open without naming the place, which only makes sense next to the open actions.
+        const u = a.kind === 'talk' && op.incidents.some((i) => i.status === 'open') ? await understand(a.text, contextOf(op)) : null;
+        const follows = u?.intent === 'resolved' || u?.intent === 'update';
+        say(op, { ...a, intent: follows ? u.intent : undefined, itemId: follows ? u.itemId : undefined, ...(follows ? { fields: u.fields } : {}), english: undefined });
+      }
       break;
     case 'presence':
       presence(op, a);
