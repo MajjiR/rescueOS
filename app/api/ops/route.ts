@@ -8,7 +8,7 @@ export async function GET() {
   return Response.json(listOps());
 }
 
-/** Start a rescue operation. Returns the code responders join with. */
+/** Start an operation. Returns the code responders join with. */
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as {
     scenarioId?: ScenarioId;
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     zone?: { name: string; center?: LatLng; radius?: number; polygon?: LatLng[] }; // a zone the officer drew on the map
   } | null;
   const z = body?.zone;
-  const name = String(z?.name || 'Rescue zone').slice(0, 60);
+  const name = String(z?.name || 'Zone').slice(0, 60);
   const zone = z && Array.isArray(z.polygon)
     ? { name, center: z.polygon[0], radius: 0, polygon: z.polygon } // centre and radius are worked out from the shape
     : z && Number.isFinite(z.center?.lat) && Number.isFinite(z.center?.lng)

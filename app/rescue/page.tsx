@@ -1,5 +1,5 @@
 'use client';
-// Command centre: start a rescue operation, then watch and direct it.
+// Command centre: start an operation, then watch and direct it.
 import { useEffect, useRef, useState } from 'react';
 import AskBox from '@/components/AskBox';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
@@ -78,7 +78,7 @@ export default function CommandCentre() {
     <div className={`shell${code ? ' op' : ''}`}>
       <aside className="sidebar">
         <div className="sb-head">
-          <div className="sb-title"><a href="/" title="All VoiceOS apps" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← VoiceOS</a>Rescue<span>OS</span></div>
+          <div className="sb-title"><a href="/" title="About VoiceLinkOS" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--mute)', marginBottom: 2 }}>← Home</a>VoiceLink<span>OS</span></div>
           <span className="pill">Prototype</span>
         </div>
         <nav>
@@ -112,11 +112,11 @@ export default function CommandCentre() {
             <span className="tag sim">Fallback mode</span>
             <h2>No API key found</h2>
             <p>
-              RescueOS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
+              VoiceLinkOS is running without a Sarvam AI key. Nothing is broken: speech uses your browser&apos;s own microphone and
               understanding uses built-in keyword rules.
             </p>
             <p>
-              The quickest way to see it work is to <b>play a simulation</b>: a scripted rescue operation with reports in three
+              The quickest way to see it work is to <b>play a simulation</b>: a scripted operation with reports in three
               languages, duplicates, dispatch and a live map.
             </p>
             <p className="modal-small">To switch on Sarvam AI, put SARVAM_API_KEY in a .env file (see .env.example) and restart.</p>

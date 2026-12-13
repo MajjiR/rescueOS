@@ -1,8 +1,12 @@
-# RescueOS
+# VoiceLinkOS
 
 [![CI](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml)
 
-**Every phone becomes a rescue walkie-talkie with group intelligence.**
+**Group intelligence for every team on a radio.**
+
+VoiceLinkOS listens to walkie-talkies and phones in one zone and turns what
+people say into one live dashboard. Rescue (RescueOS) is one kind of operation
+on it; events, medical, mining and police work the same way.
 
 Responders and trapped residents speak in Telugu, Hindi or English. Each thing
 they say reaches the command centre with their position, already sorted into

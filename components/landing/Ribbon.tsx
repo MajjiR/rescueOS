@@ -1,5 +1,5 @@
 // The hero ribbon: a raw, noisy radio call drifts in from the left, passes
-// through the VoiceOS pill, and leaves on the right as a clean, structured
+// through the VoiceLinkOS pill, and leaves on the right as a clean, structured
 // incident. Pure SVG text-on-a-path, animated with SMIL (no JavaScript).
 
 const RAW = 'kshh… singh nagar lo aaruguru chikkukunnaru… kshh… okaru critical… do stretcher chahiye… बुडमेरु पुल बंद है… over… kshh… ';

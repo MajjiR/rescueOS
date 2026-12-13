@@ -682,7 +682,7 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
 .ctl .card .dispatch .status { flex: none; }
 .ctl .card .dispatch > button, .ctl .card .dispatch > small { flex: none; white-space: nowrap; }
 
-/* ---------- VoiceOS mark ---------- */
+/* ---------- VoiceLinkOS mark ---------- */
 .vm { display: block; overflow: visible; color: #1b1b1f; }
 .vm path { fill: none; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
 .vm-echo { stroke: currentColor; opacity: 0; }
@@ -734,3 +734,8 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
 .ctl .card .dispatch select { flex: 1 1 130px; min-width: 130px; }
 .ctl-sim { flex-wrap: wrap; }
 .ctl-sim .tabs { flex-wrap: nowrap; }
+@media (max-width: 420px) {
+  .brand { font-size: 16px; }
+  .brand + .seg { flex: none; }
+  .brand + .seg button { padding-inline: 8px; font-size: 14px; }
+}

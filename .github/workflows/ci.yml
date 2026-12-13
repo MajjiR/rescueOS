@@ -90,11 +90,11 @@ jobs:
           echo "App did not answer on http://localhost:3000/ within 60 seconds." >&2
           exit 1
 
-      - name: RescueOS start screen, VoiceOS portal and an app dashboard render
+      - name: RescueOS start screen, VoiceLinkOS portal and an app dashboard render
         run: |
           curl -fsS http://localhost:3000/rescue -o home.html
           grep -q "Start an operation" home.html
-          curl -fsS http://localhost:3000/ | grep -q "Apps on VoiceOS"
+          curl -fsS http://localhost:3000/ | grep -q "Apps on VoiceLinkOS"
           curl -fsS http://localhost:3000/police | grep -q "PoliceOS"
 
       - name: Phone page answers
