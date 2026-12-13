@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import VoiceMark from '@/components/VoiceMark';
 import { Peep, Walkie } from './Peeps';
 
-type Call = { channel: string; peep: 'peep-4' | 'peep-6' | 'peep-9'; name: string; role: string; skin: string; shirt: string; hat: string; lang: string; said: string; title: string; tags: string[]; act: string; callee: string; ask: string; reply: string; done: string };
+type Call = { channel: string; peep: 'peep-4' | 'peep-5' | 'peep-6' | 'peep-8' | 'peep-9'; name: string; role: string; skin: string; shirt: string; hat: string; lang: string; said: string; title: string; tags: string[]; act: string; callee: string; ask: string; reply: string; done: string };
 
 const CALLS: Call[] = [
   { peep: 'peep-4', name: 'Aman', channel: 'CH 2', role: 'Event staff', skin: '#c68a5e', shirt: '#ef6820', hat: '#2b1d14', lang: 'Hindi', said: 'हॉल B में कोई बेहोश हो गया है, जल्दी मदद चाहिए!', title: 'Hall B · participant fainted', tags: ['P1', 'Medical', 'Ambulance'], act: 'Call Apollo Clinic for an ambulance', callee: 'Apollo Clinic', ask: 'Hi, this is VoiceOS for the Scaler hackathon. We need an ambulance at Hall B, one person fainted.', reply: 'Ambulance on the way, about 8 minutes.', done: 'Ambulance confirmed · ETA 8 min' },
