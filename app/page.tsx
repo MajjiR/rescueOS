@@ -93,9 +93,22 @@ function Logo({ name, icon }: { name: string; icon: string | null }) {
 /** The demo video: an embed URL, else /public/demo.mp4, else the way to the guided demo. */
 function DemoVideo() {
   const embed = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL?.trim();
-  const hasFile = existsSync(path.join(process.cwd(), 'public', 'demo.mp4'));
   if (embed) return <iframe className="lp-video" src={embed} title="VoiceLink OS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
-  if (hasFile) return <video className="lp-video" src="/demo.mp4" poster="/demo-poster.jpg" controls playsInline preload="metadata" />;
+  const clips = [
+    ['/pitch.mp4', '/pitch-poster.jpg', 'Kannada · Scaler staff scene'],
+    ['/english.mp4', '/english-poster.jpg', 'English · Scaler crew scene'],
+    ['/demo.mp4', '/demo-poster.jpg', 'Marathi · Scaler campus amphitheatre scene'],
+  ].filter(([src]) => existsSync(path.join(process.cwd(), 'public', src)));
+  if (clips.length) return (
+    <div className="lp-videos">
+      {clips.map(([src, poster, label]) => (
+        <figure key={src} className="lp-vfig">
+          <video className="lp-video" src={src} poster={poster} controls playsInline preload="metadata" aria-label={label} />
+          <figcaption>{label}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
   return (
     <a className="lp-video lp-video-empty" href="/demo">
       <span className="lp-play"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></span>
@@ -177,6 +190,12 @@ export default function Landing() {
           </ol>
         </section>
 
+        <section className="lp-sec" id="demo" data-rv>
+          <p className="lp-kicker">Real calls, real screen</p>
+          <h2>See it in action</h2>
+          <DemoVideo />
+        </section>
+
         <section className="lp-sec" id="intel" data-rv>
           <p className="lp-kicker">Group intelligence</p>
           <h2>Every radio, on one screen</h2>
@@ -216,11 +235,6 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="lp-sec" id="demo" data-rv>
-          <p className="lp-kicker">Two-minute walkthrough</p>
-          <h2>See it in action</h2>
-          <DemoVideo />
-        </section>
 
         <section className="lp-sec" id="platform" data-rv>
           <p className="lp-kicker">What sits under every app</p>
