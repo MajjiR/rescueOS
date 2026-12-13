@@ -1,6 +1,6 @@
 # VoiceLink OS
 
-[![CI](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MajjiR/rescueOS/actions/workflows/ci.yml)
+[![CI](https://github.com/MajjiR/voicelink-os/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MajjiR/voicelink-os/actions/workflows/ci.yml)
 
 **Group intelligence for every team on a radio.**
 
@@ -197,7 +197,8 @@ One Next.js app holds the backend, the command centre and the phone page.
 | Path | What it is |
 | --- | --- |
 | `lib/extract.ts` | Rule-based extraction. Pure TypeScript, reusable from React Native. |
-| `lib/scenarios.ts` | The five scenarios: places, units, scripts. |
+| `lib/scenarios.ts`, `lib/templates.ts` | The templates: places, units, scripted radio stories. |
+| `lib/widgets.ts` | Sample widgets of each template, shown only in a simulation. |
 | `lib/phrases.ts` | Everything the app says, in three languages. |
 | `lib/speech.ts` | Speech in and out on the phone: Sarvam path and built-in path. |
 | `lib/sarvam.ts`, `app/api/voice` | Server side of Sarvam AI: speech-to-text, text-to-speech, translation. |

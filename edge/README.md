@@ -60,7 +60,7 @@ There are two ways to use it.
 and several programs at once:
 
 ```
-pip install "rescueos-edge @ git+https://github.com/MajjiR/rescueOS.git#subdirectory=edge"
+pip install "rescueos-edge @ git+https://github.com/MajjiR/voicelink-os.git#subdirectory=edge"
 ```
 
 ```python
