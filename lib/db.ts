@@ -44,6 +44,11 @@ const SCHEMA = `
       clean bytea
     );
     create index if not exists radio_tx_code on radio_tx (code, at desc);
+    create table if not exists radio_listener (
+      code text primary key,
+      at bigint not null,
+      data jsonb not null
+    );
   `;
 
 /** Create the tables once per server (and again whenever the schema text changes). */

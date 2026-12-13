@@ -2,7 +2,7 @@
 // the Python audio service, transcribed, understood, and filed as a report in the
 // operation. Every stage is recorded so the command centre can show what happened,
 // and a stage that cannot run says so instead of pretending it did.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { dbOn, pool, ready } from './db';
 import { hasOp, say, withOp } from './store';
 import { sarvamOn, speechToText, toEnglish, understand } from './sarvam';
@@ -32,7 +32,7 @@ export type Transmission = {
   /** unavailable: the Python service could not be reached, so the raw audio was used */
   clean: { status: 'pending' | 'done' | 'unavailable' | 'failed'; report?: CleanReport; error?: string };
   transcript: string | null;
-  transcriptBy: 'sarvam' | 'typed' | null;
+  transcriptBy: 'sarvam' | 'typed' | 'listener' | null;
   english: string | null;
   lang: Lang | null;
   fields: Fields | null;
@@ -40,14 +40,53 @@ export type Transmission = {
   understoodBy: 'sarvam' | 'rules' | null;
   incidentId: string | null;
   error: string | null;
+  /** the words the radio listener sent with it, if any */
+  heard?: Heard;
+  /** set on the answer when this recording had already been received */
+  repeat?: boolean;
 };
 
 type Audio = { raw: Buffer; rawType: string; clean?: Buffer };
 
+/** The radio listener (edge/), while it is connected: its channels and who is talking now. */
+export type Listener = { at: number; channels: { name: string; freqMhz: number; talking: boolean; radio: string | null; words: string | null }[] };
+
+/** Words the listener already has, so the recording is not transcribed twice. */
+export type Heard = { id: string; text: string; lang: string };
+
+/** Only audio is kept: it is served back from this site, so a web page must never get in. */
+export const isAudio = (type: string) => /^(audio\/[\w.+-]+|video\/webm|application\/octet-stream)$/.test(type);
+
+const LISTENER_GONE_MS = 15_000;
+
 // In memory for local dev; in Postgres (table radio_tx) when a database is set,
 // so every server instance sees each stage as it happens.
-const g = globalThis as unknown as { __radio?: { tx: Map<string, Transmission[]>; audio: Map<string, Audio> } };
-const mem = (g.__radio ??= { tx: new Map(), audio: new Map() });
+type Mem = { tx: Map<string, Transmission[]>; audio: Map<string, Audio>; listeners: Map<string, Listener> };
+const g = globalThis as unknown as { __radioMem?: Mem };
+const mem = (g.__radioMem ??= { tx: new Map(), audio: new Map(), listeners: new Map() });
+
+export async function setListener(code: string, body: unknown): Promise<boolean> {
+  if (!(await hasOp(code))) return false;
+  const list = (body as { channels?: unknown } | null)?.channels;
+  const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  const channels = (Array.isArray(list) ? list : []).slice(0, 64).map((c) => ({
+    name: text(c?.name, 40) ?? 'Channel', freqMhz: Number(c?.freqMhz) || 0, talking: c?.talking === true, radio: text(c?.radio, 40), words: text(c?.words, 500),
+  }));
+  const l: Listener = { at: Date.now(), channels };
+  if (dbOn()) {
+    await pool().query('insert into radio_listener (code, at, data) values ($1, $2, $3) on conflict (code) do update set at = $2, data = $3', [code, l.at, JSON.stringify(l)]);
+  } else mem.listeners.set(code, l);
+  return true;
+}
+
+export async function listenerOf(code: string): Promise<Listener | null> {
+  let l: Listener | null | undefined;
+  if (dbOn()) {
+    await ready();
+    l = (await pool().query('select data from radio_listener where code = $1', [code])).rows[0]?.data;
+  } else l = mem.listeners.get(code);
+  return l && Date.now() - l.at < LISTENER_GONE_MS ? l : null;
+}
 
 const AUDIO_URL = () => process.env.AUDIO_SERVICE_URL?.trim() || 'http://localhost:8001';
 const MAX_KEPT = 30;
@@ -93,18 +132,28 @@ const toLang = (code: string): Lang => (code.startsWith('te') ? 'te' : code.star
 
 /** Accept a recording. Returns at once; the stages run in the background and the
  *  command centre polls the transmission to watch them. */
-export async function receive(code: string, raw: Buffer, rawType: string, source: string, lang: Lang | null): Promise<Transmission | null> {
+export async function receive(code: string, raw: Buffer, rawType: string, source: string, lang: Lang | null, heard?: Heard): Promise<Transmission | null> {
   if (!(await hasOp(code))) return null;
-  const id = `T${randomBytes(4).toString('hex')}`;
+  // The listener sends again when an answer is lost; that must not file a second report.
+  // Its recordings get an id made from its own id, so the database refuses the repeat.
+  const id = heard ? `L${createHash('sha256').update(`${code}:${heard.id}`).digest('hex').slice(0, 12)}` : `T${randomBytes(4).toString('hex')}`;
+  const repeat = heard ? await findTransmission(code, id) : null;
+  if (repeat) return { ...repeat, repeat: true } as Transmission;
   const tx: Transmission = {
     id, code, at: Date.now(), source, bytes: raw.length, stage: 'cleaning',
     clean: { status: 'pending' }, transcript: null, transcriptBy: null, english: null, lang,
     fields: null, isReport: null, understoodBy: null, incidentId: null, error: null,
   };
+  if (heard) {
+    tx.clean = { status: 'unavailable', error: 'Not needed: the radio listener transcribed the original recording.' };
+    tx.transcriptBy = 'listener';
+    tx.heard = heard;
+  }
   if (dbOn()) {
     await ready();
-    await pool().query('insert into radio_tx (id, code, at, data, raw, raw_type) values ($1, $2, $3, $4, $5, $6)',
+    const r = await pool().query('insert into radio_tx (id, code, at, data, raw, raw_type) values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing',
       [id, code, tx.at, JSON.stringify(tx), raw, rawType]);
+    if (!r.rowCount) return { ...(await findTransmission(code, id))!, repeat: true } as Transmission;
     await pool().query('delete from radio_tx where code = $1 and id not in (select id from radio_tx where code = $1 order by at desc limit $2)', [code, MAX_KEPT]);
   } else {
     const list = mem.tx.get(code) ?? [];
@@ -119,7 +168,9 @@ export async function receive(code: string, raw: Buffer, rawType: string, source
 /** Run the stages. The route schedules this with after(), so it keeps going once
  *  the 202 has been sent, and every stage is saved as it is reached. */
 export async function runTransmission(tx: Transmission) {
-  await run(tx, tx.lang).catch((e) => fail(tx, (e as Error).message));
+  if (tx.repeat) return;
+  const job = tx.heard ? finish(tx, tx.heard.text, toLang(tx.heard.lang)) : run(tx, tx.lang);
+  await job.catch((e) => fail(tx, (e as Error).message));
 }
 
 async function fail(tx: Transmission, why: string) {
@@ -176,7 +227,8 @@ export async function finish(tx: Transmission, text: string, lang: Lang) {
   tx.fields = u.fields;
   tx.isReport = u.isReport;
   tx.understoodBy = u.source;
-  if (lang !== 'en') tx.english = await toEnglish(text).catch(() => null);
+  // judged by the letters: Marathi, Kannada and others arrive here too
+  if (/[^\u0000-\u024F\u2000-\u206F]/.test(text)) tx.english = await toEnglish(text).catch(() => null);
 
   const clientId = `radio-${tx.id}`;
   const done = await withOp(tx.code, (op) => {

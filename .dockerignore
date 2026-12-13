@@ -5,3 +5,5 @@ node_modules
 certificates
 PLAN.md
 .env*
+
+edge
