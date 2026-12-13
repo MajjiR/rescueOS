@@ -101,15 +101,18 @@ export async function listTransmissions(code: string): Promise<Transmission[]> {
   return r.rows.map((x) => x.data);
 }
 
-/** Remove every recording of an operation. */
-export async function clearTransmissions(code: string) {
+/** Put the recordings of an operation aside, or bring them back. Those put aside before go for good. */
+export async function clearTransmissions(code: string, undo = false) {
+  const aside = `${code}~cleared`, [from, to] = undo ? [aside, code] : [code, aside];
   if (dbOn()) {
     await ready();
-    await pool().query('delete from radio_tx where code = $1', [code]);
+    if (!undo) await pool().query('delete from radio_tx where code = $1', [aside]);
+    await pool().query('update radio_tx set code = $2 where code = $1', [from, to]);
     return;
   }
-  for (const t of mem.tx.get(code) ?? []) mem.audio.delete(t.id);
-  mem.tx.delete(code);
+  if (!undo) for (const t of mem.tx.get(aside) ?? []) mem.audio.delete(t.id);
+  mem.tx.set(to, [...(mem.tx.get(from) ?? []), ...(undo ? mem.tx.get(to) ?? [] : [])]);
+  mem.tx.delete(from);
 }
 
 export async function findTransmission(code: string, id: string): Promise<Transmission | null> {
@@ -256,7 +259,7 @@ export async function finish(tx: Transmission, text: string, lang: Lang, confirm
   const done = await withOp(tx.code, (op): Pick<Transmission, 'incidentId' | 'outcome'> => {
     say(op, {
       clientId, from: `Radio (${tx.source})`, role: 'responder', unitId: null, text, lang, gps: null,
-      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english, changes: u.changes,
+      kind: u.isReport ? 'report' : 'talk', fields: u.fields, intent: u.intent, itemId: u.itemId, english: tx.english, changes: u.changes, readings: u.readings,
     });
     const filed = op.reports.find((r) => r.clientId === clientId)?.incidentId;
     if (filed) return { incidentId: filed, outcome: null };

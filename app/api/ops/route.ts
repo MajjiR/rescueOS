@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { listTemplates } from '@/lib/my-templates';
 import { createOp, listOps, withOp, zoneFromPolygon } from '@/lib/store';
 import type { LatLng, ScenarioId } from '@/lib/types';
 import { namesFromMap } from '@/lib/zone-places';
@@ -15,6 +16,7 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as {
     scenarioId?: ScenarioId;
     simulate?: boolean;
+    templateId?: string; // one people made themselves; it needs a zone
     zone?: { name: string; center?: LatLng; radius?: number; polygon?: LatLng[] }; // a zone the officer drew on the map
   } | null;
   const z = body?.zone;
@@ -25,7 +27,9 @@ export async function POST(req: Request) {
       ? { name, center: { lat: z.center!.lat, lng: z.center!.lng }, radius: Number(z.radius) }
       : undefined;
   if (zone?.polygon && !zoneFromPolygon(zone.polygon)) return Response.json({ error: 'a polygon needs at least 3 points' }, { status: 400 });
-  const code = body?.scenarioId ? await createOp(body.scenarioId, !!body.simulate, zone) : null;
+  const mine = body?.templateId ? (await listTemplates()).find((t) => t.id === body.templateId) : undefined;
+  if (body?.templateId && (!mine || !zone)) return Response.json({ error: 'this template is gone, or no zone was given' }, { status: 400 });
+  const code = mine ? await createOp(mine.base, false, zone, mine) : body?.scenarioId ? await createOp(body.scenarioId, !!body.simulate, zone) : null;
   // gates and buildings on the map, found in the background; people's own names work without them
   const op = code && zone ? await withOp(code, (o) => { o.mapPlaces = 'looking'; return o.zone; }) : null;
   if (code && op) after(() => namesFromMap(code, op.result));

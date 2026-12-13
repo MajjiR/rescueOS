@@ -16,10 +16,14 @@ export type Ear = {
 };
 type Frame = { spectrum: string; channels: { id: string; talking: boolean; echo?: boolean }[] };
 
-async function send(path: string, body: unknown) {
-  const r = await fetch(address() + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+async function send(path: string, body: unknown, ms = 10_000) {
+  const r = await fetch(address() + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'The listener refused the change');
 }
+
+/** Send the radios to this operation. False when no listener runs on this computer. */
+export const listenTo = (code: string) =>
+  send('/api/settings', { rescue_url: window.location.origin, rescue_code: code }, 3000).then(() => true, () => false);
 
 /** `onSpectrum` is called about 8 times a second with one level per bin, in half dB. */
 export function useEar(onSpectrum: (bins: Uint8Array) => void) {

@@ -797,10 +797,10 @@ components:
           type: object
           required: [type, name]
           properties: { type: { const: removePlace }, name: { type: string } }
-        - title: Look up places on OpenStreetMap, or clear every task
+        - title: Look up places on OpenStreetMap, clear everything, or undo that
           type: object
           required: [type]
-          properties: { type: { type: string, enum: [findPlaces, clearAll], description: '`clearAll` also removes the radio messages and is refused in a simulation' } }
+          properties: { type: { type: string, enum: [findPlaces, clearAll, undoClear], description: '`clearAll` also removes the recordings, and pauses a simulation' } }
         - title: Move or redraw the zone
           type: object
           required: [type, center, radius]

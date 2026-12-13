@@ -11,12 +11,13 @@ const INDIA: LatLng = { lat: 21.5, lng: 79.5 };
 const STYLE = { color: '#111111', weight: 2, fillColor: '#111111', fillOpacity: 0.08 };
 
 export default function ZonePicker({
-  shape, center, radius, points, onClick,
+  shape, center, radius, points, fit, onClick,
 }: {
   shape: 'circle' | 'polygon';
   center: LatLng | null;
   radius: number; // metres
   points: LatLng[];
+  fit?: boolean; // the corners were found, not clicked: bring them into view
   onClick: (p: LatLng) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -61,12 +62,15 @@ export default function ZonePicker({
     }
     // polygon: the map stays where the officer put it while they click corners
     const ll = points.map((p) => [p.lat, p.lng]);
-    if (points.length >= 3) L.polygon(ll, STYLE).addTo(layer.current);
+    if (points.length >= 3) {
+      const p = L.polygon(ll, STYLE).addTo(layer.current);
+      if (fit) return void map.current.fitBounds(p.getBounds(), { padding: [30, 30], maxZoom: 17 });
+    }
     else if (points.length === 2) L.polyline(ll, STYLE).addTo(layer.current);
     points.forEach((p, i) =>
       L.circleMarker([p.lat, p.lng], { radius: 5, color: '#111111', fillColor: i === 0 ? '#111111' : '#ffffff', fillOpacity: 1, weight: 2, interactive: false }).addTo(layer.current),
     );
-  }, [shape, center, radius, points, ready]);
+  }, [shape, center, radius, points, fit, ready]);
 
   return <div ref={el} className="map picker" />;
 }

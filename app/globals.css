@@ -708,13 +708,15 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
 .stag.medical { background: #ecfdf3; border-color: #abefc6; color: #067647; }
 .stag.mining { background: #fdf7ec; border-color: #f2ddb5; color: #8a5a12; }
 .stag.police { background: #eef4ff; border-color: #c7d7fe; color: #3538cd; }
-.tile.crowd { background: #6941c6; } .tile.medical { background: #2b8a5a; } .tile.mining { background: #8a5a12; } .tile.police { background: #3538cd; }
+.tile.general { background: #171717; } .tile.crowd { background: #6941c6; } .tile.medical { background: #2b8a5a; } .tile.mining { background: #8a5a12; } .tile.police { background: #3538cd; }
 .ctl-queue .ctl-h { align-items: center; }
 .ctl-brief { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 18px 10px; font-size: 13px; color: var(--text2); border-bottom: 1px solid var(--line); }
 .ctl-brief button { flex: none; border: 0; background: none; padding: 0; color: var(--p1); cursor: pointer; }
-.ctl-clear { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px; font-size: 13px; background: var(--p1-weak); border-bottom: 1px solid var(--line); }
 .ctl-brief p, .ctl-clear p { margin: 0; }
+.ctl-clear { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px; font-size: 13px; background: var(--p1-weak); border-bottom: 1px solid var(--line); }
 .ctl-clear p { flex-basis: 100%; }
+.ctl-brief button:disabled { color: var(--mute); cursor: default; }
+.ctl-brief button.undo { color: var(--text); font-weight: 600; text-decoration: underline; }
 .ctl-queue .ctl-scroll { padding-top: 12px; }
 .c-place { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; font-size: 13px; color: var(--text2); }
 .chip.c-warn { background: var(--p2-weak); color: var(--warn); }

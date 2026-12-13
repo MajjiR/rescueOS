@@ -46,6 +46,9 @@ curl -X POST http://localhost:3000/api/ops/K7QM \
 | `GET /api/ops/{code}/excel` | Tasks with times and evaluation, events and messages, as an Excel file |
 | `POST /api/ops/{code}/telegram` | `{"on": true}` switches alerts on; `{"send": "test"}` or `{"send": "sheet"}` sends to the followers |
 | `POST /api/near` | Operations whose zone covers a position |
+| `POST /api/place` `{text}` | Places on OpenStreetMap for a typed sentence, with the type of operation and size it named. Creates nothing |
+| `GET /api/templates` | Templates people made |
+| `POST /api/templates` | `{text}` suggests a template for a kind of work, `{save}` keeps one, `{remove}` deletes one by id |
 | **Radio** | |
 | `GET /api/radio/{code}` | The last 30 radio messages and who is talking |
 | `POST /api/radio/{code}` | Send a recording |
@@ -95,6 +98,8 @@ answers 400 with `"ok": false`, and nothing changes.
 | `notOver` | `incidentId` | "It is not over yet", when it may have been reported finished |
 | `heardFrom` | `incidentId` | The team answered another way; the silence timer starts again |
 | `merge`, `separate` | `incidentId` | Joins a likely repeat to the first report, or keeps both |
+| `clearAll` | | Removes every task, message and recording. A simulation pauses |
+| `undoClear` | | Brings back what the last `clearAll` removed |
 | `quietAfter` | `seconds` (15 to 3600) | How long a team may be silent before an alert |
 | `broadcast` | `text`, `lang` | A message to everybody |
 | `place`, `removePlace` | `name`, `at` | Puts a place on the map, or removes it |
@@ -102,7 +107,6 @@ answers 400 with `"ok": false`, and nothing changes.
 | `zone` | `center`, `radius`, `polygon` | Moves or redraws the area |
 | `pin` | `on` | Keeps the operation at the top of the list |
 | `sim` | `running`, `speed`, `restart` | Controls a simulation |
-| `clearAll` | | Removes every task and radio message. Cannot be undone. Refused in a simulation |
 | `presence` | `name`, `role`, `unitId`, `pos` | A phone says it is there |
 
 ### Tell the AI: `POST /api/ops/{code}/ai`

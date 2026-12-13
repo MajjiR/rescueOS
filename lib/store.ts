@@ -6,13 +6,14 @@ import { metrics } from './board';
 import { dbOn, pool, ready } from './db';
 import { extract, intentOf, priorityOf } from './extract';
 import { leavesDoubt, saysClosed, saysWarning, titleFor } from './intent';
+import { addMade, applyReadings, DEFAULTS, emptied, readByWords, start, toneOf } from './live-widgets';
 import { scenarioById, type Scenario, type SimEvent } from './scenarios';
 import { soundsLike } from './sounds-like';
 import { telegramReady, telegramState, type Chat } from './telegram';
 import { watched } from './watch';
 import type {
-  AckStatus, Board, Changes, Command, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, PlaceSource, Report, Role, SayInput,
-  ScenarioId, Snapshot, Unit, Urgency, Zone,
+  AckStatus, Board, Changes, Command, Dispatch, Fields, Incident, Lang, LatLng, LiveWidget, Member, Message, MyTemplate, Need, OpSummary, PlaceSource, Report, Role, SayInput,
+  ScenarioId, Snapshot, Unit, Urgency, Zone, MadeWidget,
 } from './types';
 
 type Sim = { running: boolean; done: boolean; speed: number; clock: number; last: number; next: number };
@@ -37,9 +38,16 @@ export type Op = {
   places: Place[];
   mapPlaces: Snapshot['mapPlaces'];
   quietAfterSec: number;
+  inactive?: boolean; // put to rest: everything is kept, nothing new is taken in
   pinned?: boolean; // kept at the top of the list of operations
   /** who follows on Telegram, and what they have been told already */
   telegram?: { on: boolean; people: Chat[]; told: string[]; last: { at: number; text: string; sent: number; error: string | null } | null };
+  widgets: LiveWidget[]; // what this work watches, filled by what people say
+  asked?: { at: number; text: string }[]; // what the officer asked the AI lately
+  unwanted?: string[]; // widgets the officer took off
+  reviewAt?: number; // when the AI last looked whether a widget is missing
+  /** what Clear all took away, kept until the next clear so it can be undone */
+  cleared?: { at: number } & Pick<Op, 'reports' | 'incidents' | 'dispatches' | 'messages' | 'widgets' | 'places'>;
   board: Board | null;
   planAt: number; // when the AI was last asked to plan the dashboard
 };
@@ -151,6 +159,7 @@ const placeInfo = (op: Op) => Object.fromEntries(op.places.filter((p) => p.kind 
 /** What the model needs to know to read a message in this operation. */
 export const contextOf = (op: Op) => ({
   about: op.scenario.title,
+  widgets: op.widgets.map((w) => ({ id: w.id, title: w.title, kind: w.kind, holds: w.about, unit: w.unit, rows: w.rows.map((r) => r.name) })),
   places: op.places.map((p) => p.name),
   placeInfo: placeInfo(op),
   open: op.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(-25).map((i) => ({
@@ -184,7 +193,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Start an operation. With `custom`, the officer has drawn their own zone
  *  anywhere on the map: the chosen disaster type supplies the kinds of unit,
  *  placed around the new centre, and there is no script to play. */
-export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { name: string; center: LatLng; radius: number; polygon?: LatLng[] }): Promise<string | null> {
+export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom?: { name: string; center: LatLng; radius: number; polygon?: LatLng[] }, mine?: Omit<MyTemplate, 'id'>): Promise<string | null> {
   const base = scenarioById(scenarioId);
   if (!base) return null;
   const drawn = custom?.polygon ? zoneFromPolygon(custom.polygon) : null;
@@ -200,6 +209,17 @@ export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom
         units: base.units.map((u) => ({ ...u, at: [custom.center.lat + (u.at[0] - base.center[0]), custom.center.lng + (u.at[1] - base.center[1])] })),
       }
     : base;
+  if (mine && custom) {
+    // the teams of a made template stand in a ring around the centre until they are sent somewhere
+    const far = Math.min(1500, custom.radius) * 0.4, { lat, lng } = custom.center;
+    Object.assign(scenario, {
+      title: mine.title, brief: mine.brief,
+      units: mine.units.map((u, i) => {
+        const turn = (2 * Math.PI * i) / mine.units.length;
+        return { ...u, at: [lat + (far * Math.cos(turn)) / 110_540, lng + (far * Math.sin(turn)) / (111_320 * Math.cos((lat * Math.PI) / 180))] };
+      }),
+    });
+  }
   if (dbOn()) await ready();
   let code = '';
   do {
@@ -223,6 +243,7 @@ export async function createOp(scenarioId: ScenarioId, simulate: boolean, custom
     places: scenario.places.map((p) => ({ name: p.name, aliases: p.aliases, at: ll(p.at), source: 'scenario' })),
     mapPlaces: 'none',
     quietAfterSec: QUIET_AFTER_SEC,
+    widgets: start(mine && custom ? mine.widgets : DEFAULTS[base.id]),
     board: null,
     planAt: 0,
     sim: simulate && scenario.script.length ? { running: true, done: false, speed: 1, clock: 0, last: now, next: 0 } : null,
@@ -285,6 +306,7 @@ function fromJson(d: Record<string, unknown>): Op {
   op.places ??= op.scenario.places.map((p) => ({ name: p.name, aliases: p.aliases, at: ll(p.at), source: 'scenario' as const }));
   op.mapPlaces ??= 'none';
   op.quietAfterSec ??= QUIET_AFTER_SEC;
+  op.widgets ??= start(DEFAULTS[op.scenario.id] ?? []);
   op.board ??= null;
   op.planAt ??= 0;
   for (const i of op.incidents) {
@@ -344,19 +366,28 @@ async function allOps(): Promise<Op[]> {
   return r.rows.map((x) => fromJson(x.data));
 }
 
+/** Put to rest by the officer. */
+export async function isInactive(code: string): Promise<boolean> {
+  const key = String(code ?? '').toUpperCase();
+  if (!dbOn()) return !!ops.get(key)?.inactive;
+  await ready();
+  return (await pool().query("select data->'inactive' = 'true'::jsonb as off from ops where code = $1", [key])).rows[0]?.off === true;
+}
+
 export async function listOps(): Promise<OpSummary[]> {
   return (await allOps())
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((o) => ({
       code: o.code, name: o.name, scenarioId: o.scenario.id, createdAt: o.createdAt,
       incidents: o.incidents.filter((i) => !i.dupOf).length, reports: o.reports.length, simulated: !!o.sim, zone: o.zone, pinned: !!o.pinned,
+      active: !o.inactive, lastAt: Math.max(o.createdAt, o.messages.at(-1)?.at ?? 0),
     }));
 }
 
 /** Operations whose zone contains this position, nearest first. */
 export async function nearby(pos: LatLng): Promise<OpSummary[]> {
   return (await listOps())
-    .filter((o) => inZone(pos, o.zone))
+    .filter((o) => o.active && inZone(pos, o.zone))
     .sort((a, b) => metres(pos, a.zone.center) - metres(pos, b.zone.center));
 }
 
@@ -515,6 +546,8 @@ function applyChanges(op: Op, who: Speaker, input: SayInput, c: Changes) {
 export function say(op: Op, input: SayInput) {
   if (op.seen.has(input.clientId)) return;
   op.seen.add(input.clientId);
+  const heard = input.english ?? input.text;
+  applyReadings(op.widgets, input.readings ?? readByWords(heard, op.widgets, op.places.map((p) => p.name)), { at: Date.now(), from: input.from, text: heard }, op.unwanted);
   const who: Speaker = { from: input.from, role: input.role, unitId: input.unitId, lang: input.lang, gps: input.gps, simulated: false };
   if (input.changes) return applyChanges(op, who, input, input.changes);
   if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, guessPlace(op, input.english ?? input.text, input.fields), input.corrections ?? []);
@@ -714,6 +747,10 @@ export function factsOf(op: Op) {
     open: snap.incidents.filter((i) => i.status === 'open' && !i.dupOf).slice(0, 40).map(about),
     finished: snap.incidents.filter((i) => i.status === 'resolved' && !i.dupOf).slice(-15).map((i) => ({ id: i.id, title: i.title, place: i.fields.landmark })),
     units: snap.units.map((u) => ({ id: u.id, name: u.name, kind: u.kind, status: u.status === 'idle' ? 'free' : u.status, item: activeDispatch(op, u.id)?.incidentId ?? null })),
+    readings: op.widgets.map((w) => ({
+      widget: w.id, title: w.title, kind: w.kind, holds: w.about, unit: w.unit, limit: w.limit,
+      rows: w.rows.map((r) => ({ name: r.name, value: r.value, unit: r.unit, status: r.status, problem: toneOf(w, r) === 'bad', said_by: r.from, seconds_ago: r.at && Math.round((now - r.at) / 1000) })),
+    })),
     numbers: Object.fromEntries(Object.entries(metrics(snap, now)).map(([k, m]) => [k, { meaning: m.label, value: m.n }])),
     recent_messages: op.messages.slice(-12).map((m) => ({ from: m.from, text: (m.english ?? m.text).slice(0, 200), seconds_ago: Math.round((now - m.at) / 1000) })),
   };
@@ -740,6 +777,7 @@ export function carryOut(op: Op, words: string, c: Command): { done: string[]; f
     const i = find(op.reports.at(-1)!.incidentId)!;
     done.push(`${i.reportIds.length > 1 ? 'Added to' : 'New action'}: ${name(i)}`);
   });
+  for (const r of applyReadings(op.widgets, c.readings, { at: Date.now(), from: 'Command', text: words })) done.push(`Noted: ${r}`);
   for (const s of c.send) {
     const i = find(s.item), u = op.units.find((x) => x.id === s.unitId);
     if (!i || !u) continue;
@@ -768,7 +806,7 @@ const planKey = (op: Op) => [
  *  handed out once, so ten open screens pay for one plan. Simulations are scripted and need none. */
 export function planDue(op: Op) {
   const key = planKey(op), now = Date.now();
-  if (op.sim || !op.incidents.length || op.board?.key === key || now - op.planAt < PLAN_EVERY_MS) return null;
+  if (op.sim || op.inactive || !op.incidents.length || op.board?.key === key || now - op.planAt < PLAN_EVERY_MS) return null;
   op.planAt = now;
   return { key, facts: factsOf(op) };
 }
@@ -779,10 +817,76 @@ export function setBoard(op: Op, board: Board) {
 
 /** Start clean: every request and message goes. The zone, its places, teams and people stay. */
 export function clearAll(op: Op) {
-  Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null });
-  op.places = op.places.filter((p) => p.source !== 'heard'); // only made up for those requests
-  for (const u of op.units) Object.assign(u, { status: 'idle', pos: u.base });
+  const { reports, incidents, dispatches, messages, widgets, places } = op;
+  op.cleared = { at: Date.now(), reports, incidents, dispatches, messages, widgets, places: places.filter((p) => p.source === 'heard') };
+  Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null, widgets: emptied(widgets) });
+  op.places = places.filter((p) => p.source !== 'heard'); // only made up for those requests
+  if (op.sim) op.sim.running = false; // or its story would fill it again at once
   // what has been received stays known, so a phone or radio sending again brings nothing back
+}
+
+/** Bring back what was cleared, before anything that came in since. */
+export function undoClear(op: Op): boolean {
+  const old = op.cleared;
+  if (!old) return false;
+  op.reports = [...old.reports, ...op.reports];
+  op.incidents = [...old.incidents, ...op.incidents];
+  // a team sent somewhere since the clear is there, not at its old task
+  const busy = new Set(op.dispatches.filter((d) => d.status !== 'done').map((d) => d.unitId));
+  op.dispatches = [...old.dispatches.map((d) => (busy.has(d.unitId) ? { ...d, status: 'done' as const } : d)), ...op.dispatches];
+  op.messages = [...old.messages, ...op.messages];
+  op.places = [...op.places, ...old.places.filter((p) => !op.places.some((x) => x.name === p.name))];
+  // a widget filled since keeps its newer values, and one the officer took off stays off
+  const back = old.widgets.filter((w) => !op.unwanted?.includes(w.title)).map((w) => op.widgets.find((x) => x.title === w.title && x.rows.some((r) => r.at)) ?? w);
+  const more = op.widgets.filter((w) => !back.some((x) => x.title === w.title));
+  op.widgets = [...back, ...more].slice(0, MOST_WIDGETS).map((w, i) => ({ ...w, id: `W${i + 1}` }));
+  op.board = null;
+  op.cleared = undefined;
+  return true;
+}
+
+// ---------- widgets the AI adds ----------
+
+const REVIEW_EVERY_MS = 45_000, MOST_WIDGETS = 8;
+
+/** What has been said and asked, when the AI should look whether a widget is missing: only after
+ *  something new, at most once in a while, and handed out once like the plan. */
+export function reviewDue(op: Op) {
+  const now = Date.now(), last = op.reviewAt ?? 0;
+  const latest = Math.max(op.messages.at(-1)?.at ?? 0, op.asked?.at(-1)?.at ?? 0);
+  if (op.sim || op.inactive || latest <= last || now - last < REVIEW_EVERY_MS || op.widgets.length >= MOST_WIDGETS) return null;
+  op.reviewAt = now;
+  return {
+    operation: op.scenario.title,
+    widgets: op.widgets.map((w) => ({ title: w.title, holds: w.counts ? `requests counted by ${w.counts}` : w.about, rows: w.rows.map((r) => r.name) })),
+    removed_by_officer: op.unwanted ?? [],
+    messages: op.messages.slice(-30).map((m) => ({ id: m.id, from: m.from, text: (m.english ?? m.text).slice(0, 240), seconds_ago: Math.round((now - m.at) / 1000) })),
+    requests: op.incidents.filter((i) => !i.dupOf).slice(-30).map((i) => ({ title: i.title, place: i.fields.landmark, needs: i.fields.needs, status: i.status })),
+    officer_asked: (op.asked ?? []).map((a) => a.text),
+  };
+}
+
+/** Adds what the AI suggested, if it holds up: every value must be in the message it names. */
+export function addWidget(op: Op, made: MadeWidget): boolean {
+  if (op.inactive || op.widgets.length >= MOST_WIDGETS) return false;
+  return !!addMade(op.widgets, made, {
+    messages: op.messages.map((m) => ({ id: m.id, at: m.at, from: m.from, text: m.text, english: m.english })),
+    requests: op.incidents, unwanted: op.unwanted ?? [], asked: !!op.asked?.length,
+  });
+}
+
+/** Taken off by the officer. It is remembered, so it does not come back by itself. */
+export function removeWidget(op: Op, id: unknown): boolean {
+  const w = op.widgets.find((x) => x.id === id);
+  if (!w) return false;
+  op.widgets = op.widgets.filter((x) => x !== w);
+  op.unwanted = [...(op.unwanted ?? []).filter((t) => t !== w.title), w.title].slice(-20);
+  return true;
+}
+
+/** Questions show what the officer wants to see. */
+export function noteAsked(op: Op, text: string) {
+  op.asked = [...(op.asked ?? []), { at: Date.now(), text: text.slice(0, 200) }].slice(-8);
 }
 
 // ---------- simulation ----------
@@ -791,10 +895,11 @@ export function setSim(op: Op, patch: { running?: boolean; speed?: number; resta
   const now = Date.now();
   if (patch.restart) {
     // play the scenario again from an empty operation
-    Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null });
+    Object.assign(op, { reports: [], incidents: [], dispatches: [], messages: [], board: null, widgets: emptied(op.widgets) });
     op.members.clear();
     op.seen.clear();
     op.sim = { running: true, done: false, speed: op.sim?.speed ?? 1, clock: 0, last: now, next: 0 };
+    op.cleared = undefined; // it belongs to the story before
     return true;
   }
   if (!op.scenario.script.length) return false;
@@ -915,6 +1020,9 @@ export function snapshot(op: Op, host: string | null, proto: string): Snapshot {
   return {
     code: op.code,
     zone: op.zone,
+    widgets: op.widgets,
+    active: !op.inactive,
+    clearedAt: op.cleared?.at ?? null,
     hasScript: op.scenario.script.length > 0,
     name: op.name,
     scenarioId: op.scenario.id,

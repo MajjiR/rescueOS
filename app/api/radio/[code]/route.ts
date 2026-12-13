@@ -1,6 +1,6 @@
 import { after } from 'next/server';
 import { audioServiceUp, isAudio, listenerOf, listTransmissions, receive, runTransmission, setListener, type Heard } from '@/lib/radio';
-import { hasOp } from '@/lib/store';
+import { hasOp, isInactive } from '@/lib/store';
 import { sarvamOn } from '@/lib/sarvam';
 import type { Lang } from '@/lib/types';
 
@@ -29,6 +29,8 @@ export async function GET(_req: Request, { params }: Ctx) {
  *  "textLang" and "id", and sending the same id again is safe. */
 export async function POST(req: Request, { params }: Ctx) {
   const code = (await params).code.toUpperCase();
+  // 400 tells the listener not to keep the message and send it when the zone is active again
+  if (await isInactive(code)) return Response.json({ error: 'This zone is inactive' }, { status: 400 });
   const type = req.headers.get('content-type') ?? '';
   let buf: Buffer;
   let mime = type.split(';')[0].trim() || 'application/octet-stream';

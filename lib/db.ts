@@ -49,6 +49,11 @@ const SCHEMA = `
       at bigint not null,
       data jsonb not null
     );
+    create table if not exists templates (
+      id text primary key,
+      created_at bigint not null,
+      data jsonb not null
+    );
   `;
 
 /** Create the tables once per server (and again whenever the schema text changes). */
