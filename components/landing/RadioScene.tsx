@@ -5,14 +5,15 @@
 // 3) an officer at a desk reads it and taps Approve. Illustrative, loops.
 import { useEffect, useRef, useState } from 'react';
 import VoiceMark from '@/components/VoiceMark';
-import { CAST, Organiser, type Kind } from './Characters';
+import { Organiser } from './Characters';
+import { Peep, Walkie } from './Peeps';
 
-type Call = { kind: Kind; name: string; role: string; skin: string; shirt: string; hat: string; lang: string; said: string; title: string; tags: string[]; act: string; callee: string; ask: string; reply: string; done: string };
+type Call = { peep: 'peep-4' | 'peep-6' | 'peep-9'; name: string; role: string; skin: string; shirt: string; hat: string; lang: string; said: string; title: string; tags: string[]; act: string; callee: string; ask: string; reply: string; done: string };
 
 const CALLS: Call[] = [
-  { kind: 'staff', name: 'Aman', role: 'Event staff', skin: '#c68a5e', shirt: '#ef6820', hat: '#2b1d14', lang: 'Hindi', said: 'हॉल B में कोई बेहोश हो गया है, जल्दी मदद चाहिए!', title: 'Hall B · participant fainted', tags: ['P1', 'Medical', 'Ambulance'], act: 'Call Apollo Clinic for an ambulance', callee: 'Apollo Clinic', ask: 'Hi, this is VoiceOS for the Scaler hackathon. We need an ambulance at Hall B, one person fainted.', reply: 'Ambulance on the way, about 8 minutes.', done: 'Ambulance confirmed · ETA 8 min' },
-  { kind: 'police', name: 'Imran', role: 'Police patrol', skin: '#a8714c', shirt: '#7c3aed', hat: '#f5b400', lang: 'Telugu', said: 'సింగ్ నగర్‌లో ఆరుగురు చిక్కుకున్నారు, ఓవర్!', title: 'Singh Nagar · 6 people trapped', tags: ['P1', 'Flood', 'Needs boat'], act: 'Call Boat Crew 4 to Singh Nagar', callee: 'Boat Crew 4', ask: 'Boat Crew 4, six people are trapped on a roof in Singh Nagar. Can you go now?', reply: 'Yes, leaving now. 15 minutes.', done: 'Boat dispatched · ETA 15 min' },
-  { kind: 'doctor', name: 'Dr. Priya', role: 'Medic', skin: '#8d5a3b', shirt: '#1d4ed8', hat: '#ffffff', lang: 'English', said: 'Two patients here are critical, I need a hospital bed and two stretchers.', title: 'Camp B · 2 critical patients', tags: ['P1', 'Medical', '2 beds'], act: 'Call City Hospital for beds', callee: 'City Hospital', ask: 'Hi, this is VoiceOS. Two critical patients at Camp B need beds and stretchers. Can you take them?', reply: 'Yes, two ICU beds held. Stretchers leaving now.', done: '2 ICU beds held · stretchers sent' },
+  { peep: 'peep-4', name: 'Aman', role: 'Event staff', skin: '#c68a5e', shirt: '#ef6820', hat: '#2b1d14', lang: 'Hindi', said: 'हॉल B में कोई बेहोश हो गया है, जल्दी मदद चाहिए!', title: 'Hall B · participant fainted', tags: ['P1', 'Medical', 'Ambulance'], act: 'Call Apollo Clinic for an ambulance', callee: 'Apollo Clinic', ask: 'Hi, this is VoiceOS for the Scaler hackathon. We need an ambulance at Hall B, one person fainted.', reply: 'Ambulance on the way, about 8 minutes.', done: 'Ambulance confirmed · ETA 8 min' },
+  { peep: 'peep-6', name: 'Imran', role: 'Police patrol', skin: '#a8714c', shirt: '#7c3aed', hat: '#f5b400', lang: 'Telugu', said: 'సింగ్ నగర్‌లో ఆరుగురు చిక్కుకున్నారు, ఓవర్!', title: 'Singh Nagar · 6 people trapped', tags: ['P1', 'Flood', 'Needs boat'], act: 'Call Boat Crew 4 to Singh Nagar', callee: 'Boat Crew 4', ask: 'Boat Crew 4, six people are trapped on a roof in Singh Nagar. Can you go now?', reply: 'Yes, leaving now. 15 minutes.', done: 'Boat dispatched · ETA 15 min' },
+  { peep: 'peep-9', name: 'Dr. Priya', role: 'Medic', skin: '#8d5a3b', shirt: '#1d4ed8', hat: '#ffffff', lang: 'English', said: 'Two patients here are critical, I need a hospital bed and two stretchers.', title: 'Camp B · 2 critical patients', tags: ['P1', 'Medical', '2 beds'], act: 'Call City Hospital for beds', callee: 'City Hospital', ask: 'Hi, this is VoiceOS. Two critical patients at Camp B need beds and stretchers. Can you take them?', reply: 'Yes, two ICU beds held. Stretchers leaving now.', done: '2 ICU beds held · stretchers sent' },
 ];
 
 const AGENTS: [string, string][] = [['Claude', 'claude'], ['Gemini', 'googlegemini'], ['Grok', 'x'], ['Cursor', 'cursor'], ['Mistral', 'mistralai'], ['Llama', 'meta']];
@@ -107,8 +108,8 @@ export default function RadioScene() {
               {i === n && step === 0 && (
                 <div className="rs2-bubble"><small>{p.lang}</small>{p.said}</div>
               )}
-              {(() => { const C = CAST[p.kind]; return <div className={`pp-wrap ${i === n && step === 0 ? 'pp-on' : ''}`} style={{ animationDelay: `${i * -0.8}s` }}><C /></div>; })()}
-              <span className={`rs2-radio ${i === n && step === 0 ? 'rs2-radio-on' : ''}`} aria-hidden="true"><i /></span>
+              <div className={`pp-wrap ${i === n && step === 0 ? 'pp-on' : ''}`} style={{ animationDelay: `${i * -0.8}s` }}><Peep file={p.peep} /></div>
+              <span className="rs2-radio"><Walkie on={i === n && step === 0} /></span>
               <span className="rs2-name"><b>{p.name}</b>{p.role}</span>
             </div>
           ))}
