@@ -16,11 +16,26 @@ export const dynamic = 'force-dynamic'; // so a demo video dropped into /public 
 
 export const metadata: Metadata = {
   title: 'VoiceOS · voice in, operations out',
-  description: 'One voice platform, a dashboard for every kind of operation: rescue, police, fire, events, industry and mining.',
+  description: 'Walkie-talkie and radio in, structured operations out, for rescue, police, fire, events, warehouses, hospitals, mines, ports, farms and more.',
 };
 
+const INDUSTRIES: [string, string][] = [
+  ['Rescue and disaster', 'Floods, collapses and trapped people. Ambulances, boats and shelters are called from the field.'],
+  ['Police', 'Patrol calls, incident logs and backup requests, with a person approving each dispatch.'],
+  ['Fire', 'Fire calls, hazards and water-tanker requests from crews on the ground.'],
+  ['Hospitals', 'Bed, ICU and stretcher requests from wards and camps, placed by the agent and confirmed back.'],
+  ['Events', 'Volunteers, medical help and lost-person calls across halls, gates and venues.'],
+  ['Warehouses', 'Forklift and aisle calls: a fall, a spill, a worker hurt. Routed to the right team at once.'],
+  ['Mines', 'Shift check-ins, gas and roof alerts, and evacuation calls from underground radios.'],
+  ['Factories', 'Machine breakdowns, safety stops and maintenance calls from the shop floor.'],
+  ['Ports and logistics', 'Berth, crane and truck coordination with radio calls turned into tasks.'],
+  ['Farms and agriculture', 'Equipment faults, livestock and crew calls from fields with poor signal.'],
+  ['Construction', 'Site accidents, material shortages and crane calls from radio channels.'],
+  ['Security', 'Guard patrols and incident reports from radios, checked and approved by a supervisor.'],
+];
+
 const STEPS = [
-  ['Capture', 'Radio, phone or app. Speech comes in from wherever people already talk.'],
+  ['Capture', 'Walkie-talkie, radio, phone or app. Speech comes in from wherever people already talk.'],
   ['Clean and transcribe', 'Noisy audio is cleaned and written down in the speaker\'s own language.'],
   ['Understand', 'Place, people, needs and urgency are pulled out into a structured record.'],
   ['A person decides', 'An officer reviews and approves. Nothing is acted on without a yes.'],
@@ -94,8 +109,8 @@ export default function Landing() {
           <p className="lp-eyebrow">The voice operating system</p>
           <h1 className="lp-h1"><span>Voice in.</span> <em>Operations out.</em></h1>
           <p className="lp-sub">
-            VoiceOS turns spoken reports into structured work a person can approve. One platform, with a dashboard
-            for every kind of operation.
+            Someone on the ground speaks into a walkie-talkie or radio. VoiceOS turns it into structured work a person
+            can approve. One platform, with a dashboard for every kind of operation.
           </p>
           <div className="lp-cta">
             <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
@@ -126,6 +141,20 @@ export default function Landing() {
                 <h3>{a.name}<em>{a.status === 'live' ? 'Live' : 'Prototype'}</em></h3>
                 <p>{a.blurb}</p>
               </a>
+            ))}
+          </div>
+        </section>
+
+        <section className="lp-sec" id="industries" data-rv>
+          <p className="lp-kicker">Any team that talks on a radio</p>
+          <h2>Built for every industry</h2>
+          <div className="lp-ind">
+            {INDUSTRIES.map(([t, d]) => (
+              <div key={t} className="lp-ind-card" data-rv>
+                <span className="lp-ind-i" aria-hidden="true">{t[0]}</span>
+                <h3>{t}</h3>
+                <p>{d}</p>
+              </div>
             ))}
           </div>
         </section>
@@ -166,7 +195,7 @@ export default function Landing() {
               </p>
               <ol className="lp-build-steps">
                 <li><b>Define it</b><span>Name your OS, its units and what a report looks like.</span></li>
-                <li><b>Feed it voice</b><span>Radios, calls, WhatsApp voice notes or your own app via the SDK.</span></li>
+                <li><b>Feed it voice</b><span>Walkie-talkies, radios, calls, WhatsApp voice notes or your own app via the SDK.</span></li>
                 <li><b>Connect agents</b><span>Claude, ChatGPT, Gemini or Grok read it over MCP. People approve.</span></li>
               </ol>
               <a className="lp-pill dark lg" href="/login">Start building</a>

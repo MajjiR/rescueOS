@@ -57,7 +57,7 @@ async function speak(text: string, voice: string, lang: string) {
   }
 }
 
-const STEPS = ['Someone speaks', 'VoiceOS understands', 'Organiser approves', 'Agent calls and confirms'];
+const STEPS = ['Someone speaks on the radio', 'VoiceOS understands', 'Organiser approves', 'Agent calls and confirms'];
 
 export default function RadioScene() {
   const [n, setN] = useState(0);
@@ -95,9 +95,6 @@ export default function RadioScene() {
       <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
         <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
       </button>
-      <button type="button" className="rs2-voice" aria-pressed={voice} onClick={() => setVoice((v) => !v)}>
-        <span aria-hidden="true">{voice ? '🔊' : '🔈'}</span> {voice ? 'Voice on' : 'Hear it'}
-      </button>
       <ol className="rs2-steps">
         {STEPS.map((s, i) => <li key={s} className={i === Math.min(step, 3) ? 'on' : i < step ? 'done' : ''}><b>{i + 1}</b>{s}</li>)}
       </ol>
@@ -111,6 +108,7 @@ export default function RadioScene() {
                 <div className="rs2-bubble"><small>{p.lang}</small>{p.said}</div>
               )}
               {(() => { const C = CAST[p.kind]; return <div className={`pp-wrap ${i === n && step === 0 ? 'pp-on' : ''}`} style={{ animationDelay: `${i * -0.8}s` }}><C /></div>; })()}
+              <span className={`rs2-radio ${i === n && step === 0 ? 'rs2-radio-on' : ''}`} aria-hidden="true"><i /></span>
               <span className="rs2-name"><b>{p.name}</b>{p.role}</span>
             </div>
           ))}

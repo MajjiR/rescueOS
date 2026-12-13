@@ -177,3 +177,10 @@
 
 @media (max-width: 900px) { .ld { grid-template-columns: 1fr; padding: 16px; } .ld-arrow { height: 36px; transform: rotate(90deg); } .rb { height: 220px; } }
 @media (prefers-reduced-motion: reduce) { .lp-h1 span, .lp-h1 em, .lp-hero > *, .rb { animation: none !important; } .rb-pill i, .ld-mic i { animation: none !important; } }
+
+/* industries */
+.lp-ind { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 28px; }
+.lp-ind-card { background: #fff; border: 1px solid #ececea; border-radius: 18px; padding: 20px; }
+.lp-ind-card h3 { margin: 12px 0 6px; font-size: 16px; font-weight: 600; }
+.lp-ind-card p { margin: 0; font-size: 14px; color: #5b5b63; line-height: 1.5; }
+.lp-ind-i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: #1b1b1f; color: #fff; font-weight: 700; font-size: 15px; }
