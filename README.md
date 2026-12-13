@@ -39,6 +39,12 @@ Built for the Scaler × Wispr Flow hackathon.
 | Volunteer app | `/m` (role: Volunteer) | Volunteers: report and follow the live feed |
 | Resident help page | `/m?role=victim` | People in danger: one tap or one sentence |
 
+## Radio listener (in progress)
+
+[edge/](edge/README.md) records walkie-talkie transmissions with an RTL-SDR
+dongle and cleans them for speech-to-text. It is not connected to the command
+centre yet.
+
 ## Simulations
 
 Five scripted scenarios run with no team and no microphone: cyclone, flash flood, earthquake, building fire, pandemic. The voices are scripted and labelled as a simulation; the extraction, duplicate grouping, priority and dispatch are the same code real phones use. Use 2× or 4× to speed one up.
