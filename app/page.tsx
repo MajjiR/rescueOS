@@ -105,6 +105,14 @@ function DemoVideo() {
   );
 }
 
+/** The short version of docs/HARDWARE.md. */
+const HARDWARE = [
+  ['Connect', 'Screw the antenna cable onto the dongle. Plug the dongle straight into a laptop, not into a USB hub.'],
+  ['Driver', 'Windows: run Zadig once, choose “Bulk-In, Interface 0” and install WinUSB. Raspberry Pi: install librtlsdr0.'],
+  ['Antenna', 'For walkie-talkies near 446 to 470 MHz, pull both short rods out fully, about 14 cm each. Stand them upright, high up, near a window.'],
+  ['Frequency', 'Start the listener, pick the preset for your handsets and press talk. Click the bright line to add the channel.'],
+];
+
 export default function Landing() {
   return (
     <div className="lp">
@@ -141,6 +149,15 @@ export default function Landing() {
         </section>
 
         <Dongle3D />
+
+        <section className="lp-sec hw" id="setup" data-rv>
+          <p className="lp-kicker">Set it up yourself</p>
+          <h2>From the box to the first word</h2>
+          <ol>
+            {HARDWARE.map(([t, d]) => <li key={t}><b>{t}</b><p>{d}</p></li>)}
+          </ol>
+          <p className="hw-more">Made for the RTL-SDR Blog V3 dongle. <a href="https://github.com/MajjiR/voicelink-os/blob/main/docs/HARDWARE.md" target="_blank" rel="noreferrer">Read the full hardware guide</a></p>
+        </section>
 
         <section className="lp-sec" id="how" data-rv>
           <p className="lp-kicker">From the field to a decision</p>

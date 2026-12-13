@@ -150,6 +150,7 @@ GitHub Actions runs these on every pull request, with the radio tests and a star
 ## Documentation
 
 - **[Installation guide](docs/INSTALL.md)**: command centre, AI keys, dongle, phones, server
+- **[Hardware guide](docs/HARDWARE.md)**: RTL-SDR Blog V3 dongle, driver, antenna and frequencies
 - **[API guide](docs/API.md)** and **[OpenAPI file](docs/openapi.yaml)**: every route
 - **[How it is built](docs/ARCHITECTURE.md)**: the path of a message and the rules
 - **[Radio listener](edge/README.md)**: settings, Python library, problems and fixes
