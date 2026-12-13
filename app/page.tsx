@@ -116,12 +116,15 @@ export default function Landing() {
             <div className="mh-copy">
               <p className="lp-eyebrow">The VoiceLink OS radio module</p>
               <h1 className="lp-h1"><span>Plug in one dongle.</span> <em>Hear every radio.</em></h1>
+              <a className="mh-judge" href="/demo">
+                <span className="mh-play"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></span>
+                <span><small>Hackathon judges, start here</small><b>Click to see the demo</b><small>2 minutes. No login.</small></span>
+              </a>
               <p className="lp-sub">
                 A small radio module with its own antenna. It listens to the walkie-talkies your teams already use, up to
                 100 radios across 16 channels at once, and turns the talk into one live dashboard for the whole operation.
               </p>
               <div className="lp-cta mh-cta">
-                <a className="lp-pill dark lg" href="/demo">See the free demo</a>
                 <a className="lp-pill lg" href={CONTACT} target="_blank" rel="noreferrer">Contact our team</a>
               </div>
               <ul className="mh-facts">
