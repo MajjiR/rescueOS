@@ -185,3 +185,27 @@
   .rs2-callee { width: 250px; }
   .rs2-call { width: 240px; right: 5px; bottom: 140px; }
 }
+
+/* ---------- phones: the three speakers share one row, and nothing changes height as the story plays ---------- */
+@media (max-width: 640px) {
+  .rs2-stage { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 14px 20px; border-radius: 24px; overflow: hidden; }
+  .rs2-voice { position: static; justify-self: end; margin: 0; }
+  .rs2-stage > .rs2-steps { margin: 0; gap: 8px; }
+  .rs2-steps li { font-size: 12.5px; padding-right: 10px; }
+  .rs2-steps li.on { transform: none; }
+  .rs2-crew { position: relative; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; padding-top: 92px; align-items: start; }
+  .rs2-who { position: static; }
+  .rs2-who.on { transform: none; }
+  .rs2-bubble { inset: 0 0 auto; width: auto; transform: none; border-radius: 16px; font-size: 14px; animation-name: rs2-pop2; }
+  .rs2-avatar { width: 84px; height: 84px; }
+  .rs2-kit { right: -8px; top: 34px; width: 24px; height: 60px; }
+  .rs2-kit .walkie { width: 24px; height: 60px; }
+  .rs2-name { font-size: 11.5px; margin-top: 10px; }
+  .rs2-name b { font-size: 14px; }
+  .rs2-path { height: 24px; }
+  .rs2-desk, .rs2-callee { width: 100%; }
+  .rs2-card { width: 100%; max-width: 300px; margin-bottom: 16px; }
+  .rs2-avatar-desk { margin-bottom: 0; }
+  .rs2-callee { min-height: 236px; align-content: center; }
+  .rs2-call { position: absolute; inset: 0 auto auto 50%; width: 100%; max-width: 300px; margin: 0 0 0 max(-150px, -50%); }
+}

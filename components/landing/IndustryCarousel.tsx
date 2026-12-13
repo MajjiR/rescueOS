@@ -6,7 +6,14 @@ import { IndustryIcon } from './IndustryIcon';
 export default function IndustryCarousel({ items }: { items: [string, string, string][] }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
-  const perView = 3;
+  const [perView, setPerView] = useState(3);
+  useEffect(() => {
+    const phone = window.matchMedia('(max-width: 800px)');
+    const fit = () => { setPerView(phone.matches ? 1 : 3); setI(0); };
+    fit();
+    phone.addEventListener('change', fit);
+    return () => phone.removeEventListener('change', fit);
+  }, []);
   const pages = Math.max(1, items.length - perView + 1);
 
   useEffect(() => {
