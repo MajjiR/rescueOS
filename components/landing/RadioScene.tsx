@@ -68,16 +68,17 @@ export default function RadioScene() {
   voiceRef.current = voice;
 
   // speak each stage as it starts: the caller, then the agent's call and the reply
+  // speak each stage as it starts: the caller, then the agent's call and the reply
   useEffect(() => {
     if (!voiceRef.current) return;
-    window.speechSynthesis?.cancel();
-    if (step === 0) speak(c.said, c.lang);
-    if (step === 3) speak(c.ask, 'English');
-    if (step === 4) speak(c.reply, 'English');
+    stop();
+    if (step === 0) speak(c.said, CALLER_VOICE[c.name] ?? AGENT_VOICE, c.lang);
+    if (step === 3) speak(c.ask, AGENT_VOICE, 'English');
+    if (step === 4) speak(c.reply, AGENT_VOICE, 'English');
   }, [step, n, c]);
 
   useEffect(() => {
-    if (!voice) window.speechSynthesis?.cancel();
+    if (!voice) stop();
   }, [voice]);
 
   useEffect(() => {
