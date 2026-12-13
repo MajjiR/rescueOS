@@ -381,3 +381,8 @@ video.lp-video { aspect-ratio: 9 / 16; width: auto; max-width: 100%; height: min
 .lp-videos video.lp-video { margin: 0; }
 .lp-vfig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .lp-vfig figcaption { font-size: 14px; font-weight: 600; color: var(--muted, #6b7280); }
+/* three videos in one row; scroll sideways on small screens */
+.lp-videos { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; justify-content: flex-start; }
+.lp-vfig { flex: 1 0 min(300px, 78vw); scroll-snap-align: center; }
+.lp-videos video.lp-video { width: 100%; height: auto; max-height: 72vh; }
+@media (min-width: 980px) { .lp-videos { justify-content: center; overflow-x: visible; } }
