@@ -61,22 +61,24 @@ same `handle()`, so typed sentences follow the rest of this path unchanged.
 ### 2. Text to fields
 
 `handle()` calls `understandText(text)` in `lib/client.ts`, which posts
-`{ text }` to `POST /api/voice/understand`. The route calls `understand()` in
-`lib/sarvam.ts`.
+`{ text }` to `POST /api/voice/understand`. The route has Sarvam translate it when
+it is not in Latin letters, then calls `understand()` in `lib/mind.ts`.
 
 - `understand()` always runs the keyword rules first: `extract(text)` and
-  `isReport(text)` from `lib/extract.ts`.
-- **With a key** it then calls Sarvam's `/v1/chat/completions` with model
-  `sarvam-105b`, a system prompt that asks for one JSON object, `temperature`
-  0.1 and `max_tokens` 400. The answer is checked field by field: needs outside
-  the list in `lib/types.ts` are dropped, numbers must be finite and below
-  100,000, a place that matches a known scenario place takes that exact
-  spelling, and the urgency is raised to the rules' urgency if the model gave a
-  lower one. If a critical count is present the urgency is set to `critical`.
-  The result has `source: 'sarvam'`.
-- **Without a key**, or if the Sarvam call throws, times out (12 seconds) or
-  returns something that cannot be parsed, the rules' result is returned with
-  `source: 'rules'`.
+  `intentOf(text)` from `lib/extract.ts`.
+- **With an OpenAI key** it asks `gpt-6.2-sol` for an answer in a fixed JSON
+  shape (`lib/openai.ts`). The model gets the words, the translation, the places,
+  the open items, the teams and the last messages. It answers with how well the
+  message was heard, its tag, and what it changes: new requests, progress,
+  finished items and teams on the move. The result has `source: 'openai'`.
+- The answer is a proposal. `applyChanges()` in `lib/store.ts` checks each change
+  against the operation as it is now. An item closes only when the place was
+  really said or the same channel was involved; otherwise the officer is asked.
+- A radio message with several doubtful words is not acted on. It waits in the
+  stage `unclear`, with the doubtful words marked, what they may have been and
+  what to ask back, until the officer confirms it or it is said again clearly.
+- **Without a key**, or if the call fails or times out, the rules' result is
+  returned with `source: 'rules'`.
 - If the phone cannot reach the server at all (or gets no answer in 14 seconds),
   `understandText()` runs `extract()` and `isReport()` on the phone itself.
 
@@ -453,14 +455,16 @@ is no key or the Sarvam call fails.
 - English line for the officer: none; the original text is shown alone.
 - Both pages state which mode is active.
 
-### A Sarvam call fails
+### A Sarvam or OpenAI call fails
 
-Sarvam calls time out after 15 seconds by default, 25 seconds for speech to text
-and 12 seconds for understanding (`call()` in `lib/sarvam.ts`).
+Sarvam calls time out after 15 seconds by default and 25 seconds for speech to text
+(`call()` in `lib/sarvam.ts`). OpenAI gets 20 seconds for a message and up to 60 for
+the report (`lib/mind.ts`).
 
 | Call | What happens |
 | --- | --- |
-| Understanding (`sarvam-105b`) | `understand()` catches the error and returns the keyword rules' result for that sentence. |
+| Understanding (`gpt-6.2-sol`) | `understand()` catches the error and returns the keyword rules' result for that sentence. |
+| Commands, plan, report (`gpt-6.3-astra`) | Questions are answered by keyword and nothing is changed; the briefing is counted; the report uses plain sentences. |
 | Text to speech (`bulbul:v3`) | The route answers 502; `speak()` falls back to the built-in voice for that sentence. |
 | Speech to text (`saaras:v4`) | The route answers 502; `recordForSarvam()` reports `speech service unavailable` and delivers empty text. That utterance is lost; the speaker has to repeat it or type it. It is **not** retried through the built-in recognition. |
 | Translation (`mayura:v1`) | A warning is logged and the message keeps no English line. Each message is tried once. |
@@ -550,7 +554,7 @@ show that the operation is no longer running.
   speech to text it does not: `lib/speech.ts` (`recordForSarvam`, the `catch`
   after the `/api/voice/stt` request) returns empty text and an error instead of
   trying the built-in recognition.
-- `README.md` lists "Understanding a report" as Sarvam `sarvam-105b` when a key
+- `README.md` lists "Understanding a message" as OpenAI `gpt-6.2-sol` when a key
   is set. Live mode and the simulation use the keyword rules regardless
   (`heard()` in `app/m/page.tsx`, `play()` in `lib/store.ts`), and corrections
   and yes/no always use the rules.

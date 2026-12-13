@@ -99,11 +99,11 @@ as the fallback.
 | Speech to text | Sarvam AI `saaras:v4` | The browser's built-in speech recognition |
 | Spoken read-back and dispatches (text to speech) | Sarvam AI `bulbul:v3` | The browser's built-in voices |
 | Translation to English for the officer | Sarvam AI `mayura:v1` | None; the original text is shown |
-| Understanding a report | Sarvam AI `sarvam-105b` | Keyword rules for Telugu, Hindi and English, in the product's own code |
+| Understanding messages, commands, next steps and the report | OpenAI `gpt-6.2-sol` and `gpt-6.3-astra` | Keyword rules for Telugu, Hindi and English, in the product's own code |
 | Map | OpenStreetMap tiles, no key | Pins still show on a plain background |
 
-- The app starts and works with no keys at all. One optional key switches on
-  Sarvam AI. The key stays on the server.
+- The app starts and works with no keys at all. Two optional keys switch on
+  Sarvam AI and OpenAI. They stay on the server.
 - Hands-free live mode uses the browser's built-in recognition even when a key
   is set.
 - Other building blocks: Next.js, React and Leaflet, all open source. The whole

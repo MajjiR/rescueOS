@@ -19,7 +19,7 @@ Built for the Scaler × Wispr Flow hackathon.
 
 - **One command, no keys:** `docker compose up --build`, then open http://localhost:3000. No `.env` file is needed.
 - **No API key? You will see a notice** saying the app is in fallback mode. Everything still works: press **Play simulation** on any scenario to watch a full rescue operation, and the phone page uses your browser's own microphone.
-- **With a key** (`SARVAM_API_KEY` in `.env`), speech, voice, translation and understanding run on Sarvam AI. See *What it depends on*.
+- **With keys** in `.env`, speech and translation run on Sarvam AI (`SARVAM_API_KEY`), and understanding, commands, the dashboard plan and the report run on OpenAI (`OPENAI_API_KEY`). See *What it depends on*.
 - **Phone page:** http://localhost:3000/m. Join with the 4-letter code shown on an operation. Every phone screen also has a text box, so no microphone is needed to try it.
 - **Pitch deck:** [docs/RescueOS_pitch_deck.pdf](docs/RescueOS_pitch_deck.pdf)
 
@@ -30,7 +30,7 @@ Each zone drawn in the command centre is one session with its own code. Radios a
 - **Requests and warnings** open an action, at the place that was named: "I need a medical team at Gate A".
 - **Progress** is added to it: "the medical team is on the way to Gate A".
 - **Closing** works by voice: "Gate A is resolved". "Not resolved yet" keeps it open. If several things are open at Gate A, the officer is asked which one was meant. Anything can be reopened.
-- **Places** come from OpenStreetMap when the zone has them. Other names are added as people say them, marked *approximate* until an officer sets the position; an approximate position is never given to a team as coordinates.
+- **Places** are read from the map (OpenStreetMap) as soon as a zone is drawn or moved, with their names in other languages, and given to the AI. When somebody names one, the map goes there and rings it. Other names are added as people say them, marked *approximate* until an officer sets the position; an approximate position is never given to a team as coordinates.
 
 The listener hears every radio in range on the channels it is set to. It cannot tell whether a speaker is inside the zone.
 
@@ -168,20 +168,22 @@ real phones.
 
 ## What it depends on
 
-The app starts and works with no keys. With a Sarvam AI key it gets better
-speech, voice and understanding; without one it falls back and says so on screen.
+The app starts and works with no keys. Sarvam AI handles languages: speech, voice
+and translation. OpenAI decides what the words mean and what to do about them.
+Either key can be left out, and that part falls back.
 
-| Part | With `SARVAM_API_KEY` | Without a key (fallback) |
+| Part | With its key | Without the key (fallback) |
 | --- | --- | --- |
 | Speech to text | Sarvam `saaras:v4`: the phone records, the server transcribes | The phone browser's built-in recognition |
 | Spoken read-back and dispatches | Sarvam `bulbul:v3` voice in Telugu, Hindi or English | The phone's built-in voices (English if it has no Telugu or Hindi voice) |
-| Understanding a report | Sarvam `sarvam-105b`, checked field by field, never ranked lower than the rules would | Keyword rules for three languages |
+| Understanding a message | OpenAI `gpt-6.2-sol`: what it changes, its tag (emergency, task, warning, radio check…), and which words were probably misheard | Keyword rules for three languages |
+| Officer's questions and commands, next steps, report | OpenAI `gpt-6.3-astra` | Keyword answers, counted briefing, plain report |
 | English line for the officer | Sarvam `mayura:v1` translates Telugu and Hindi reports | Original text only |
 | Live hands-free mode | Built-in recognition (needs a continuous stream) | Built-in recognition |
 | Map | OpenStreetMap tiles, no key | Same |
 
-To switch Sarvam on, copy `.env.example` to `.env` and add the key. The key
-stays on the server; phones never see it. If understanding or the spoken
+To switch them on, copy `.env.example` to `.env` and add the keys. They
+stay on the server; phones never see it. If understanding or the spoken
 reply fails or times out, that one request uses the fallback. If
 speech-to-text fails, the phone says so and the person speaks again or types.
 Corrections ("no, eight people"), yes/no answers and the scripted simulation
@@ -198,7 +200,9 @@ One Next.js app holds the backend, the command centre and the phone page.
 | `lib/scenarios.ts` | The five scenarios: places, units, scripts. |
 | `lib/phrases.ts` | Everything the app says, in three languages. |
 | `lib/speech.ts` | Speech in and out on the phone: Sarvam path and built-in path. |
-| `lib/sarvam.ts`, `app/api/voice` | Server side of Sarvam AI: speech-to-text, text-to-speech, translation, understanding. |
+| `lib/sarvam.ts`, `app/api/voice` | Server side of Sarvam AI: speech-to-text, text-to-speech, translation. |
+| `lib/mind.ts`, `lib/openai.ts` | What the AI is asked and how its answers are checked: messages, commands, the dashboard plan, the report. |
+| `lib/tags.ts` | Message tags, and the radio words of aviation, oil rigs, industry, mines, disaster relief, fire, police, events and medicine. |
 | `lib/db.ts` | Postgres, when `DATABASE_HOST` or `DATABASE_URL` is set. |
 | `lib/store.ts` | State, in Postgres or in memory: operations, reports, incidents, units, channel, simulation. |
 | `app/api/ops`, `app/api/near` | `GET/POST /api/ops`, `GET/POST /api/ops/[code]`, `POST /api/near` (rescues covering a position). |
