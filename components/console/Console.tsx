@@ -74,7 +74,7 @@ export default function Console({ email, apiKey, origin }: { email: string; apiK
         </nav>
         <p className="cs-nav-h">Apps</p>
         <nav>
-          {APPS.map((a) => <a key={a.slug} href={a.href} style={{ ['--ac' as string]: a.accent }}><span className="cs-ni"><Icon name={a.slug} size={15} /></span>{a.name}{a.status === 'live' && <em>Live</em>}</a>)}
+          {APPS.map((a) => <a key={a.slug} href={a.href} style={{ ['--ac' as string]: a.accent }}><span className="cs-ni"><Icon name={a.slug} size={15} /></span>{a.name}{a.status === 'live' ? <em>Live</em> : <em className="soon">Coming soon</em>}</a>)}
         </nav>
         <p className="cs-nav-h">Your agents</p>
         <nav>
@@ -127,7 +127,7 @@ export default function Console({ email, apiKey, origin }: { email: string; apiK
               <a key={a.slug} href={a.href} className="cs-app" style={{ ['--ac' as string]: a.accent }}>
                 <span className="cs-tile"><Icon name={a.slug} size={22} /></span>
                 <div><h3>{a.name}</h3><p>{a.tagline}</p></div>
-                <em className={a.status}>{a.status === 'live' ? 'Live' : 'Prototype'}</em>
+                <em className={a.status}>{a.status === 'live' ? 'Live' : 'Coming soon'}</em>
               </a>
             ))}
           </div>
