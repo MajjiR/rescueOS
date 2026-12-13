@@ -379,3 +379,5 @@ video.lp-video { aspect-ratio: 9 / 16; width: auto; max-width: 100%; height: min
 }
 .lp-videos { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; }
 .lp-videos video.lp-video { margin: 0; }
+.lp-vfig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.lp-vfig figcaption { font-size: 14px; font-weight: 600; color: var(--muted, #6b7280); }
