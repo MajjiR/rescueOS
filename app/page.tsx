@@ -95,7 +95,13 @@ function DemoVideo() {
   const embed = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL?.trim();
   const hasFile = existsSync(path.join(process.cwd(), 'public', 'demo.mp4'));
   if (embed) return <iframe className="lp-video" src={embed} title="VoiceLink OS demo" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen />;
-  if (hasFile) return <video className="lp-video" src="/demo.mp4" poster="/demo-poster.jpg" controls playsInline preload="metadata" />;
+  const hasPitch = existsSync(path.join(process.cwd(), 'public', 'pitch.mp4'));
+  if (hasFile || hasPitch) return (
+    <div className="lp-videos">
+      {hasPitch && <video className="lp-video" src="/pitch.mp4" poster="/pitch-poster.jpg" controls playsInline preload="metadata" aria-label="VoiceLink OS pitch" />}
+      {hasFile && <video className="lp-video" src="/demo.mp4" poster="/demo-poster.jpg" controls playsInline preload="metadata" aria-label="VoiceLink OS demo" />}
+    </div>
+  );
   return (
     <a className="lp-video lp-video-empty" href="/demo">
       <span className="lp-play"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></span>

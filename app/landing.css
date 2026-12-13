@@ -377,3 +377,5 @@ video.lp-video { aspect-ratio: 9 / 16; width: auto; max-width: 100%; height: min
   .lx-foot-brand { grid-column: 1 / -1; }
   .lx-foot a { padding: 7px 0; }
 }
+.lp-videos { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; }
+.lp-videos video.lp-video { margin: 0; }
