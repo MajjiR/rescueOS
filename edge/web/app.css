@@ -60,7 +60,7 @@ button.link { border: 0; background: none; padding: 0 2px; color: var(--accent);
 .facts span { color: var(--mute); font-size: 12.5px; }
 
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
-@media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); gap: 0; } main, header { padding-inline: 14px; } }
+@media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); gap: 0; } .columns section:last-child { order: -1; } main, header { padding-inline: 14px; } }
 
 #channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
 .channel { border: 1px solid var(--line2); border-radius: 10px; padding: 9px 11px; min-width: 0; }

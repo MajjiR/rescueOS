@@ -50,6 +50,7 @@ async function load() {
   showFeed();
   if (match && state.heard.length < s.channels.length)
     notice(`Listening to ${state.heard.length} of the ${s.channels.length} channels. The rest are too far away in frequency for one dongle. ${match.note}`);
+  else if ($('notice').textContent.startsWith('Listening to')) notice('');
 }
 
 function showStatus(s) {
