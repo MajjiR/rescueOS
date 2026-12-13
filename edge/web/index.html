@@ -11,6 +11,10 @@
 <header>
   <h1>RescueOS <span>Ear</span></h1>
   <span id="status" class="pill" role="status">Connecting</span>
+  <nav aria-label="View">
+    <button type="button" id="viewLive" aria-pressed="true">Live</button>
+    <button type="button" id="viewSetup" aria-pressed="false">Radio setup</button>
+  </nav>
   <div class="grow"></div>
   <label>Transcribe with
     <select id="stt">
@@ -25,7 +29,7 @@
 
 <main>
   <section class="band" aria-label="Frequency band">
-    <form id="controls">
+    <form id="controls" class="setup-only">
       <label>Walkie-talkie
         <select id="preset"><option value="">My channels</option></select>
       </label>
@@ -46,10 +50,11 @@
       <div id="axis"></div>
       <div id="tip" hidden></div>
     </div>
-    <p class="hint">Click a signal to add it as a channel. Darker means stronger; the newest moment is at the top.</p>
+    <p id="presetNote" class="hint setup-only"></p>
+    <p class="hint setup-only">Click a signal to add it as a channel. Darker means stronger; the newest moment is at the top.</p>
   </section>
 
-  <section class="facts" aria-label="Capacity">
+  <section class="facts setup-only" aria-label="Capacity">
     <div><b id="listening">0</b><span>channels listening</span></div>
     <div><b id="narrow">0</b><span>would fit in this band at 12.5 kHz</span></div>
     <div><b id="wide">0</b><span>would fit at 25 kHz</span></div>
@@ -61,12 +66,17 @@
     <section>
       <h2>Channels</h2>
       <div id="channels"></div>
-      <h2>Handsets</h2>
-      <p class="hint">Told apart by their exact frequency and tone, not by voice. A good guess, not proof. Give two entries the same name to join them.</p>
-      <div id="radios"></div>
+      <div class="live-only">
+        <h2>Handsets</h2>
+        <div id="radios"></div>
+        <p class="hint">Recognised by their exact frequency, not by voice: a good guess, not proof. Give two entries the same name to join them.</p>
+      </div>
     </section>
-    <section>
-      <h2>What is being said</h2>
+    <section class="live-only">
+      <div class="feedhead">
+        <h2 id="feedTitle">All channels</h2>
+        <button type="button" id="showAll" class="link" hidden>Show all channels</button>
+      </div>
       <div id="feed" aria-live="polite"></div>
     </section>
   </div>

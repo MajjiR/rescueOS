@@ -6,6 +6,7 @@ const el = (tag, cls, text) => {
   if (text != null) e.textContent = text;
   return e;
 };
+const clock = (t) => new Date(t).toLocaleTimeString();
 const mhz = (f) => f.toFixed(5).replace(/0{1,2}$/, '');
 
 let state = null; // the last /api/state
@@ -47,10 +48,9 @@ async function load() {
   buildChannels();
   buildScope();
   showRadios(state.radios);
-  showFeed();
+  $('presetNote').textContent = '';
   if (match && state.heard.length < s.channels.length)
-    notice(`Listening to ${state.heard.length} of the ${s.channels.length} channels. The rest are too far away in frequency for one dongle. ${match.note}`);
-  else if ($('notice').textContent.startsWith('Listening to')) notice('');
+    $('presetNote').textContent = (`Listening to ${state.heard.length} of the ${s.channels.length} channels. The rest are too far away in frequency for one dongle. ${match.note}`);
 }
 
 function showStatus(s) {
@@ -87,9 +87,13 @@ const low = () => state.band.centreMhz - state.band.rate / 2e6;
 const share = (f) => (f - low()) / (state.band.rate / 1e6);
 
 function buildScope() {
-  floor = null;
-  fall.width = 1024;
-  fall.height = ROWS;
+  const band = `${state.band.rate} ${state.band.centreMhz}`;
+  if (buildScope.band !== band) { // keep the picture when only a name changed
+    buildScope.band = band;
+    floor = null;
+    fall.width = 1024;
+    fall.height = ROWS;
+  }
   const span = state.band.rate / 1e6;
   const step = [0.025, 0.05, 0.1, 0.2, 0.25, 0.5].find((s) => span / s <= 9) ?? 0.5;
   $('axis').replaceChildren();
@@ -111,7 +115,7 @@ function buildScope() {
     const m = el('div', `mark${lowered ? ' low' : ''}`);
     m.style.left = `${x * 100}%`;
     // with many channels only the number fits
-    m.append(el('b', '', heard.length > 8 ? c.name.replace(/^Channel /, '') : c.name));
+    m.append(el('b', '', heard.length > 8 ? String(state.settings.channels.indexOf(c) + 1) : c.name));
     $('marks').append(m);
     marks[c.id] = m;
   }
@@ -155,6 +159,7 @@ $('scope').addEventListener('pointermove', (e) => {
 });
 $('scope').addEventListener('pointerleave', () => { $('tip').hidden = true; });
 $('scope').addEventListener('click', (e) => {
+  if (!document.body.classList.contains('setup')) return;
   // go to the strongest point near the click, then to the 6.25 kHz grid that handsets use
   const bins = drawFrame.bins;
   let f = at(e);
@@ -176,25 +181,67 @@ $('scope').addEventListener('click', (e) => {
 
 function buildChannels() {
   const box = $('channels');
+  if (box.querySelector('input')) return; // not while a name is being typed
   box.replaceChildren();
   cards = {};
+  if (picked && !state.settings.channels.some((c) => c.id === picked)) picked = null;
   for (const c of state.settings.channels) {
     const heard = state.heard.includes(c.id);
     const card = el('div', `channel${heard ? '' : ' out'}`);
-    const top = el('div', 'top'), now = el('div', 'now'), meter = el('div', 'meter'), bar = el('i');
-    const name = el('strong', '', c.name), remove = el('button', 'link', 'Remove');
+    const name = el('button', 'name', c.name), side = el('div', 'side'), now = el('div', 'now');
+    const rename = el('button', 'link', 'Rename'), remove = el('button', 'link setup-only', 'Remove');
+    name.title = 'Show only this channel';
+    name.onclick = () => pick(picked === c.id ? null : c.id);
+    rename.setAttribute('aria-label', `Rename ${c.name}`);
+    rename.onclick = () => renameChannel(c, name);
     remove.hidden = state.settings.channels.length < 2;
     remove.setAttribute('aria-label', `Remove ${c.name}`);
     remove.onclick = () => change({ channels: state.settings.channels.filter((x) => x.id !== c.id) });
-    top.append(name, el('span', 'freq', mhz(c.freq_mhz)), remove);
-    const what = el('span', '', heard ? 'Quiet' : 'Outside this band'), signal = el('span');
-    now.append(what, signal);
-    meter.append(bar);
-    card.append(top, now);
-    if (heard) card.append(meter);
+    side.append(el('span', '', mhz(c.freq_mhz)), rename, remove);
+    card.append(el('i'), name, side, now);
     box.append(card);
-    cards[c.id] = { card, what, signal, bar };
+    cards[c.id] = { card, now, heard, freq: c.freq_mhz };
+    showQuiet(c.id);
   }
+  pick(picked);
+}
+
+function renameChannel(c, name) {
+  const input = el('input');
+  input.type = 'text';
+  input.maxLength = 40;
+  input.value = c.name;
+  input.setAttribute('aria-label', `Name for ${mhz(c.freq_mhz)} MHz`);
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    const text = input.value.trim();
+    input.replaceWith(name);
+    if (save && text && text !== c.name) change({ channels: state.settings.channels.map((x) => (x.id === c.id ? { ...x, name: text } : x)) });
+    else buildChannels();
+  };
+  input.onkeydown = (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+  input.onblur = () => finish(true);
+  name.replaceWith(input);
+  input.select();
+}
+
+let picked = null; // the channel whose messages are shown, or null for all
+function pick(id) {
+  picked = id;
+  for (const [k, { card }] of Object.entries(cards)) card.classList.toggle('picked', k === id);
+  $('feedTitle').textContent = id ? channelName(id) : 'All channels';
+  $('showAll').hidden = !id;
+  showFeed();
+}
+
+/** A quiet channel shows the last thing said on it. */
+function showQuiet(id) {
+  const k = cards[id];
+  if (!k.heard) return void (k.now.textContent = 'Outside this band');
+  const last = state.clips.find((c) => c.freqMhz === k.freq && c.text);
+  k.now.textContent = last ? `${clock(last.startedAt)}  ${last.text}` : 'Nothing heard yet';
 }
 
 function showLive(channels) {
@@ -205,9 +252,8 @@ function showLive(channels) {
     const speaking = c.talking && !c.echo;
     k.card.classList.toggle('talking', speaking);
     marks[c.id]?.classList.toggle('talking', speaking);
-    k.what.textContent = c.echo ? 'Echo of a louder channel' : speaking ? `Talking: ${c.radio ?? 'listening...'}` : c.seconds ? 'Finishing' : 'Quiet';
-    k.signal.textContent = c.talking ? `${c.seconds.toFixed(1)} s, ${Math.round(c.snr)} dB` : '';
-    k.bar.style.width = `${Math.min(100, (c.snr / 60) * 100)}%`;
+    if (c.seconds) k.now.textContent = c.echo ? 'Echo of a louder channel' : `Talking: ${c.radio ?? 'listening...'}  ${c.seconds.toFixed(1)} s`;
+    else if (before?.seconds) showQuiet(c.id);
     live[c.id] = c;
     if (!c.seconds) delete words[c.id];
     if (!!before?.seconds !== !!c.seconds || (c.seconds && before?.radio !== c.radio) || before?.echo !== c.echo) showTalking();
@@ -218,7 +264,7 @@ function showLive(channels) {
 
 function showTalking() {
   document.querySelectorAll('.clip.live').forEach((e) => e.remove());
-  const now = Object.values(live).filter((c) => c.seconds > 0 && !c.echo && cards[c.id]);
+  const now = Object.values(live).filter((c) => c.seconds > 0 && !c.echo && cards[c.id] && (!picked || c.id === picked));
   for (const c of now.reverse()) {
     const box = el('div', 'clip live'), who = el('div', 'who');
     who.append(el('strong', '', 'Talking now'), el('span', '', channelName(c.id)), el('span', '', c.radio ?? ''));
@@ -244,8 +290,8 @@ function clipView(c) {
   const radio = state.radios.find((r) => r.id === c.radio)?.name ?? c.radioName ?? 'Unknown handset';
   who.append(
     el('strong', '', c.radioSure === false ? `${radio}?` : radio),
-    el('span', '', c.channelName),
-    el('span', '', new Date(c.startedAt).toLocaleTimeString()),
+    el('span', '', state.settings.channels.find((x) => x.freq_mhz === c.freqMhz)?.name ?? c.channelName), // today's name for it
+    el('span', '', clock(c.startedAt)),
     el('span', '', `${(c.durationMs / 1000).toFixed(1)} s`),
   );
   const said = c.text || { recorded: 'Cleaning...', cleaned: c.sttError ? `Not transcribed: ${c.sttError}.` : state.settings.stt === 'off' ? 'Transcription is off.' : 'Transcribing...', transcribed: 'No words recognised.', rejected: c.reason === 'no speech' ? 'Nobody spoke.' : `Not usable: ${c.reason}.` }[c.status];
@@ -270,8 +316,10 @@ function clipView(c) {
 
 function showFeed() {
   const feed = $('feed');
-  feed.replaceChildren(...state.clips.map(clipView));
-  if (!state.clips.length) feed.append(el('p', 'empty', 'Nothing yet. Talk on a channel and the words appear here.'));
+  const freq = picked && cards[picked]?.freq;
+  const clips = state.clips.filter((c) => c.status !== 'rejected' && c.text !== '' && (!freq || c.freqMhz === freq));
+  feed.replaceChildren(...clips.map(clipView));
+  if (!clips.length) feed.append(el('p', 'empty', 'Nothing yet. Talk on a channel and the words appear here.'));
   showTalking();
 }
 
@@ -315,8 +363,20 @@ $('gain').oninput = () => { $('gainText').textContent = `${$('gain').value} dB`;
 $('stt').onchange = () => change({ stt: $('stt').value });
 $('preset').onchange = () => {
   const p = presets.find((x) => x.id === $('preset').value);
-  if (p) change({ channels: p.channels, centre_mhz: null, rate: null });
+  if (!p) return;
+  // names already given to these frequencies are kept
+  const names = new Map(state.settings.channels.map((c) => [c.freq_mhz, c.name]));
+  change({ channels: p.channels.map((c) => ({ ...c, name: names.get(c.freq_mhz) ?? c.name })), centre_mhz: null, rate: null });
 };
+
+const view = (setup) => {
+  document.body.classList.toggle('setup', setup);
+  $('viewSetup').setAttribute('aria-pressed', setup);
+  $('viewLive').setAttribute('aria-pressed', !setup);
+};
+$('viewLive').onclick = () => view(false);
+$('viewSetup').onclick = () => view(true);
+$('showAll').onclick = () => pick(null);
 
 // ---------- live ----------
 
@@ -328,6 +388,7 @@ async function start() {
   await load();
   setInterval(async () => {
     const s = await fetch('/api/state').then((r) => r.json()).catch(() => null);
+    if (s && s.status.state !== state.status.state) return load(); // changed before the live feed was connected
     if (s) { state.capacity = s.capacity; state.load = s.load; showFacts(); }
   }, 3000);
 
@@ -340,7 +401,7 @@ async function start() {
     if (state.band.rate) drawFrame(f.spectrum);
     showLive(f.channels);
   });
-  on('status', (s) => (s.state === 'listening' ? load() : showStatus(s)));
+  on('status', (s) => { state.status = s; if (s.state === 'listening') load(); else showStatus(s); });
   on('settings', load);
   on('radios', (r) => showRadios(r.radios));
   on('words', (w) => { words[w.channel] = w; showTalking(); });
@@ -348,6 +409,8 @@ async function start() {
     const i = state.clips.findIndex((x) => x.id === c.id);
     if (i >= 0) state.clips[i] = c;
     else state.clips.unshift(c);
+    const id = Object.keys(cards).find((k) => cards[k].freq === c.freqMhz);
+    if (id && !live[id]?.seconds) showQuiet(id);
     showFeed();
   });
 }

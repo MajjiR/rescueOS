@@ -32,7 +32,10 @@ python -m edge --demo     no dongle: simulated handsets replay your own recorded
 
 - **Waterfall.** Every signal in the band. Click one to add it as a channel.
 - **Band.** Choose a walkie-talkie preset, or set the centre, width and gain.
-- **Channels.** A card turns green while somebody talks, and shows which handset.
+- **Live and Radio setup.** Live is for following the conversation. Radio setup has the band,
+  presets and capacity.
+- **Channels.** Rename them ("Medical", "Gate A"); names are kept. Click one to see only its
+  messages. A channel turns green while somebody talks, and shows which handset.
 - **What is being said.** Words appear while somebody is talking (cloud only) and
   are replaced by the full transcript when they stop. Each entry shows its signal
   strength, cleaning time and which engine transcribed it.

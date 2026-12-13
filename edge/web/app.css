@@ -40,7 +40,8 @@ button.link { border: 0; background: none; padding: 0 2px; color: var(--accent);
 #controls label:has(#gain) { grid-template-columns: auto 1fr; column-gap: 6px; }
 #gain { grid-column: 1 / -1; }
 
-#scope { position: relative; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; cursor: crosshair; }
+#scope { position: relative; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+body.setup #scope { cursor: crosshair; }
 #scope canvas { display: block; width: 100%; }
 #line { height: 110px; }
 #fall { height: 240px; border-top: 1px solid var(--line); }
@@ -59,21 +60,40 @@ button.link { border: 0; background: none; padding: 0 2px; color: var(--accent);
 .facts b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
 .facts span { color: var(--mute); font-size: 12.5px; }
 
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
-@media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); gap: 0; } .columns section:last-child { order: -1; } main, header { padding-inline: 14px; } }
+body:not(.setup) .setup-only, body.setup .live-only { display: none !important; }
+nav { display: flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+nav button { border: 0; border-radius: 0; background: #fff; color: var(--text2); padding: 5px 13px; }
+nav button[aria-pressed=true] { background: var(--surface2); color: var(--text); font-weight: 600; }
+nav button:focus-visible { outline-offset: -2px; }
+/* in the live view the band is a strip: enough to see that something is being received */
+body:not(.setup) #line { display: none; }
+body:not(.setup) #fall { height: 96px; border-top: 0; }
 
-#channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
-.channel { border: 1px solid var(--line2); border-radius: 10px; padding: 9px 11px; min-width: 0; }
-.channel .top { display: flex; align-items: baseline; gap: 6px; }
-.channel strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.channel .freq { font: 12px var(--mono); color: var(--mute); }
-.channel .now { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 12.5px; color: var(--mute); }
-.channel .meter { height: 4px; margin-top: 7px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.channel .meter i { display: block; height: 100%; width: 0; background: #a3a3a3; }
-.channel.talking { background: var(--ok-weak); border-color: var(--ok); }
+.columns { display: grid; grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 32px; }
+body.setup .columns { grid-template-columns: minmax(0, 640px); }
+
+#channels { border-top: 1px solid var(--line); }
+.channel { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 1px 10px; align-items: baseline; padding: 8px 10px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; }
+.channel i { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); }
+.channel .name { border: 0; background: none; padding: 0; color: var(--text); font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+body:not(.setup) .channel .name:hover { text-decoration: underline; }
+.channel input { width: 100%; padding: 2px 7px; }
+.channel .side { display: flex; gap: 8px; align-items: baseline; font: 12px var(--mono); color: var(--mute); }
+.channel .now { grid-column: 2 / -1; color: var(--mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel.picked { background: var(--surface2); border-left-color: var(--accent); }
+.channel.talking { background: var(--ok-weak); border-left-color: var(--ok); }
+.channel.talking i { background: var(--ok); }
 .channel.talking .now { color: var(--ok); font-weight: 600; }
-.channel.talking .meter i { background: var(--ok); }
-.channel.out { background: var(--surface2); }
+.channel.out .name, .channel.out .side { color: var(--mute); }
+
+.feedhead { display: flex; align-items: baseline; gap: 12px; }
+
+@media (max-width: 760px) {
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .columns section:last-child { order: -1; }
+  #feed { max-height: 420px; overflow-y: auto; border-bottom: 1px solid var(--line2); }
+  main, header { padding-inline: 14px; }
+}
 
 .radio { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .radio input { width: 150px; }
