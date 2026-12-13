@@ -87,3 +87,69 @@
   .cs-main { padding: 20px 16px 40px; } .cs-hero { flex-direction: column; padding: 22px; } .cs-key { min-width: 0; width: 100%; }
   .cs-stats { grid-template-columns: 1fr 1fr; } .cs-apps { grid-template-columns: 1fr; } .cs-connect { grid-template-columns: 1fr; }
 }
+
+/* page header + sidebar polish */
+.cs-top { margin-bottom: 22px; }
+.cs-top h1 { font-size: 28px; font-weight: 550; letter-spacing: -.03em; margin-bottom: 4px; }
+.cs-top p { margin: 0; color: var(--mute); font-size: 14.5px; }
+.cs-first { padding-top: 0; }
+.cs-nav { overflow-y: auto; }
+.cs-nav nav button svg, .cs-nav nav a svg { flex: none; }
+.cs-nav nav button.on { background: #1b1b1f; color: #fff; }
+.cs-nav nav a em { margin-left: auto; font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--ok-weak); color: var(--ok); }
+.cs-ni { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none; color: var(--ac, var(--text2)); background: color-mix(in srgb, var(--ac, #888) 12%, #fff); }
+.cs-new { color: var(--mute) !important; } .cs-new .cs-ni { border: 1px dashed var(--line2); background: #fff; }
+.cs-nav-h { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; margin: 18px 10px 6px; }
+.cs-pl { background: #fff !important; border: 1px solid var(--line); color: var(--text) !important; }
+.cs-pl b { font-size: 11px; font-weight: 700; }
+.cs-tile svg { stroke-width: 1.6; }
+button.cs-app { font: inherit; text-align: left; cursor: pointer; }
+.cs-app-new { border-style: dashed !important; background: transparent !important; }
+.cs-app-new .cs-tile { --ac: #1b1b1f; }
+.cs-logos { display: flex; flex-wrap: wrap; gap: 10px; }
+.cs-logos span { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 14px; }
+
+/* create your own agent */
+.ca { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.ca-form { display: grid; gap: 14px; }
+.ca-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; display: grid; gap: 10px; }
+.ca-card h3 { font-size: 15px; font-weight: 600; }
+.ca-card label { display: grid; gap: 6px; font-size: 13px; color: var(--text2); }
+.ca-card input { height: 40px; border-radius: 10px; border: 1px solid var(--line2); padding: 0 12px; font: inherit; font-size: 14px; color: var(--text); }
+.ca-card input:focus { outline: none; border-color: #1b1b1f; }
+.ca-tpl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ca-tpl button { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 13.5px; cursor: pointer; color: var(--ac); }
+.ca-tpl button.on { border-color: var(--ac); background: color-mix(in srgb, var(--ac) 8%, #fff); }
+.ca-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-chips button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: #fff; font: inherit; font-size: 13px; cursor: pointer; color: var(--text2); }
+.ca-chips button.on { background: #1b1b1f; border-color: #1b1b1f; color: #fff; }
+.ca-colors { display: flex; gap: 8px; }
+.ca-colors button { width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer; }
+.ca-colors button.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1b1b1f; }
+.ca-lock { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; padding: 10px 12px; border-radius: 12px; background: #f6f6f5; font-size: 13px; color: var(--text2); }
+.ca-save { height: 48px; border-radius: 999px; border: 0; background: #1b1b1f; color: #fff; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.ca-preview { position: sticky; top: 24px; display: grid; gap: 12px; }
+.ca-pre-h { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); }
+.ca-win { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 18px 50px rgba(20, 20, 40, .08); }
+.ca-win-bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fafaf9; }
+.ca-win-bar i { width: 9px; height: 9px; border-radius: 50%; background: #dcdad5; }
+.ca-win-bar span { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--text2); }
+.ca-win-body { padding: 18px; display: grid; gap: 14px; }
+.ca-app-h { display: flex; gap: 12px; align-items: center; }
+.ca-app-h b { display: block; font-size: 16px; } .ca-app-h small { color: var(--mute); font-size: 13px; }
+.ca-tile { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: var(--ac); background: color-mix(in srgb, var(--ac) 12%, #fff); }
+.ca-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-tags span { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--ac) 10%, #fff); color: var(--ac); }
+.ca-tags span.l { background: #f3f3f2; color: var(--text2); }
+.ca-inc { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 8px; }
+.ca-inc-h { display: flex; justify-content: space-between; font-size: 12px; color: var(--mute); }
+.ca-inc-h em { font-style: normal; font-weight: 700; color: var(--p1); background: var(--p1-weak); padding: 1px 8px; border-radius: 999px; }
+.ca-said { margin: 0; font-family: 'Iowan Old Style', Palatino, Georgia, serif; font-style: italic; font-size: 16px; color: var(--text2); }
+.ca-inc b { font-size: 15px; }
+.ca-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.ca-act button { height: 34px; padding: 0 14px; border-radius: 999px; border: 0; background: #1b1b1f; color: #fff; font: inherit; font-size: 12.5px; }
+.ca-act button + button { background: #fff; color: var(--text); border: 1px solid var(--line2); }
+.ca-units { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-units span { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
+.ca-units i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+@media (max-width: 1100px) { .ca { grid-template-columns: 1fr; } .ca-preview { position: static; } }

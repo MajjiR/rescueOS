@@ -19,3 +19,4 @@ demo-clips
 .venv/
 __pycache__/
 .vercel
+.dev.log

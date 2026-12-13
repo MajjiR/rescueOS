@@ -1,0 +1,129 @@
+.rs2 { max-width: 1320px; margin: 8px auto 0; text-align: left; }
+.rs2-steps { list-style: none; display: flex; justify-content: center; gap: 10px; padding: 0; margin: 0 0 28px; }
+.rs2-steps li { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 6px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 14px; color: var(--mute); transition: all .35s; }
+.rs2-steps b { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #f1f1f0; font-size: 13px; }
+.rs2-steps li.on { color: #fff; background: #1b1b1f; border-color: #1b1b1f; transform: scale(1.05); }
+.rs2-steps li.on b { background: #fff; color: #1b1b1f; }
+.rs2-steps li.done { color: var(--text); } .rs2-steps li.done b { background: var(--ok); color: #fff; }
+
+.rs2-stage { display: grid; grid-template-columns: 1.35fr 44px auto 44px 1fr 44px 210px; align-items: end; gap: 8px; padding: 36px 28px 24px; border-radius: 28px; background: linear-gradient(180deg, #fbf7f1, #f3f1ec); border: 1px solid var(--line); min-height: 400px; }
+.rs2-crew { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-items: end; }
+.rs2-who { position: relative; display: grid; justify-items: center; transition: transform .4s, opacity .4s; opacity: .55; }
+.rs2-who.on { opacity: 1; transform: translateY(-6px); }
+.pp { width: 136px; height: 187px; overflow: visible; display: block; }
+.pp-wrap { transform-origin: 50% 100%; animation: pp-breathe 3.4s ease-in-out infinite; }
+@keyframes pp-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.012); } }
+.rs2-name { font-size: 12.5px; color: var(--mute); text-align: center; line-height: 1.3; margin-top: 4px; }
+.rs2-name b { display: block; color: var(--text); font-size: 14px; }
+
+/* idle life: gentle breathing and blinking for everyone */
+.pp-head { transform-box: view-box; transform-origin: 80px 96px; animation: pp-bob 3.2s ease-in-out infinite; }
+.pp-eye { transform-box: fill-box; transform-origin: center; animation: pp-blink 4s infinite; }
+@keyframes pp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(1.5px); } }
+@keyframes pp-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+/* talking: the radio comes up to the mouth, the mouth moves, head tilts */
+.pp-arm-up { opacity: 0; transform: translateY(10px); transition: opacity .25s, transform .35s cubic-bezier(.3, 1.4, .5, 1); }
+.pp-arm-down { transition: opacity .2s; }
+.pp-on .pp .pp-arm-up { opacity: 1; transform: none; }
+.pp-on .pp .pp-arm-down { opacity: 0; }
+.pp-on .pp .pp-mouth { transform-box: fill-box; transform-origin: center; animation: pp-talk .2s ease-in-out infinite alternate; }
+.pp-on .pp .pp-led { fill: #3ecf6e; animation: pp-led .5s steps(2) infinite; }
+@keyframes pp-led { 50% { fill: #1b1b1f; } }
+.pp-rays { animation: pp-rays 1.4s ease-in-out infinite; } @keyframes pp-rays { 50% { opacity: .2; } }
+@keyframes pp-talk { from { transform: scaleY(1); } to { transform: scaleY(3.2) scaleX(.8); } }
+.pp-on .pp .pp-head { animation: pp-tilt .6s ease-in-out infinite alternate; }
+@keyframes pp-tilt { from { transform: rotate(-3deg); } to { transform: rotate(2deg); } }
+/* officer: nods while reading, taps Approve */
+.officer .nod { animation: pp-nod 1.6s ease-in-out infinite; }
+@keyframes pp-nod { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(4deg) translateY(1px); } }
+.pp-tap { transform-box: view-box; transform-origin: 118px 116px; transition: transform .25s; }
+.officer.tap .pp-tap { animation: pp-press .5s ease-in-out 2; }
+@keyframes pp-press { 50% { transform: rotate(-28deg); } }
+
+.rs2-bubble { position: absolute; bottom: 222px; left: 50%; transform: translateX(-30%); width: 220px; z-index: 2; background: #fff; border: 1.5px solid #1b1b1f; border-radius: 18px 18px 18px 4px; padding: 10px 14px; font-size: 15px; line-height: 1.4; box-shadow: 0 10px 30px rgba(20, 20, 40, .12); animation: rs2-pop .45s cubic-bezier(.3, 1.5, .5, 1) both; }
+.rs2-bubble small { display: block; font-size: 11px; color: var(--mute); margin-bottom: 2px; text-transform: uppercase; letter-spacing: .06em; }
+@keyframes rs2-pop { from { opacity: 0; transform: translateX(-30%) translateY(10px) scale(.85); } }
+
+.rs2-path { align-self: center; display: flex; justify-content: space-between; height: 2px; background: repeating-linear-gradient(90deg, #cfcbc4 0 6px, transparent 6px 12px); position: relative; margin-bottom: 70px; }
+.rs2-path i { position: absolute; top: -5px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: #1b1b1f; opacity: 0; }
+.rs2-path.go i { animation: rs2-fly 1s linear infinite; } .rs2-path.go i:nth-child(2) { animation-delay: .33s; } .rs2-path.go i:nth-child(3) { animation-delay: .66s; }
+@keyframes rs2-fly { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: calc(100% - 12px); opacity: 0; } }
+
+.rs2-hub { align-self: center; display: grid; justify-items: center; gap: 6px; margin-bottom: 40px; }
+.rs2-core { position: relative; width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; background: #1b1b1f; box-shadow: 0 18px 50px rgba(20, 20, 40, .25); transition: transform .3s; }
+.rs2-core .vm { color: #fff; }
+.rs2-core::before, .rs2-core::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #1b1b1f; opacity: 0; }
+.rs2-hub.busy .rs2-core { transform: scale(1.08); }
+.rs2-hub.busy .rs2-core::before { animation: rs2-ring 1.1s ease-out infinite; } .rs2-hub.busy .rs2-core::after { animation: rs2-ring 1.1s ease-out .4s infinite; }
+@keyframes rs2-ring { from { opacity: .5; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+.rs2-hub-l { font-weight: 600; font-size: 15px; }
+.rs2-hub-s { font-size: 12px; color: var(--mute); width: 150px; text-align: center; min-height: 32px; }
+
+.rs2-desk { position: relative; display: grid; justify-items: center; }
+.rs2-card { width: 260px; margin-bottom: 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: 0 14px 40px rgba(20, 20, 40, .1); opacity: .25; transform: translateY(10px) scale(.96); transition: opacity .45s, transform .5s cubic-bezier(.3, 1.4, .5, 1), border-color .3s; }
+.rs2-card.in { opacity: 1; transform: none; }
+.rs2-card.rs2-ok { border-color: #16a34a; }
+.rs2-card-h { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--mute); margin-bottom: 6px; }
+.rs2-card-h em { font-style: normal; font-weight: 700; color: var(--p1); background: var(--p1-weak); padding: 1px 8px; border-radius: 999px; }
+.rs2-card > b { display: block; font-size: 15px; margin-bottom: 8px; }
+.rs2-tags { display: flex; gap: 6px; margin-bottom: 12px; }
+.rs2-tags span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #f3f3f2; }
+.rs2-card button { width: 100%; min-height: 36px; padding: 6px 12px; line-height: 1.3; border: 0; border-radius: 999px; background: #1b1b1f; color: #fff; font: inherit; font-size: 13px; font-weight: 500; transition: background .3s, transform .15s; }
+.rs2-card button.press { animation: rs2-press .5s ease-in-out 2; }
+.rs2-card.rs2-ok button { background: #16a34a; }
+@keyframes rs2-press { 50% { transform: scale(.94); } }
+
+/* the agent's call */
+.rs2-callee { position: relative; display: grid; justify-items: center; align-self: end; }
+.rs2-phone { position: relative; width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: #c9c6bf; margin-bottom: 8px; transition: background .3s, transform .3s; }
+.rs2-callee.rs2-ringing .rs2-phone { background: #1b1b1f; animation: rs2-shake .5s ease-in-out infinite; }
+.rs2-callee.rs2-ok .rs2-phone { background: #16a34a !important; animation: none; }
+.rs2-ringw { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #1b1b1f; opacity: 0; }
+.rs2-callee.rs2-ringing .rs2-ringw { animation: rs2-ring 1.2s ease-out infinite; } .rs2-callee.rs2-ringing .rs2-ringw.r2 { animation-delay: .5s; }
+@keyframes rs2-shake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+.rs2-call { position: absolute; bottom: 150px; right: 0; width: 250px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px; box-shadow: 0 14px 40px rgba(20, 20, 40, .12); animation: rs2-pop2 .4s cubic-bezier(.3, 1.5, .5, 1) both; z-index: 2; }
+@keyframes rs2-pop2 { from { opacity: 0; transform: translateY(10px) scale(.9); } }
+.rs2-call-h-old { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--mute); margin-bottom: 8px; }
+.rs2-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--p1); animation: pulse 1s infinite; }
+.rs2-callee.rs2-ok .rs2-dot { background: var(--ok); animation: none; }
+.rs2-call p { margin: 0 0 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4; border-radius: 12px; animation: rs2-pop2 .4s both; }
+.rs2-call p.me { background: #1b1b1f; color: #fff; border-bottom-left-radius: 4px; animation-delay: .4s; }
+.rs2-call p.them { background: #ecfdf3; color: #065f46; border-bottom-right-radius: 4px; margin-left: 24px; margin-bottom: 0; animation-delay: 2.2s; }
+.rs2-card button.calling { background: #3a3a42; }
+
+@media (max-width: 1000px) { .rs2-call { position: static; margin-bottom: 10px; }
+  .rs2-stage { grid-template-columns: 1fr; justify-items: center; gap: 20px; }
+  .rs2-path { width: 2px; height: 40px; margin: 0; background: repeating-linear-gradient(180deg, #cfcbc4 0 6px, transparent 6px 12px); }
+  .rs2-path i { display: none; } .rs2-hub { margin: 0; } .rs2-steps { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .rs2 * { animation: none !important; } }
+
+/* MCP orbit with real agent logos */
+.rs2-orbit { position: relative; width: 170px; height: 170px; display: grid; place-items: center; }
+.rs2-orbit::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; border: 1px dashed #d5d2cb; }
+.rs2-ag { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px; border-radius: 50%; background: #fff; border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(20, 20, 40, .08); display: grid; place-items: center; transform: rotate(var(--a)) translateX(79px) rotate(calc(-1 * var(--a))); animation: rs2-spin 24s linear infinite; }
+.rs2-ag img { width: 16px; height: 16px; }
+@keyframes rs2-spin { from { transform: rotate(var(--a)) translateX(79px) rotate(calc(-1 * var(--a))); } to { transform: rotate(calc(var(--a) + 360deg)) translateX(79px) rotate(calc(-1 * var(--a) - 360deg)); } }
+.rs2-core { flex-direction: column; gap: 2px; }
+.rs2-core small { color: #9a9aa3; font-size: 9.5px; letter-spacing: .2em; }
+.rs2-hub.busy .rs2-ag { border-color: #1b1b1f; }
+
+/* dashboard window chrome */
+.rs2-card { padding-top: 0; overflow: hidden; }
+.rs2-win { display: flex; align-items: center; gap: 5px; margin: 0 -14px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #fafaf9; }
+.rs2-win i { width: 8px; height: 8px; border-radius: 50%; background: #dcdad5; }
+.rs2-win span { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text2); }
+
+/* phone call UI */
+.rs2-call { padding: 0; overflow: hidden; width: 260px; }
+.rs2-call-top { display: flex; align-items: center; gap: 10px; padding: 12px; background: #1b1b1f; color: #fff; }
+.rs2-call-top b { display: block; font-size: 13.5px; }
+.rs2-call-top small { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #b5b5bd; }
+.rs2-call-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #1b1b1f; font-weight: 700; }
+.rs2-eq { margin-left: auto; display: flex; gap: 2px; align-items: center; height: 18px; }
+.rs2-eq i { width: 3px; height: 16px; border-radius: 2px; background: #3ecf6e; animation: rb-eq .8s ease-in-out infinite; }
+.rs2-eq i:nth-child(2) { animation-delay: -.2s; } .rs2-eq i:nth-child(3) { animation-delay: -.4s; } .rs2-eq i:nth-child(4) { animation-delay: -.1s; }
+.rs2-callee.rs2-ok .rs2-eq i { animation: none; transform: scaleY(.3); background: #6b6b73; }
+.rs2-call p { margin: 10px 12px 0; } .rs2-call p.them { margin: 8px 12px 12px 36px; }
+.rs2-call p small { display: block; font-size: 10px; opacity: .65; margin-bottom: 2px; }
+.rs2-call-h { display: none; }

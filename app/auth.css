@@ -32,3 +32,8 @@
 @media (prefers-reduced-motion: reduce) { .au-orb { animation: none; } }
 @media (max-width: 900px) { .au { grid-template-columns: 1fr; } .au-art { min-height: 0; } .au-stage { min-height: 300px; } .au-orb { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-120px) rotate(calc(-1 * var(--a))); } }
 .au-core .vm { color: #fff; margin: 0 auto 6px; }
+.au-otp { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 18px 0 6px; }
+.au-otp input { height: 58px; text-align: center; font-size: 24px; font-weight: 600; border-radius: 14px; border: 1px solid var(--line2); background: #fff; padding: 0; }
+.au-otp input:focus { outline: none; border-color: #1b1b1f; box-shadow: 0 0 0 4px rgba(27, 27, 31, .08); }
+.au-back { border: 0; background: none; padding: 0; margin-bottom: 18px; font: inherit; font-size: 13.5px; color: var(--mute); cursor: pointer; width: auto !important; height: auto !important; }
+.au-link { border: 0; background: none; padding: 0; font: inherit; color: var(--text); text-decoration: underline; cursor: pointer; width: auto !important; height: auto !important; display: inline !important; }
