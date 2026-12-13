@@ -2,6 +2,7 @@
 // Command centre: start an operation, then watch and direct it.
 import { useEffect, useRef, useState } from 'react';
 import AskBox from '@/components/AskBox';
+import LivePanel from '@/components/LivePanel';
 import OpMap, { UNIT_ICON } from '@/components/OpMap';
 import RadioFeed from '@/components/RadioFeed';
 import ZonePicker from '@/components/ZonePicker';
@@ -346,6 +347,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
   const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState<LatLng[] | null>(null); // a polygon being drawn on the map
   const [tab, setTab] = useState<'radio' | 'channel' | 'units' | 'places' | 'ask' | 'radar'>('radio');
+  const [live, setLive] = useState(true); // the live radio panel under the header
   const [placing, setPlacing] = useState<string | null>(null); // the place whose position is being set
   const [list, setList] = useState<'open' | 'resolved'>('open');
   useEffect(() => setNow(Date.now()), [snap]);
@@ -373,7 +375,7 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
     (typeof window !== 'undefined' ? `${window.location.origin}/m?code=${snap.code}` : '');
 
   return (
-    <div className="ctl">
+    <div className={`ctl${live ? ' live' : ''}`}>
       <header className="ctl-top">
         <span className={`stag ${snap.scenarioId}`}>{SCENARIO_TAG[snap.scenarioId]}</span>
         <h1>{snap.name}</h1>
@@ -396,9 +398,11 @@ function Operation({ code, leave }: { code: string; leave: () => void }) {
         <span className="grow" />
         {!sim && snap.hasScript && <button className="pbtn soft small" onClick={() => act({ type: 'sim' })}>Play the scenario</button>}
         <span className="join">Join code <span className="code">{snap.code}</span></span>
-        <a className="pbtn soft small" href={`/live?op=${snap.code}`} target="_blank">Live radio</a>
+        <button className="pbtn soft small" aria-expanded={live} aria-controls="live-radio" onClick={() => setLive(!live)}>Live radio <span aria-hidden="true">{live ? '▴' : '▾'}</span></button>
         <a className="pbtn dark small" href={`/m?code=${snap.code}`} target="_blank" title={phoneUrl}>Phone page</a>
       </header>
+
+      {live && <LivePanel snap={snap} act={act} />}
 
       <div className="ctl-stats">
         <Stat n={queue.length} label="Open actions" />

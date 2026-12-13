@@ -1,0 +1,23 @@
+.rs { margin: 10px 0 14px; }
+.rs p { margin: 0; }
+.rs-plot { position: relative; overflow: hidden; border-radius: 12px; background: #0b1220; padding-top: 18px; }
+.rs-plot canvas { display: block; width: 100%; }
+.rs-line { height: 42px; }
+.rs-fall { height: 96px; }
+.rs-plot i { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(255, 255, 255, .13); font-style: normal; }
+.rs-plot i span { position: absolute; top: 2px; left: 0; transform: translateX(-50%); min-width: 16px; padding: 0 3px; border-radius: 5px; font-size: 10.5px; line-height: 15px; text-align: center; color: #c3cfe2; }
+.rs-plot i.on { border-color: #4ade80; }
+.rs-plot i.on span { background: #4ade80; color: #052e16; font-weight: 700; }
+.rs-state { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; background: rgba(11, 18, 32, .82); color: #fff; font-size: 13.5px; }
+.rs-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 12.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.rs-other { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px !important; padding: 8px 12px; border-radius: 10px; background: var(--warn-weak); color: var(--warn); font-size: 13px; }
+.rs-err { color: var(--p1); font-size: 13px; }
+.rs-off { margin: 10px 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface2); color: var(--mute); font-size: 13px; }
+.rs-edit { margin-top: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.rs-edit h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.rs-edit * + h3 { margin-top: 14px; }
+.rs-edit p { font-size: 13px; color: var(--mute); }
+.rs-edit div { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.rs-edit label { display: grid; gap: 2px; }
+.rs-edit small { font-size: 11.5px; color: var(--mute); }
+.rs-edit input { width: 100%; min-width: 0; padding: 6px 9px; border: 1px solid var(--line2); border-radius: 8px; background: #fff; }

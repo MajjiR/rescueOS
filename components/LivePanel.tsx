@@ -1,0 +1,105 @@
+'use client';
+// Live radio, opened from the dashboard's header: who is talking now, what each message
+// changed, the band itself with the names of channels and radios, and a box to add an action.
+import { useEffect, useRef, useState } from 'react';
+import RadioScope from '@/components/RadioScope';
+import { understandText } from '@/lib/client';
+import { placeName } from '@/lib/place';
+import type { Listener, Transmission } from '@/lib/radio';
+import type { Snapshot } from '@/lib/types';
+import './live-panel.css';
+
+const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+/** What a message did, in a few words. */
+function effect(t: Transmission, snap: Snapshot): { cls: string; label: string; detail: string } {
+  if (t.stage === 'failed') return { cls: 'bad', label: 'Not understood', detail: t.error ?? '' };
+  if (t.stage === 'awaiting-text') return { cls: 'bad', label: 'Needs words', detail: 'Type what was said in the Radio tab' };
+  if (t.stage !== 'done') return { cls: 'busy', label: 'Reading…', detail: '' };
+  const i = snap.incidents.find((x) => x.id === t.incidentId);
+  const detail = i ? `${placeName(i)} · ${i.title}` : '';
+  if (t.outcome === 'resolved') return { cls: 'good', label: 'Resolved', detail };
+  if (t.outcome === 'update') return { cls: 'busy', label: 'Updated', detail };
+  if (t.incidentId) return { cls: i?.priority === 1 ? 'bad' : 'warn', label: i && i.reportIds.length > 1 ? 'Added to action' : 'New action', detail };
+  return { cls: '', label: 'Heard', detail: '' };
+}
+
+export default function LivePanel({ snap, act }: { snap: Snapshot; act: (a: Record<string, unknown>) => Promise<void> }) {
+  const { code } = snap;
+  const [feed, setFeed] = useState<{ transmissions: Transmission[]; listener: Listener | null } | null>(null);
+  const [text, setText] = useState('');
+  const [place, setPlace] = useState('');
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stop = false;
+    const load = async () => {
+      const next = await fetch(`/api/radio/${code}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null), () => null);
+      if (stop) return;
+      if (next) setFeed(next);
+      timer = setTimeout(load, 700); // after the answer, so slow ones never pile up
+    };
+    load();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [code]);
+
+  async function add() {
+    setBusy(true);
+    const { fields } = await understandText(text);
+    await act({
+      type: 'say', clientId: `desk-${crypto.randomUUID()}`, from: 'Command', role: 'responder', unitId: null, gps: null,
+      text: text.trim(), lang: 'en', kind: 'report', fields: place ? { ...fields, landmark: place } : fields,
+    });
+    setText('');
+    setPlace('');
+    setBusy(false);
+  }
+
+  const talking = feed?.listener?.channels.filter((c) => c.talking) ?? [];
+  const recent = feed?.transmissions.slice(0, 8) ?? [];
+
+  return (
+    <section className="lp" id="live-radio" aria-label="Live radio">
+      <div className="lp-said">
+        {talking.map((c) => (
+          <div key={c.freqMhz} className="lp-now" role="status">
+            <small>{c.name}{c.radio ? ` · ${c.radio}` : ''} · talking now</small>
+            <p>{c.words ?? '…'}</p>
+          </div>
+        ))}
+        {!talking.length && !recent.length && <p className="lp-quiet">{feed?.listener ? 'Quiet. Press talk on a walkie-talkie and the words appear here.' : 'No radio is connected to this operation yet.'}</p>}
+        {recent.map((t) => {
+          const e = effect(t, snap);
+          return (
+            <article key={t.id}>
+              <header><span>{t.source}</span><time>{time(t.at)}</time></header>
+              <p>{t.transcript ?? '…'}</p>
+              {t.english && <p className="lp-en">{t.english}</p>}
+              <div className={`lp-did ${e.cls}`}>
+                <b>{e.label}</b>
+                {e.detail && <span>{e.detail}</span>}
+                {t.stage === 'done' && !t.incidentId && t.transcript && <button onClick={() => { setText(t.english ?? t.transcript!); box.current?.focus(); }}>Make it an action</button>}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <RadioScope code={code} />
+
+      <form className="lp-add" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) void add(); }}>
+        <label htmlFor="lp-text">Add an action</label>
+        <textarea id="lp-text" ref={box} rows={3} value={text} maxLength={500} placeholder="Main Stage needs two security guards" onChange={(e) => setText(e.target.value)} />
+        <div>
+          <select aria-label="Place" value={place} onChange={(e) => setPlace(e.target.value)}>
+            <option value="">Place from the text</option>
+            {snap.places.map((p) => <option key={p.name}>{p.name}</option>)}
+          </select>
+          <button className="pbtn dark small" disabled={busy || !text.trim()}>{busy ? 'Adding…' : 'Add'}</button>
+        </div>
+      </form>
+    </section>
+  );
+}
