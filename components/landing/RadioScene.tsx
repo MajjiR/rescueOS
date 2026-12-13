@@ -5,7 +5,6 @@
 // 3) an officer at a desk reads it and taps Approve. Illustrative, loops.
 import { useEffect, useRef, useState } from 'react';
 import VoiceMark from '@/components/VoiceMark';
-import { Organiser } from './Characters';
 import { Peep, Walkie } from './Peeps';
 
 type Call = { channel: string; peep: 'peep-4' | 'peep-6' | 'peep-9'; name: string; role: string; skin: string; shirt: string; hat: string; lang: string; said: string; title: string; tags: string[]; act: string; callee: string; ask: string; reply: string; done: string };
@@ -151,7 +150,9 @@ export default function RadioScene() {
             <div className="rs2-tags">{c.tags.slice(1).map((t) => <span key={t}>{t}</span>)}</div>
             <button tabIndex={-1} className={step === 2 ? 'press' : step === 3 ? 'calling' : ''}>{step === 4 ? `✓ ${c.done}` : step === 3 ? `Calling ${c.callee}…` : step === 2 ? `Approve: ${c.act}` : `Approve: ${c.act}`}</button>
           </div>
-          <Organiser tapping={step === 2} />
+          <div className={`rs2-avatar rs2-avatar-desk ${step === 2 ? 'rs2-avatar-on' : ''}`}>
+            <Peep file="peep-8" />
+          </div>
           <span className="rs2-name"><b>Neha</b>Organiser</span>
         </div>
 

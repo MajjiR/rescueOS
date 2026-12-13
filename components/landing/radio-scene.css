@@ -168,3 +168,8 @@
 @keyframes rs2-arc { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
 .rs2-name { margin-top: 12px; }
 .rs2-name b { font-size: 15px; }
+
+/* organiser avatar and the radio signal travelling to the hub */
+.rs2-avatar-desk { margin-bottom: 8px; }
+.rs2-path.go i { background: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, .2); width: 10px; height: 10px; top: -4px; }
+.rs2-path.go { background: repeating-linear-gradient(90deg, #bbf7d0 0 6px, transparent 6px 12px); }

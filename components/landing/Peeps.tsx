@@ -2,7 +2,7 @@
 // and the walkie-talkie drawn for this scene (black handset, antenna, speaker, keypad).
 
 /** One Open Peeps figure, cropped to the top of the body. */
-export function Peep({ file }: { file: 'peep-4' | 'peep-6' | 'peep-9' }) {
+export function Peep({ file }: { file: 'peep-4' | 'peep-5' | 'peep-6' | 'peep-8' | 'peep-9' }) {
   return (
     <svg viewBox="0 0 240 200" width="100%" role="img" aria-hidden="true" className="peep">
       <image href={`/peeps/${file}.svg`} x="0" y="0" width="240" height="324" />
