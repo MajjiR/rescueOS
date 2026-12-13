@@ -198,3 +198,24 @@
 .ic-dots button { width: 8px; height: 8px; border-radius: 99px; border: 0; background: #d4d4d1; padding: 0; cursor: pointer; transition: width .3s, background .3s; }
 .ic-dots button.on { width: 24px; background: #1b1b1f; }
 @media (max-width: 800px) { .ic-card { flex-basis: 84%; } }
+
+/* animation: carousel and app cards */
+.ic-card { transition: transform .5s cubic-bezier(.2, .7, .2, 1), box-shadow .5s, border-color .5s; transform: translateY(14px) scale(.97); opacity: .45; }
+.ic-card.ic-in { transform: none; opacity: 1; box-shadow: 0 18px 40px rgba(20, 20, 40, .09); border-color: #d6d6d2; }
+.ic-card:hover { transform: translateY(-4px); }
+.ic-card .lp-ind-i { transition: transform .5s cubic-bezier(.3, 1.6, .5, 1); }
+.ic-card:hover .lp-ind-i { transform: rotate(-8deg) scale(1.12); }
+.ic-dots button { position: relative; overflow: hidden; }
+.ic-dots button.on { width: 36px; background: #d4d4d1; }
+.ic-fill { position: absolute; inset: 0; background: #1b1b1f; transform-origin: left; animation: ic-fill 4.5s linear forwards; }
+.ic-fill-paused { animation-play-state: paused; }
+@keyframes ic-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.lp-app .lp-tile { transition: transform .5s cubic-bezier(.3, 1.6, .5, 1), background .4s; }
+.lp-app:hover .lp-tile { transform: translateY(-3px) rotate(-6deg) scale(1.08); }
+.lp-app .lp-tile svg { transition: transform .6s cubic-bezier(.3, 1.6, .5, 1); }
+.lp-app:hover .lp-tile svg { transform: scale(1.15); }
+.lp-app { transition: transform .4s, box-shadow .4s; }
+.lp-app:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(20, 20, 40, .08); }
+.lp-app h3 em { animation: ic-live 2.2s ease-in-out infinite; }
+@keyframes ic-live { 0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .35); } 50% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); } }
+@media (prefers-reduced-motion: reduce) { .ic-fill, .lp-app h3 em { animation: none; } .ic-card { transform: none; opacity: 1; } }

@@ -21,8 +21,8 @@ export default function IndustryCarousel({ items }: { items: [string, string, st
     <div className="ic" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div className="ic-view">
         <div className="ic-track" style={{ transform: `translateX(calc(${-i} * (100% / ${perView} + 14px / ${perView})))` }}>
-          {items.map(([t, d, icon]) => (
-            <div key={t} className="ic-card">
+          {items.map(([t, d, icon], k) => (
+            <div key={t} className={`ic-card ${k >= i && k < i + perView ? 'ic-in' : ''}`}>
               <span className="lp-ind-i" aria-hidden="true"><IndustryIcon kind={icon} /></span>
               <h3>{t}</h3>
               <p>{d}</p>
@@ -34,7 +34,9 @@ export default function IndustryCarousel({ items }: { items: [string, string, st
         <button type="button" onClick={() => go(-1)} aria-label="Previous industries">‹</button>
         <div className="ic-dots">
           {Array.from({ length: pages }, (_, k) => (
-            <button key={k} type="button" aria-label={`Show set ${k + 1}`} className={k === i ? 'on' : ''} onClick={() => setI(k)} />
+            <button key={k} type="button" aria-label={`Show set ${k + 1}`} className={k === i ? 'on' : ''} onClick={() => setI(k)}>
+              {k === i && <span key={`${i}-${paused}`} className={`ic-fill ${paused ? 'ic-fill-paused' : ''}`} />}
+            </button>
           ))}
         </div>
         <button type="button" onClick={() => go(1)} aria-label="Next industries">›</button>
