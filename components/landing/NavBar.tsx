@@ -2,6 +2,7 @@
 // Floating glass nav: tightens once you scroll, and a pill slides under the section in view.
 import { useEffect, useRef, useState } from 'react';
 import VoiceMark from '@/components/VoiceMark';
+import { CONTACT } from '@/lib/demo/mode';
 
 const LINKS = [['module', 'Module'], ['how', 'How it works'], ['intel', 'Dashboard'], ['industries', 'Use cases'], ['pricing', 'Pricing']];
 
@@ -39,15 +40,15 @@ export default function NavBar() {
           ))}
         </nav>
         <div className="nv-cta">
-          <a className="nv-signin" href="/login">Sign in</a>
-          <a className="nv-go" href="/login">Get started<span aria-hidden="true">→</span></a>
+          <a className="nv-signin" href={CONTACT} target="_blank" rel="noreferrer">Contact us</a>
+          <a className="nv-go" href="/demo">See the demo<span aria-hidden="true">→</span></a>
           <button type="button" className="nv-menu" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}><i /><i /></button>
         </div>
       </div>
       {open && (
         <div className="nv-drop" onClick={() => setOpen(false)}>
           {LINKS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
-          <a href="/login">Sign in</a>
+          <a href={CONTACT} target="_blank" rel="noreferrer">Contact us</a>
         </div>
       )}
     </header>
