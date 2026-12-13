@@ -30,3 +30,5 @@ __pycache__
 # packaging leftovers
 *.egg-info
 edge/build
+
+.vercel

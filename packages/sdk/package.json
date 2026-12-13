@@ -1,0 +1,12 @@
+{
+  "name": "@voiceos/sdk",
+  "version": "0.1.0",
+  "description": "Send voice reports into VoiceOS and read structured operations back. Open source (MIT).",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "README.md"],
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "keywords": ["voice", "mcp", "agents", "speech", "operations"]
+}
