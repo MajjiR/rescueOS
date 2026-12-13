@@ -17,7 +17,7 @@ function effect(t: Transmission, snap: Snapshot): { cls: string; label: string; 
   if (t.stage === 'awaiting-text') return { cls: 'bad', label: 'Needs words', detail: 'Type what was said in the Radio tab' };
   if (t.stage !== 'done') return { cls: 'busy', label: 'Reading…', detail: '' };
   const i = snap.incidents.find((x) => x.id === t.incidentId);
-  const detail = i ? `${placeName(i)} · ${i.title}` : '';
+  const detail = i ? `${placeName(i)}${i.fields.heardAs ? ` (heard as “${i.fields.heardAs}”)` : ''} · ${i.title}` : '';
   if (t.outcome === 'resolved') return { cls: 'good', label: 'Resolved', detail };
   if (t.outcome === 'update') return { cls: 'busy', label: 'Updated', detail };
   if (t.incidentId) return { cls: i?.priority === 1 ? 'bad' : 'warn', label: i && i.reportIds.length > 1 ? 'Added to action' : 'New action', detail };

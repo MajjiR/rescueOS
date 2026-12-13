@@ -6,6 +6,7 @@ import { dbOn, pool, ready } from './db';
 import { extract, intentOf, priorityOf } from './extract';
 import { leavesDoubt, saysClosed, saysWarning, titleFor } from './intent';
 import { scenarioById, type Scenario, type SimEvent } from './scenarios';
+import { soundsLike } from './sounds-like';
 import type {
   AckStatus, Dispatch, Fields, Incident, Lang, LatLng, Member, Message, Need, OpSummary, PlaceSource, Report, Role, SayInput,
   ScenarioId, Snapshot, Unit, Urgency, Zone,
@@ -61,6 +62,13 @@ export function findPlace(op: Op, name: string | null | undefined): Place | null
   if (exact) return exact;
   const holds = op.places.filter((p) => w.every((x) => words(p.name).includes(x)));
   return holds.length === 1 ? holds[0] : null;
+}
+
+/** When no known place was named, the one the words sound like. Marked, so people can check it. */
+function guessPlace(op: Op, text: string, f: Fields): Fields {
+  if (findPlace(op, f.landmark) || /\s(\p{L}|\d{1,3})$/u.test(f.landmark ?? '')) return f; // known, or plain like "Room 5"
+  const guess = soundsLike(f.landmark ?? text, op.places.filter((p) => p.source !== 'heard').map((p) => p.name));
+  return guess ? { ...f, landmark: guess.name, heardAs: guess.heard } : f;
 }
 
 /** A name nobody has put on the map yet gets a spot inside the zone, so it can be seen and
@@ -339,6 +347,8 @@ function combine(op: Op, inc: Incident) {
     blocked: [...new Set(fs.flatMap((f) => f.blocked))],
     urgency: fs.reduce<Urgency>((u, f) => (RANK[f.urgency] > RANK[u] ? f.urgency : u), 'low'),
   };
+  const placed = fs.filter((f) => f.landmark && f.landmark === inc.fields.landmark);
+  if (placed.length && placed.every((f) => f.heardAs)) inc.fields.heardAs = placed[0].heardAs; // once somebody says it clearly, it is no guess
   inc.priority = priorityOf(inc.fields);
   inc.title = fs.find((f) => f.task)?.task ?? titleFor(inc.fields.needs, inc.fields.blocked);
   inc.warning = fs.some((f) => f.warning);
@@ -389,7 +399,7 @@ export function say(op: Op, input: SayInput) {
   if (op.seen.has(input.clientId)) return;
   op.seen.add(input.clientId);
   const who: Speaker = { from: input.from, role: input.role, unitId: input.unitId, lang: input.lang, gps: input.gps, simulated: false };
-  if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, input.fields, input.corrections ?? []);
+  if (input.kind === 'report' && input.fields) addReport(op, who, input.clientId, input.text, guessPlace(op, input.english ?? input.text, input.fields), input.corrections ?? []);
   else if (!follow(op, who, input)) post(op, { ...who, text: input.text, kind: 'talk', reportId: null, loc: input.gps });
 }
 
@@ -429,14 +439,14 @@ function follow(op: Op, who: Speaker, input: Pick<SayInput, 'text' | 'intent' | 
   const closes = input.intent ? input.intent === 'resolved' && !leavesDoubt(english ?? text) && !leavesDoubt(text) : saysClosed(text);
   const intent = input.intent ?? intentOf(text, op.places.map((p) => p.name));
   if (intent === 'talk') return false;
-  const f = input.fields ?? extract(text, op.places.map((p) => p.name));
+  const f = guessPlace(op, english ?? text, input.fields ?? extract(text, op.places.map((p) => p.name)));
   const named = !!f.landmark || f.needs.length > 0;
   let found = about(op, f.landmark, f.needs, input.itemId, english ?? text);
   // "all resolved" names nothing: take the model's choice or the only open item, and ask
   if (!named && found.length > 1) found = found.filter((i) => i.id === input.itemId);
   const items = [...new Set(found)];
   if (!items.length) return false;
-  const clear = found.length === 1 && (named || !closes);
+  const clear = found.length === 1 && (!closes || (named && !f.heardAs)); // never close on a guessed place
 
   const said = { at: Date.now(), from: who.from, text, english };
   if (clear) {

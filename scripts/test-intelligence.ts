@@ -5,6 +5,7 @@ import { leavesDoubt, saysClosed, saysWarning } from '../lib/intent';
 import { addMapPlaces, createOp, getOp, notOver, reopen, say, setPlace, snapshot } from '../lib/store';
 import { understand } from '../lib/sarvam';
 import { contextOf } from '../lib/store';
+import { soundsLike } from '../lib/sounds-like';
 
 delete process.env.SARVAM_API_KEY;
 
@@ -28,6 +29,18 @@ assert.equal(place('gas leaking at pump 12'), 'Pump 12');
 assert.equal(place('need water at the cafeteria', ['Cafeteria']), 'Cafeteria');
 assert.equal(extract('at gate two people are hurt need ambulance').people, 2);
 assert.equal(extract('gate 3 needs ambulance').people, null, 'the number of a gate is not a number of people');
+
+// ---------- places heard nearly right ----------
+const CAMPUS = ['Gate A', 'Gate B', 'Registration Desk', 'Main Stage', 'Hacking Hall', 'Food Court', 'Medical Desk', 'Parking'];
+for (const [said, want] of [
+  ['there is a medical emergency in foot cold. Please send medical help', 'Food Court'], ['water needed at foodcourt', 'Food Court'],
+  ['send security to main state', 'Main Stage'], ['projector broken in hacking all', 'Hacking Hall'], ['crowd at the registration disk', 'Registration Desk'],
+]) assert.equal(soundsLike(said, CAMPUS)?.name, want, said);
+for (const said of [
+  'we need food quickly', 'send a medical team', 'medical help is needed', 'the food is cold', 'main gate is crowded', 'get a doctor', 'we are packing up',
+  'gate be is crowded', 'the registration is closed', 'I need a medical tent', 'the hall is full',
+]) assert.equal(soundsLike(said, CAMPUS), null, said);
+assert.equal(soundsLike('crowd at main hole', ['Main Hall', 'Main Hull']), null, 'two places fit equally');
 
 // ---------- one operation ----------
 const open = async () => getOp((await createOp('crowd', false, { name: 'Campus', center: { lat: 12.8386, lng: 77.6644 }, radius: 500 }))!)!;
@@ -107,6 +120,20 @@ const item = (op: Awaited<ReturnType<typeof open>>, name: string) => op.incident
     assert.equal(op.incidents[0].status, 'resolved');
     addMapPlaces(op, null);
     assert.equal(op.mapPlaces, 'failed');
+  }
+  {
+    // a misheard place is used and marked, but never closes anything by itself
+    const op = await open();
+    setPlace(op, 'Food Court', { lat: 12.838, lng: 77.664 });
+    await hear(op, 'Medical emergency in foot cold, send a doctor');
+    const [i] = op.incidents;
+    assert.deepEqual([i.fields.landmark, i.fields.heardAs, i.located], ['Food Court', 'foot cold', true]);
+    await hear(op, 'foot cold is resolved');
+    assert.ok(i.status === 'open' && i.maybe);
+    await hear(op, 'Food Court is resolved');
+    assert.equal(i.status, 'resolved');
+    await hear(op, 'Room 5 needs a doctor');
+    assert.equal(op.incidents.at(-1)!.fields.landmark, 'Room 5');
   }
   assert.ok(isReport('Gate B is overcrowded'));
   console.log('intelligence: all passed');

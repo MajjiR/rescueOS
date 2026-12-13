@@ -700,6 +700,7 @@ function IncidentCard({ inc, snap, now, act, onPlace }: { inc: Incident; snap: S
       </div>
       <p className="c-place">
         {placeName(inc)}
+        {inc.fields.heardAs && <small title="The words only sounded like this place. Check before sending anyone.">heard as &ldquo;{inc.fields.heardAs}&rdquo;</small>}
         {inc.warning && <span className="chip c-warn">Warning</span>}
         {inProgress(inc, snap) && <span className="chip c-active">In progress</span>}
         {onPlace && <button className="c-set" onClick={onPlace}>Approximate, set position</button>}

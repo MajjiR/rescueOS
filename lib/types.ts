@@ -12,6 +12,7 @@ export type FieldKey = 'landmark' | 'people' | 'needs' | 'blocked' | 'urgency';
 
 export type Fields = {
   landmark: string | null;
+  heardAs?: string; // the words, when the place is a guess because they only sounded like it
   people: number | null;
   families: number | null;
   critical: number | null; // how many are in a critical state
