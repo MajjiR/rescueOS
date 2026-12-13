@@ -1,11 +1,13 @@
+import { after } from 'next/server';
 import { placesOnMap } from '@/lib/osm';
-import { addMapPlaces, createOp, getOp, listOps, zoneFromPolygon } from '@/lib/store';
+import { addMapPlaces, createOp, listOps, withOp, zoneFromPolygon } from '@/lib/store';
 import type { LatLng, ScenarioId } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120; // looking up places runs after the answer
 
 export async function GET() {
-  return Response.json(listOps());
+  return Response.json(await listOps());
 }
 
 /** Start an operation. Returns the code responders join with. */
@@ -23,12 +25,12 @@ export async function POST(req: Request) {
       ? { name, center: { lat: z.center!.lat, lng: z.center!.lng }, radius: Number(z.radius) }
       : undefined;
   if (zone?.polygon && !zoneFromPolygon(zone.polygon)) return Response.json({ error: 'a polygon needs at least 3 points' }, { status: 400 });
-  const code = body?.scenarioId ? createOp(body.scenarioId, !!body.simulate, zone) : null;
+  const code = body?.scenarioId ? await createOp(body.scenarioId, !!body.simulate, zone) : null;
   // gates and buildings on the map, found in the background; people's own names work without them
-  const op = code && zone ? getOp(code) : null;
-  if (op) {
-    op.mapPlaces = 'looking';
-    void placesOnMap(op.zone).then((found) => addMapPlaces(op, found));
-  }
+  const op = code && zone ? await withOp(code, (o) => { o.mapPlaces = 'looking'; return o.zone; }) : null;
+  if (code && op) after(async () => {
+    const found = await placesOnMap(op.result);
+    await withOp(code, (o) => addMapPlaces(o, found));
+  });
   return code ? Response.json({ code }) : Response.json({ error: 'unknown scenario' }, { status: 400 });
 }

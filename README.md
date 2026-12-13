@@ -199,7 +199,8 @@ One Next.js app holds the backend, the command centre and the phone page.
 | `lib/phrases.ts` | Everything the app says, in three languages. |
 | `lib/speech.ts` | Speech in and out on the phone: Sarvam path and built-in path. |
 | `lib/sarvam.ts`, `app/api/voice` | Server side of Sarvam AI: speech-to-text, text-to-speech, translation, understanding. |
-| `lib/store.ts` | In-memory state: operations, reports, incidents, units, channel, simulation. |
+| `lib/db.ts` | Postgres, when `DATABASE_HOST` or `DATABASE_URL` is set. |
+| `lib/store.ts` | State, in Postgres or in memory: operations, reports, incidents, units, channel, simulation. |
 | `app/api/ops`, `app/api/near` | `GET/POST /api/ops`, `GET/POST /api/ops/[code]`, `POST /api/near` (rescues covering a position). |
 | `app/page.tsx`, `components/OpMap.tsx`, `components/ZonePicker.tsx` | Command centre. |
 | `app/m/page.tsx` | Phone page. |
@@ -222,7 +223,8 @@ port 3000.
   and Hindi needs testing on phones.
 - The walkie-talkie relays speech as text that other phones read aloud. It
   does not carry the speaker's own voice.
-- State is in memory and clears when the server restarts.
+- Without a database, state is in memory and clears when the server restarts. Hosts that run several copies of the app, such as Vercel, need the database: set the `DATABASE_` variables in `.env.example`.
+- With a database, zones and the last 30 recordings of each are kept until somebody deletes them.
 - Place names in the scenarios are real localities; coordinates are
   approximate and the events are invented.
 - The phone page must already be open to work without a network.

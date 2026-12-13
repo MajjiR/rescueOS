@@ -7,5 +7,5 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { lat?: number; lng?: number } | null;
   if (!Number.isFinite(body?.lat) || !Number.isFinite(body?.lng)) return Response.json([], { status: 400 });
-  return Response.json(nearby({ lat: body!.lat!, lng: body!.lng! }));
+  return Response.json(await nearby({ lat: body!.lat!, lng: body!.lng! }));
 }

@@ -1,10 +1,11 @@
+import { after } from 'next/server';
 import { placesOnMap } from '@/lib/osm';
-import { understand } from '@/lib/sarvam';
-import { ack, addMapPlaces, broadcast, contextOf, dispatch, getOp, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot } from '@/lib/store';
-import { translateMissing } from '@/lib/sarvam';
-import type { AckStatus, LatLng, Role, SayInput } from '@/lib/types';
+import { ack, addMapPlaces, broadcast, contextOf, dispatch, keepSeparate, merge, notOver, presence, removePlace, reopen, resolve, say, setPlace, setSim, setZone, snapshot, withOp } from '@/lib/store';
+import { translateMissing, understand, type Understood } from '@/lib/sarvam';
+import type { AckStatus, LatLng, Role, SayInput, Zone } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120; // translation and the map lookup run after the answer
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -27,29 +28,45 @@ const notFound = () => Response.json({ error: 'No operation with this code' }, {
 
 /** The live picture of one operation. */
 export async function GET(req: Request, { params }: Ctx) {
-  const op = getOp((await params).code);
-  if (!op) return notFound();
-  const snap = snapshot(op, req.headers.get('host'), proto(req));
-  translateMissing(snap.code, snap.messages, snap.reports);
+  // the snapshot advances any running simulation, so it is saved like a change
+  const done = await withOp((await params).code, (op) => snapshot(op, req.headers.get('host'), proto(req)));
+  if (!done) return notFound();
+  const snap = done.result;
+  after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
   return Response.json(snap);
 }
 
+/** Background translations land after the response, so they are saved separately. */
+const saveEnglish = (code: string, messageId: string, reportId: string | null, english: string) =>
+  withOp(code, (op) => {
+    const m = op.messages.find((x) => x.id === messageId);
+    if (m) m.english = english;
+    const r = reportId ? op.reports.find((x) => x.id === reportId) : null;
+    if (r) r.english = english;
+  }).catch((e) => console.warn('[store] could not save translation:', (e as Error).message));
+
 /** Everything that changes an operation. Replies with the new picture. */
 export async function POST(req: Request, { params }: Ctx) {
-  const op = getOp((await params).code);
-  if (!op) return notFound();
   const a = (await req.json().catch(() => null)) as Action | null;
+  const code = (await params).code;
+
+  // How a message is read is decided here, not by the phone. It may follow up something open
+  // without naming the place, which only makes sense next to the open actions. The model is
+  // asked before the operation is locked, so a slow answer holds nobody up.
+  let follows: Understood | null = null;
+  if (a?.type === 'say' && a.kind === 'talk' && typeof a.text === 'string') {
+    const context = (await withOp(code, contextOf))?.result;
+    const u = context?.open.length ? await understand(a.text, context) : null;
+    if (u?.intent === 'resolved' || u?.intent === 'update') follows = u;
+  }
+
+  let lookup: Zone | null = null;
+  const done = await withOp(code, (op) => {
   let ok = true;
   switch (a?.type) {
     case 'say':
       if (!a.clientId || typeof a.text !== 'string' || !a.from) ok = false;
-      else {
-        // how it is read is decided here, not by the phone. A message may follow up something
-        // open without naming the place, which only makes sense next to the open actions.
-        const u = a.kind === 'talk' && op.incidents.some((i) => i.status === 'open') ? await understand(a.text, contextOf(op)) : null;
-        const follows = u?.intent === 'resolved' || u?.intent === 'update';
-        say(op, { ...a, intent: follows ? u.intent : undefined, itemId: follows ? u.itemId : undefined, ...(follows ? { fields: u.fields } : {}), english: undefined });
-      }
+      else say(op, { ...a, intent: follows?.intent, itemId: follows?.itemId, ...(follows ? { fields: follows.fields } : {}), english: undefined });
       break;
     case 'presence':
       presence(op, a);
@@ -78,7 +95,7 @@ export async function POST(req: Request, { params }: Ctx) {
     case 'findPlaces':
       if (op.mapPlaces === 'looking') break;
       op.mapPlaces = 'looking';
-      void placesOnMap(op.zone).then((found) => addMapPlaces(op, found));
+      lookup = op.zone;
       break;
     case 'dispatch':
       ok = dispatch(op, a.incidentId, a.unitId);
@@ -98,7 +115,15 @@ export async function POST(req: Request, { params }: Ctx) {
     default:
       ok = false;
   }
-  const snap = snapshot(op, req.headers.get('host'), proto(req));
-  translateMissing(snap.code, snap.messages, snap.reports);
+  return { ok, snap: snapshot(op, req.headers.get('host'), proto(req)) };
+  });
+  if (!done) return notFound();
+  const { ok, snap } = done.result;
+  after(() => translateMissing(snap.code, snap.messages, snap.reports, saveEnglish));
+  const zone = lookup as Zone | null;
+  if (zone) after(async () => {
+    const found = await placesOnMap(zone);
+    await withOp(code, (op) => addMapPlaces(op, found));
+  });
   return Response.json({ ok, snap }, { status: ok ? 200 : 400 });
 }

@@ -21,7 +21,7 @@ function clip(id: string, text: string, textLang = 'en', type = 'audio/wav') {
 }
 
 async function main() {
-  const code = createOp('fire', false)!;
+  const code = (await createOp('fire', false))!;
   const op = getOp(code)!;
   const feed = async () => (await GET(new Request(url), ctx(code))).json();
   const settle = () => new Promise((r) => setTimeout(r, 50));
