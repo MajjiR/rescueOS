@@ -1,0 +1,17 @@
+# The radio channels to listen to. They must fit inside about 1.6 MHz:
+# one dongle hears everything in that window at once.
+#
+#   freq_mhz    what the handset transmits on (find it with: python -m edge.radio.scan)
+#   name        shown on the dashboard, and used in the folder name
+#   lang        language usually spoken: en, hi, te, kn, ta. Leave out if mixed.
+#   width_khz   25 for wide FM (most cheap handsets), 12.5 for narrow (446 MHz licence-free)
+#   squelch_db  how far above the noise a signal must be. Raise it if empty clips appear.
+
+gain_db: 14.4 # lower it if the handset is close, raise it if distant ones are missed
+
+channels:
+  - id: ch1
+    name: Walkie 1
+    freq_mhz: 462.125
+    width_khz: 25
+    squelch_db: 12
