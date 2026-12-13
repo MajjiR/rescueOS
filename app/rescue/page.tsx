@@ -673,7 +673,55 @@ function IncidentCard({ inc, snap, now, act }: { inc: Incident; snap: Snapshot; 
         )}
         <button className="pbtn soft small" title="Close this incident" onClick={() => act({ type: 'resolve', incidentId: inc.id })}>Resolve</button>
       </div>
+      <FoHospital inc={inc} />
     </article>
+  );
+}
+
+// ---------- Fo: phone the hospital (only after the officer approves) ----------
+
+function FoHospital({ inc }: { inc: Incident }) {
+  const f = inc.fields;
+  const [cfg, setCfg] = useState<{ configured: boolean } | null>(null);
+  const [step, setStep] = useState<'idle' | 'confirm' | 'calling' | 'done'>('idle');
+  const [out, setOut] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { fetch('/api/fo').then((r) => r.json()).then(setCfg).catch(() => setCfg({ configured: false })); }, []);
+  const brief = `${f.people ? f.people + ' people, ' : ''}${f.landmark || 'location unknown'}${f.critical ? `, ${f.critical} critical` : ''}. Needs: ${f.needs.join(', ') || 'none stated'}.`;
+
+  const call = async () => {
+    setStep('calling');
+    const r = await fetch('/api/fo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ approved: true, brief }) });
+    const j = await r.json().catch(() => ({}));
+    setOut({ ok: r.ok && j.status === 'complete', text: j.error ?? j.reply ?? 'No answer.' });
+    setStep('done');
+  };
+
+  if (!cfg) return null;
+  return (
+    <div className="fo">
+      {step === 'idle' && (
+        <button className="pbtn soft small" onClick={() => setStep('confirm')} title="Ask Fo to phone the demo hospital">Ask Fo to call the hospital</button>
+      )}
+      {step === 'confirm' && (
+        <div className="fo-box">
+          <p><b>Approve this call?</b> Fo, the Voice OS agent, will phone the consenting demo hospital operator and read:</p>
+          <p className="fo-brief">{brief}</p>
+          {!cfg.configured && <p className="fo-warn">Fo is not connected on this server, so no call can be placed.</p>}
+          <div>
+            <button className="pbtn dark small" disabled={!cfg.configured} onClick={call}>Approve and call</button>
+            <button className="pbtn soft small" onClick={() => setStep('idle')}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {step === 'calling' && <small>Fo is calling… this can take a minute.</small>}
+      {step === 'done' && out && (
+        <div className={`fo-box ${out.ok ? '' : 'bad'}`}>
+          <p><b>{out.ok ? 'Fo finished the call' : 'The call did not complete'}</b></p>
+          <p className="fo-brief">{out.text}</p>
+          <button className="pbtn soft small" onClick={() => { setStep('idle'); setOut(null); }}>Close</button>
+        </div>
+      )}
+    </div>
   );
 }
 

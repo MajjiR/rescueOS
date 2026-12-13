@@ -683,3 +683,11 @@ a.lg-button--prominent, a.lg-button--primary { color: #fff; }
   .ctl .leaflet-control-container .leaflet-top.leaflet-left { top: auto; bottom: 14px; left: 10px; right: auto; }
   .ctl .leaflet-control-container .leaflet-bottom.leaflet-right { right: 0; }
 }
+
+.fo { margin-top: 10px; }
+.fo-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgba(255, 255, 255, .75); font-size: 13px; }
+.fo-box.bad { border-color: #fecdca; background: var(--p1-weak); }
+.fo-box p { margin: 0 0 6px; }
+.fo-brief { color: var(--text2); white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.fo-warn { color: var(--warn); }
+.fo-box > div { display: flex; gap: 6px; }
