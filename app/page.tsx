@@ -4,10 +4,13 @@ import path from 'node:path';
 import type { Metadata } from 'next';
 import { APPS } from '@/lib/os/apps';
 import VoiceMark from '@/components/VoiceMark';
-import LiveDemo from '@/components/landing/LiveDemo';
 import Reveal from '@/components/landing/Reveal';
 import Ribbon from '@/components/landing/Ribbon';
 import RadioScene from '@/components/landing/RadioScene';
+import ModuleScene from '@/components/landing/ModuleScene';
+import { Dongle } from '@/components/landing/Dongle';
+import GroupIntel from '@/components/landing/GroupIntel';
+import '@/components/landing/module.css';
 import NavBar from '@/components/landing/NavBar';
 import IndustryCarousel from '@/components/landing/IndustryCarousel';
 import { IndustryIcon } from '@/components/landing/IndustryIcon';
@@ -26,7 +29,9 @@ export const metadata: Metadata = {
 const APP_ICON: Record<string, string> = { rescue: 'rescue', police: 'police', fire: 'fire', events: 'event', industry: 'industry', mine: 'mine' };
 
 const INDUSTRIES: [string, string, string][] = [
-  ['Rescue and disaster', 'Floods, collapses and trapped people. Ambulances, boats and shelters are called from the field.', 'rescue'],
+  ['Oil rigs', 'Deck, drilling and gas alerts from every radio on the rig, logged and sorted the moment they are said.', 'oilrig'],
+  ['Crowd control', 'Stewards and police at every gate on one screen. Crowding and lost people reach the right team fast.', 'crowd'],
+  ['Disaster response', 'Floods, collapses and trapped people. Ambulances, boats and shelters are called from the field.', 'rescue'],
   ['Police', 'Patrol calls, incident logs and backup requests, with a person approving each dispatch.', 'police'],
   ['Fire', 'Fire calls, hazards and water-tanker requests from crews on the ground.', 'fire'],
   ['Hospitals', 'Bed, ICU and stretcher requests from wards and camps, placed by the agent and confirmed back.', 'hospital'],
@@ -39,6 +44,14 @@ const INDUSTRIES: [string, string, string][] = [
   ['Construction', 'Site accidents, material shortages and crane calls from radio channels.', 'construction'],
   ['Security', 'Guard patrols and incident reports from radios, checked and approved by a supervisor.', 'security'],
 ];
+
+const SETUP_ICONS = ['usb', 'wave', 'brain', 'approve'];
+const SETUP = [
+  ['Plug in the module', 'Connect the dongle to a laptop or small PC by USB. Screw on the antenna.'],
+  ['It hears every radio', 'Up to 100 walkie-talkies in range, across 16 channels at the same time. Crews talk as usual.'],
+  ['Group intelligence', 'Every call is transcribed, translated and turned into a live picture of teams, needs and tasks.'],
+  ['Approve and dispatch', 'The dashboard suggests the next step. A person approves, and the agent dispatches or calls.'],
+] as const;
 
 const STEP_ICONS = ['mic', 'wave', 'brain', 'approve'];
 const POINT_ICONS = ['layers', 'wave', 'globe', 'approve', 'audit', 'code'];
@@ -98,32 +111,85 @@ export default function Landing() {
       <NavBar />
 
       <main>
-        <section className="lp-hero">
-          <VoiceMark size={64} variant="intro" className="lp-hero-mark" />
-          <p className="lp-eyebrow">The voice operating system</p>
-          <h1 className="lp-h1"><span>Voice in.</span> <em>Operations out.</em></h1>
-          <p className="lp-sub">
-            Someone on the ground speaks into a walkie-talkie or radio. VoiceOS turns it into structured work a person
-            can approve. One platform, with a dashboard for every kind of operation.
-          </p>
-          <div className="lp-cta">
-            <a className="lp-pill dark lg" href="#apps">Explore the apps</a>
-            <a className="lp-pill lg" href="#demo">Watch the demo</a>
+        <section className="lp-hero mh">
+          <div className="mh-grid">
+            <div className="mh-copy">
+              <p className="lp-eyebrow">The VoiceOS radio module</p>
+              <h1 className="lp-h1"><span>Plug in one dongle.</span> <em>Hear every radio.</em></h1>
+              <p className="lp-sub">
+                A small radio module with its own antenna. It listens to the walkie-talkies your teams already use, up to
+                100 radios across 16 channels at once, and turns the talk into one live dashboard for the whole operation.
+              </p>
+              <div className="lp-cta mh-cta">
+                <a className="lp-pill dark lg" href="/login">Get the module</a>
+                <a className="lp-pill lg" href="#intel">See the dashboard</a>
+              </div>
+              <ul className="mh-facts">
+                <li><b>100</b><span>radios at once</span></li>
+                <li><b>16</b><span>channels together</span></li>
+                <li><b>0</b><span>extra hardware</span></li>
+              </ul>
+            </div>
+            <ModuleScene />
           </div>
+        </section>
+
+        <section className="lp-sec mk" id="module" data-rv>
+          <div className="mk-grid">
+            <div className="mk-art"><Dongle size={1.5} /><div className="mk-ring" aria-hidden="true"><i /><i /><i /></div></div>
+            <div>
+              <p className="lp-kicker">The hardware</p>
+              <h2>One small module. Every walkie-talkie in range.</h2>
+              <p className="mk-sub">Inside is a software-defined radio chip that can tune the frequencies walkie-talkies use. Your crews keep talking the way they always have. The module listens, hands free, and sends what it hears to VoiceOS.</p>
+              <ul className="mk-list">
+                <li><b>Works with the radios you own</b><span>No new handsets, no changes to the radios, no cables to them.</span></li>
+                <li><b>Wireless</b><span>It picks the radios up over the air, like another radio on the channel.</span></li>
+                <li><b>Just USB</b><span>Plug it into a laptop or a small PC at the control room. That is the setup.</span></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section className="lp-sec" id="how" data-rv>
+          <p className="lp-kicker">From the field to a decision</p>
+          <h2>How it works</h2>
+          <ol className="lx-flow">
+            {SETUP.map(([t, d], i) => (
+              <li key={t}>
+                <div className="lx-flow-top">
+                  <span className="lx-flow-ic"><IndustryIcon kind={SETUP_ICONS[i]} /></span>
+                  <b>0{i + 1}</b>
+                </div>
+                <h3>{t}</h3>
+                <p>{d}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="lp-sec" id="intel" data-rv>
+          <p className="lp-kicker">Group intelligence</p>
+          <h2>Every radio, on one screen</h2>
+          <p className="mk-sub mk-sub-c">Each call is written down, translated and sorted by urgency. Teams, open tasks and dispatches update live, and a person approves every action.</p>
+          <GroupIntel />
+        </section>
+
+        <section className="lp-sec" id="scene" data-rv>
+          <p className="lp-kicker">A call, start to finish</p>
+          <h2>From a walkie-talkie to a dispatch</h2>
           <RadioScene />
-          <Ribbon />
+        </section>
+
+        <section className="lp-sec" id="industries" data-rv>
+          <p className="lp-kicker">Use cases</p>
+          <h2>Wherever teams talk on walkie-talkies</h2>
+          <IndustryCarousel items={INDUSTRIES} />
         </section>
 
         <section className="lp-logos lp-dark" aria-label="Works with">
           <p>Works with the agents and channels you already use</p>
           <div className="lp-marquee"><div>{[...AGENT_LOGOS, ...AGENT_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
           <div className="lp-marquee rev"><div>{[...CHANNEL_LOGOS, ...CHANNEL_LOGOS].map(([n, i], k) => <Logo key={k} name={n} icon={i} />)}</div></div>
-        </section>
-
-        <section className="lp-sec lp-live" id="live" data-rv>
-          <p className="lp-kicker">Live, as it happens</p>
-          <h2 className="lp-h2">From a crackling radio <em>to a decision</em></h2>
-          <LiveDemo />
         </section>
 
         <section className="lp-sec" id="apps" data-rv>
@@ -140,33 +206,10 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="lp-sec" id="industries" data-rv>
-          <p className="lp-kicker">Any team that talks on a radio</p>
-          <h2>Built for every industry</h2>
-          <IndustryCarousel items={INDUSTRIES} />
-        </section>
-
         <section className="lp-sec" id="demo" data-rv>
           <p className="lp-kicker">Two-minute walkthrough</p>
           <h2>See it in action</h2>
           <DemoVideo />
-        </section>
-
-        <section className="lp-sec" id="how" data-rv>
-          <p className="lp-kicker">From the field to a decision</p>
-          <h2>How it works</h2>
-          <ol className="lx-flow">
-            {STEPS.map(([t, d], i) => (
-              <li key={t} style={{ ['--i' as string]: i }}>
-                <div className="lx-flow-top">
-                  <span className="lx-flow-ic"><IndustryIcon kind={STEP_ICONS[i]} /></span>
-                  <b>0{i + 1}</b>
-                </div>
-                <h3>{t}</h3>
-                <p>{d}</p>
-              </li>
-            ))}
-          </ol>
         </section>
 
         <section className="lp-sec" id="platform" data-rv>

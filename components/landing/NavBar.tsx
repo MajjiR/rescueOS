@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import VoiceMark from '@/components/VoiceMark';
 
-const LINKS = [['apps', 'Apps'], ['industries', 'Industries'], ['how', 'How it works'], ['build', 'Build'], ['pricing', 'Pricing']];
+const LINKS = [['module', 'Module'], ['how', 'How it works'], ['intel', 'Dashboard'], ['industries', 'Use cases'], ['pricing', 'Pricing']];
 
 export default function NavBar() {
   const [scrolled, setScrolled] = useState(false);

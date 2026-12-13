@@ -2,6 +2,9 @@
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
 const PATHS: Record<string, string[]> = {
+  usb: ['M9 3h6v5H9z', 'M7 8h10v9a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V8z', 'M11 5h.01M13 5h.01'],
+  oilrig: ['M12 3l-4 18M12 3l4 18M9 12h6M8 17h8M4 21h16'],
+  crowd: ['M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5'],
   mic: ['M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z', 'M5 11a7 7 0 0 0 14 0M12 18v3'],
   wave: ['M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0'],
   brain: ['M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1z', 'M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1'],
